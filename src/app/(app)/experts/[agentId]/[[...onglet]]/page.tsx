@@ -4,6 +4,7 @@ import { authViaBackoffice } from "@/lib/runtime-config";
 import { openConversation } from "@/lib/conversation-token";
 import { movedTabPath, parseAgentRoute, resolveProfile } from "@/lib/expert-tabs";
 import { AgentWorkspace } from "@/components/AgentWorkspace";
+import { ExpertRetry } from "@/components/experts/ExpertRetry";
 import { initialThread } from "@/lib/first-screen-server";
 
 // A thread id as it rides `?session=` (Agent37 or Hermes): anything else is never sent to the instance.
@@ -27,14 +28,16 @@ export default async function AgentWorkspacePage({
   if (moved) redirect(moved);
 
   // One grammar, shared with the client SPA: an unknown tab or extra segments 404 here.
+  // An address this grammar does not know opens the Expert's chat rather than a dead end (Leslie, 30/11).
   const route = parseAgentRoute(onglet);
-  if (route === null) notFound();
+  if (route === null) redirect(`/experts/${encodeURIComponent(agentId)}`);
 
   // Through the back office the page is its member's own instance or nothing: its answer for the
   // caller's instance says so, without another round of "who is this".
   if (authViaBackoffice()) {
     const row = await backofficeAgentRow();
-    if (!row || row.agent37_id !== agentId) notFound();
+    // Not matched on this load (back office late, a stale tab): asked again, then home; never « Page introuvable ».
+    if (!row || row.agent37_id !== agentId) return <ExpertRetry />;
     const profileId = route.profileId && (resolveProfile(route.profileId, row.profiles ?? []) ?? route.profileId);
     // The opened thread is read here and streams in with the page (not awaited): one round trip less to its messages.
     const { session } = await searchParams;
