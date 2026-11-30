@@ -360,10 +360,16 @@ export function AgentWorkspace({
               {tabs.map((t) => {
                 const on = currentTab === t.id || (t.id === "chat" && isChat);
                 return (
-                  <button
+                  // A real link (Leslie, 30/11): Ctrl/⌘-click or the middle button opens the tab in a new browser tab;
+                  // a plain click stays in place, without a full navigation.
+                  <a
                     key={t.id}
-                    type="button"
-                    onClick={() => selectTab(t.id)}
+                    href={agentTabPath(agentId, t.id, profileId)}
+                    onClick={(e) => {
+                      if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                      e.preventDefault();
+                      selectTab(t.id);
+                    }}
                     aria-current={on ? "page" : undefined}
                     className={cn(
                       "min-h-9 shrink-0 rounded-full px-2 py-1.5 text-[13px] font-semibold sm:px-3 lg:-mb-px lg:inline-flex lg:h-full lg:items-center lg:rounded-none lg:border-b-2 lg:px-0.5 lg:text-[15px]",
@@ -376,7 +382,7 @@ export function AgentWorkspace({
                         1
                       </span>
                     )}
-                  </button>
+                  </a>
                 );
               })}
             </nav>
