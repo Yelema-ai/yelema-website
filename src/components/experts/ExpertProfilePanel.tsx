@@ -15,6 +15,7 @@ import { setProfilePanel, setProfilePanelHere, useProfilePanel } from "@/compone
 import { useComputer } from "@/components/experts/ComputerProvider";
 import { useDashboard } from "@/components/experts/DashboardProvider";
 import { useToggleDashboard } from "@/components/experts/ExpertDashboard";
+import { EXPERT_DASHBOARD } from "@/lib/features";
 import { ExpertReadiness } from "@/components/experts/ExpertReadiness";
 import { CallButton } from "@/components/voice/CallButton";
 import { FilePreview, ReducedImage } from "@/components/files/FilePreview";
@@ -258,10 +259,12 @@ export function ExpertProfilePanel({
           {callee && <CallButton expert={callee} className="yp-call" />}
 
           <div className="yp-tiles">
-            <button type="button" className="yp-t" onClick={openDashboard}>
-              <span className="b"><LayoutDashboard className="yp-i" /></span>
-              <span><b className="l">Tableau de bord</b><small>Vue d’ensemble</small></span>
-            </button>
+            {EXPERT_DASHBOARD && (
+              <button type="button" className="yp-t" onClick={openDashboard}>
+                <span className="b"><LayoutDashboard className="yp-i" /></span>
+                <span><b className="l">Tableau de bord</b><small>Vue d’ensemble</small></span>
+              </button>
+            )}
             <button type="button" className="yp-t c2" onClick={() => router.push(`/parametres/analytics?experts=${encodeURIComponent(expert.profileId)}`)}>
               <span className="b"><BarChart3 className="yp-i" /></span>
               <span><b className="l">Analytics</b><small>Usage et résultats</small></span>

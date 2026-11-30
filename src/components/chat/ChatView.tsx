@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRight, Loader2, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
-import { ComputerButton, ComputerDialog, ComputerMenuItem, ComputerPanel } from "@/components/experts/ExpertComputer";
+import { ComputerButton, ComputerDialog, ComputerIconButton, ComputerMenuItem, ComputerPanel } from "@/components/experts/ExpertComputer";
 import { ExpertMoreMenu } from "@/components/experts/ExpertMoreMenu";
 import { DashboardProvider } from "@/components/experts/DashboardProvider";
+import { EXPERT_DASHBOARD } from "@/lib/features";
 import { DashboardButton, DashboardMenuItem, DashboardPanel, DashboardDialog, OpenDashboardOnMount, ShareDashboardModal, SidePanelSync } from "@/components/experts/ExpertDashboard";
 import { ExpertAvatar } from "@/components/experts/ExpertAvatar";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
@@ -311,7 +312,7 @@ export function ChatView({
     <PinnedDocsProvider value={pins}>
     <PreviewSiblings.Provider value={docs}>
     <SidePanelSync hasComputer={hasComputer} />
-    {openDashboard && onDashboardOpened && <OpenDashboardOnMount onDone={onDashboardOpened} />}
+    {EXPERT_DASHBOARD && openDashboard && onDashboardOpened && <OpenDashboardOnMount onDone={onDashboardOpened} />}
     <div className="flex h-full min-h-0">
     <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col wide:min-w-[400px]" {...att.dragHandlers}>
       {att.dragOver && <DropOverlay label="Déposez vos fichiers pour les joindre" />}
@@ -331,17 +332,23 @@ export function ChatView({
         <div className="flex shrink-0 items-center gap-2">
         {profile && messages.length > 0 && <ConversationDocs agentId={agentId} docs={docs} google={google} folderHref={docsHref} />}
         {inHeader && actionsSlot ? (
+          (hasComputer || EXPERT_DASHBOARD) &&
           createPortal(
-            <ExpertMoreMenu onAction={onAction}>
-              {hasComputer && <ComputerMenuItem />}
-              <DashboardMenuItem />
-            </ExpertMoreMenu>,
+            // Without the Tableau de bord, « … » would hold the computer alone: its icon instead (Leslie, 30/11).
+            EXPERT_DASHBOARD ? (
+              <ExpertMoreMenu onAction={onAction}>
+                {hasComputer && <ComputerMenuItem />}
+                <DashboardMenuItem />
+              </ExpertMoreMenu>
+            ) : (
+              <ComputerIconButton onAction={onAction} />
+            ),
             actionsSlot
           )
         ) : (
           <>
             {hasComputer && <ComputerButton />}
-            {Boolean(profile) && <DashboardButton />}
+            {EXPERT_DASHBOARD && Boolean(profile) && <DashboardButton />}
           </>
         )}
         {/* An expert's new conversation lives in its list of conversations (Leslie, 28/10). */}

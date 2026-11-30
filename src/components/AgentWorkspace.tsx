@@ -22,9 +22,10 @@ import { inboxOf } from "@/lib/mail";
 import { ChatProvider } from "@/components/chat/ChatProvider";
 import { ChatSidebar } from "@/components/chat/ChatSidebar";
 import { ChatView, hasScreen } from "@/components/chat/ChatView";
-import { ComputerMenuItem } from "@/components/experts/ExpertComputer";
+import { ComputerIconButton, ComputerMenuItem } from "@/components/experts/ExpertComputer";
 import { ExpertMoreMenu } from "@/components/experts/ExpertMoreMenu";
 import { DashboardMenuFace } from "@/components/experts/ExpertDashboard";
+import { EXPERT_DASHBOARD } from "@/lib/features";
 import { setChatFull, setProfilePanel, useChatFull, useChatListHidden, useChatSidePanel, useProfilePanel } from "@/components/chat/chat-layout";
 import { seedThread } from "@/components/chat/useChat";
 import type { SessionDetail } from "@/lib/types";
@@ -385,11 +386,14 @@ export function AgentWorkspace({
                 {/* « … » with Ordinateur and Tableau, placed here by the chat (they open its panels). */}
                 <span ref={setActionsSlot} className="flex items-center gap-2">
                   {/* Until the chat is first opened, the same menu opens it there. */}
-                  {profileId && !chatOpened && (
+                  {profileId && !chatOpened && EXPERT_DASHBOARD && (
                     <ExpertMoreMenu onAction={() => selectTab("chat")}>
                       {hasScreen(agents.find((a) => a.agent37_id === agentId) ?? null) && <ComputerMenuItem />}
                       <DashboardMenuFace onSelect={() => setDashboardAsked(true)} />
                     </ExpertMoreMenu>
+                  )}
+                  {profileId && !chatOpened && !EXPERT_DASHBOARD && hasScreen(agents.find((a) => a.agent37_id === agentId) ?? null) && (
+                    <ComputerIconButton onAction={() => selectTab("chat")} />
                   )}
                 </span>
                 {callee && <CallButton expert={callee} iconOnly className="size-11 shrink-0 rounded-full lg:hidden" />}
