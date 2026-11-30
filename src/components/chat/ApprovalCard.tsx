@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { AlertTriangle, Loader2, Paperclip, RotateCcw, ShieldCheck } from "lucide-react";
 import { isOpen, type ApprovalChoice, type ApprovalRequest } from "@/lib/approval";
-import { mailPreview } from "@/lib/mail-preview";
+import { boldRuns, mailPreview } from "@/lib/mail-preview";
 import { cn } from "@/lib/utils";
 
 const DONE: Record<ApprovalChoice, string> = {
@@ -67,7 +67,7 @@ export function ApprovalCard({
               </>
             )}
           </dl>
-          {mail.body && <p className="max-h-72 overflow-y-auto whitespace-pre-wrap px-3.5 py-3 leading-relaxed text-ink [overflow-wrap:anywhere]">{mail.body}</p>}
+          {mail.body && <p className="max-h-96 overflow-y-auto whitespace-pre-wrap px-3.5 py-3 leading-relaxed text-ink [overflow-wrap:anywhere]">{boldRuns(mail.body).map((r, i) => (r.bold ? <strong key={i} className="font-semibold">{r.text}</strong> : r.text))}</p>}
           {mail.attachments.length > 0 && (
             <ul aria-label="Pièces jointes" className="flex flex-wrap gap-1.5 border-t border-line px-3.5 py-2.5">
               {mail.attachments.map((a) => (
