@@ -66,30 +66,6 @@ export function ComputerButton() {
   );
 }
 
-// The same, alone in the header where « … » was when it only held the computer (30/11, Tableau de bord coupé) : the
-// round of « … », the computer in it.
-export function ComputerIconButton({ onAction }: { onAction?: () => void }) {
-  const { panelOpen, setPanelOpen, setDialogOpen } = useComputer();
-  return (
-    <button
-      type="button"
-      title="Son ordinateur"
-      aria-label="Son ordinateur"
-      onClick={() => {
-        onAction?.();
-        if (window.matchMedia(WIDE).matches) setPanelOpen(!panelOpen);
-        else setDialogOpen(true);
-      }}
-      className={cn(
-        "grid size-11 shrink-0 place-items-center rounded-full border bg-card text-ink hover:bg-soft lg:size-10",
-        panelOpen && "wide:border-brand/30 wide:bg-soft-2 wide:text-brand-ink"
-      )}
-    >
-      <Monitor className="h-5 w-5" />
-    </button>
-  );
-}
-
 // The same, in the header's « … ».
 export function ComputerMenuItem() {
   const { panelOpen, setPanelOpen, setDialogOpen } = useComputer();

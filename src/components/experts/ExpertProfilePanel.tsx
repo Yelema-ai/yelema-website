@@ -259,11 +259,16 @@ export function ExpertProfilePanel({
           {callee && <CallButton expert={callee} className="yp-call" />}
 
           <div className="yp-tiles">
-            {EXPERT_DASHBOARD && (
+            {EXPERT_DASHBOARD ? (
               <button type="button" className="yp-t" onClick={openDashboard}>
                 <span className="b"><LayoutDashboard className="yp-i" /></span>
                 <span><b className="l">Tableau de bord</b><small>Vue d’ensemble</small></span>
               </button>
+            ) : (
+              <div className="yp-t yp-soon" aria-disabled="true">
+                <span className="b"><LayoutDashboard className="yp-i" /></span>
+                <span><b className="l">Tableau de bord</b><small>Bientôt</small></span>
+              </div>
             )}
             <button type="button" className="yp-t c2" onClick={() => router.push(`/parametres/analytics?experts=${encodeURIComponent(expert.profileId)}`)}>
               <span className="b"><BarChart3 className="yp-i" /></span>
