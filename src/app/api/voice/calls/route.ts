@@ -1,4 +1,5 @@
 import { backoffice } from "@/lib/backoffice";
+import { worthListing } from "@/lib/call-filter";
 import { ApiError, handleError } from "@/lib/http";
 import { callHeaders } from "@/lib/voice";
 import { noStore, signalingBody, voiceToken } from "../_shared";
@@ -19,7 +20,9 @@ export async function POST(request: Request) {
 export async function GET(request: Request) {
   try {
     const expert = new URL(request.url).searchParams.get("expert");
-    return noStore({ items: await backoffice.voiceCalls(await voiceToken(), expert && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(expert) ? expert : null) });
+    const items = await backoffice.voiceCalls(await voiceToken(), expert && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(expert) ? expert : null);
+    // A call of a few seconds that left nothing (failed connection, instant hang-up) is not listed (Leslie, 30/11).
+    return noStore({ items: items.filter(worthListing) });
   } catch (e) {
     return handleError(e);
   }
