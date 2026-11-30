@@ -87,3 +87,12 @@ export function ownLink(url: string): boolean {
     return false;
   }
 }
+
+/**
+ * What opens at once, in a new tab, without « Ouvrir le lien externe ? » : a link of ours, or an https page without
+ * credentials (Leslie, 30/11 : « en cliquant dessus on devrait ouvrir »). Anything else (http, another scheme, an
+ * address with a user or password) still asks first.
+ */
+export function directLink(url: string): boolean {
+  return ownLink(url) || httpsUrl(url) !== null;
+}

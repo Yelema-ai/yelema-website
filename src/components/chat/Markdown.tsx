@@ -7,7 +7,7 @@ import { defaultRehypePlugins, Streamdown } from "streamdown";
 import type { PluggableList } from "unified";
 import "streamdown/styles.css";
 import { ANGLED, BARE, citedFolder, CODE, FOLDER_BARE, FOLDER_CODE, isHiddenInChat, LINKED, normDrivePath, noteFolder, openTarget, safeDecode } from "@/lib/drive-links";
-import { externalImagesAsLinks, ownLink, strictSchema } from "@/lib/markdown-safety";
+import { directLink, externalImagesAsLinks, strictSchema } from "@/lib/markdown-safety";
 import type { SanitizeSchema } from "@/lib/markdown-safety";
 import { paragraphCache } from "@/lib/paragraph-cache";
 import { replyLines } from "@/lib/reply-lines";
@@ -109,8 +109,8 @@ function folderLink(path: string, agentId: string, profileId?: string | null): s
   return `[${label}](${agentTabPath(agentId, "files", profileId)}?dossier=${encodeURIComponent(folder)})`;
 }
 
-// Our own links (drive downloads) open directly; external ones still ask first.
-const LINK_SAFETY = { enabled: true, onLinkCheck: ownLink };
+// Our own links and https pages open at once in a new tab; anything else (http, credentials in the address) asks first.
+const LINK_SAFETY = { enabled: true, onLinkCheck: directLink };
 
 // Streamdown's own (raw HTML, sanitizing by allow-list, link hardening), its allow-list narrowed and remote
 // pictures turned into links in between. The order matters: nothing runs after `raw` unsanitized.
