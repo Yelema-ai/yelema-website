@@ -274,13 +274,7 @@ export function ChatProvider({
       const titled = (title: string | null) => setSessions((s) => s.map((x) => (x.session_id === sessionId ? { ...x, title } : x)));
       await optimistic({
         apply: () => titled(next),
-        run: () =>
-          apiFetch<{ title?: string }>(sessionPath(agentId, sessionId, q), { method: "PATCH", body: JSON.stringify({ title: next }) })
-            // The name kept may be « … (2) » when the one asked was taken.
-            .then((r) => {
-              if (r?.title && r.title !== next) titled(r.title);
-              sessionsStore.invalidate(agentId, profile ?? "");
-            }),
+        run: () => apiFetch(sessionPath(agentId, sessionId, q), { method: "PATCH", body: JSON.stringify({ title: next }) }).then(() => sessionsStore.invalidate(agentId, profile ?? "")),
         rollback: () => titled(prev),
         refused: (m) => toast.error(m),
       });
