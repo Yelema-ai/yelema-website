@@ -11,7 +11,7 @@ import { batchQueued, insertBefore, isSteer, steerText, unreadSteerCount } from 
 import { profileQuery } from "@/lib/profile-id";
 import { toolPhrase } from "@/lib/tool-steps";
 import { isNetworkError, newMessageKey, withoutRunningTurn } from "@/lib/turn-idempotency";
-import { finalReply } from "@/lib/turn-reply";
+import { maskLive, finalReply } from "@/lib/turn-reply";
 import { visibleHistory } from "@/lib/compaction";
 import { attachedFiles, cleanUserMessage } from "@/lib/chat-errors";
 import { useTurnReporter } from "@/components/activity/hooks";
@@ -407,7 +407,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
                 const t = str(data.text);
                 if (t) {
                   lastStatus = null;
-                  patchRun(run, (m) => ({ ...m, compacting: false, status: undefined, content: m.content + t }));
+                  patchRun(run, (m) => ({ ...m, compacting: false, status: undefined, content: maskLive(m.content + t) }));
                 }
                 break;
               }
