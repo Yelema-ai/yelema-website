@@ -3,6 +3,7 @@ import { requireAgentAccess } from "@/lib/auth";
 import { ApiError, handleError, json, readJson } from "@/lib/http";
 import { profileQuery, resolveProfile } from "@/lib/profiles";
 import type { AgentRow } from "@/lib/types";
+import { titleCandidates } from "@/lib/rename-title";
 
 // The thread belongs to one expert's profile (?profile=), or to the default home without it.
 async function profileOf(request: Request, row: AgentRow): Promise<string> {
@@ -37,14 +38,20 @@ export async function PATCH(request: Request, { params }: Ctx) {
     const trimmed = (title ?? "").trim();
     if (!trimmed) throw new ApiError(400, "invalid_request", "Donnez un nom à la conversation.");
 
-    try {
-      return json(await agent37.renameSession(id, sessionId, trimmed.slice(0, 200), query));
-    } catch (e) {
-      if (e instanceof Agent37Error && (e.status === 404 || e.status === 405)) {
-        throw new ApiError(501, "rename_unsupported", "Cet espace doit être mis à jour pour renommer une conversation. Contactez Yelema.");
+    // A name already taken (409): the next free « (2) », « (3) »… and the rail shows the name kept.
+    for (const candidate of titleCandidates(trimmed)) {
+      try {
+        const done = await agent37.renameSession(id, sessionId, candidate, query);
+        return json({ ...done, title: candidate });
+      } catch (e) {
+        if (e instanceof Agent37Error && e.status === 409) continue;
+        if (e instanceof Agent37Error && (e.status === 404 || e.status === 405)) {
+          throw new ApiError(501, "rename_unsupported", "Cet espace doit être mis à jour pour renommer une conversation. Contactez Yelema.");
+        }
+        throw e;
       }
-      throw e;
     }
+    throw new ApiError(409, "title_taken", "Une conversation porte déjà ce nom. Choisissez-en un autre.");
   } catch (e) {
     return handleError(e);
   }
