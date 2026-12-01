@@ -23,6 +23,7 @@ import { CallCard } from "./CallCard";
 import { GoogleDocCards } from "./GoogleDocs";
 import { googleDocs, usedGoogleDocs, withoutGoogleActions, type GoogleDoc } from "@/lib/google-docs";
 import { Markdown } from "./Markdown";
+import { ReplyWithCards } from "./ChatCards";
 import { FilePreview, ReducedImage } from "@/components/files/FilePreview";
 import { contentUrl, thumbUrl, type FileEntry } from "@/components/files/types";
 import { cleanReply } from "@/lib/chat-errors";
@@ -34,6 +35,7 @@ import { citedPerson, isSendRequest } from "@/lib/next-action";
 import { ApprovalCard } from "./ApprovalCard";
 import type { ApprovalChoice } from "@/lib/approval";
 import { replyParts } from "@/lib/reply-parts";
+import { hasCards } from "@/lib/chat-cards";
 import type { ChatMessage, MessageAttachment } from "./types";
 import { commandText } from "@/lib/session-title";
 import { isDialogSend, sentFileLine } from "@/lib/send-accounts";
@@ -275,6 +277,8 @@ export function ChatMessages({
             since={live ? messages.slice(0, i).findLast((x) => x.role === "user")?.at : undefined}
             // The member's request this reply answers: the last reply's offer to send reads it.
             request={i === messages.length - 1 ? messages.slice(0, i).findLast((x) => x.role === "user")?.content ?? null : null}
+            // What the member wrote after a reply with a choice card: the card reads as answered (lib/chat-cards).
+            next={m.role === "assistant" && hasCards(m.content) ? (messages.slice(i + 1).find((x) => x.role === "user")?.content ?? null) : null}
             isStreaming={isStreaming}
             routineThread={routineThread}
             updating={updating}
@@ -305,6 +309,7 @@ const MessageRow = memo(function MessageRow({
   last,
   since,
   request = null,
+  next = null,
   isStreaming,
   routineThread,
   updating,
@@ -326,6 +331,7 @@ const MessageRow = memo(function MessageRow({
   last: boolean;
   since: number | undefined;
   request?: string | null;
+  next?: string | null;
   isStreaming: boolean;
   routineThread: boolean;
   updating: boolean;
@@ -461,6 +467,14 @@ const MessageRow = memo(function MessageRow({
           {!live && tools.length > 0 && <StepsList tools={tools} />}
           {routineThread && !live && isSilentRun(m.content) ? (
             <p className="text-sm italic text-ink-3">{SILENT_RUN_LABEL}</p>
+          ) : m.content && !working && hasCards(m.content) ? (
+            <ReplyWithCards
+              content={cleanReply(m.content)}
+              agentId={agentId}
+              profileId={profile}
+              onReply={onReply && last && !isStreaming && !routineThread ? onReply : undefined}
+              next={next}
+            />
           ) : m.content && !working ? (
             <Markdown content={!finished ? cleanReply(m.content) : answerable ? finished.body : finished.text} agentId={agentId} profileId={profile} />
           ) : showDots && updating ? (
