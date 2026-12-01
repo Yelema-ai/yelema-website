@@ -1,5 +1,6 @@
 "use client";
 
+import { AiNotice } from "@/components/chat/AiNotice";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRight, Loader2, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
@@ -464,6 +465,7 @@ export function ChatView({
           focusToken={composerFocusToken}
           draft={draft}
         />
+        <AiNotice name={profile ? agentName : null} className={centered ? "mx-auto max-w-2xl" : undefined} />
       </div>
 
       {/* Bottom: balances the vertical centering of the company chat. */}
