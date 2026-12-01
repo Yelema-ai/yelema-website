@@ -6,6 +6,7 @@ import { bootstrap } from "@/lib/bootstrap-client";
 import { usePoll } from "@/components/usePoll";
 import { DEPLOY_POLL_MS, deployPhase, parseDeployStatus, type DeployPhase, type DeployStatus } from "@/lib/deploy-status";
 import { cn } from "@/lib/utils";
+import { MIGRATING_EVENT, MIGRATING_HOLD_MS, MIGRATING_TEXT } from "@/lib/instance-moves";
 
 // While Yelema's team ships an update the member is told, instead of guessing at a bug: a banner in
 // the top bar, « Mise à jour » on the expert's chip, a held reply said to be received. Once it is
@@ -16,6 +17,8 @@ const DeployContext = createContext<DeployPhase>("idle");
 
 export const useDeployPhase = () => useContext(DeployContext);
 const CloseContext = createContext<() => void>(() => {});
+// The member's own instance is being switched (`migrating` from an API call): the update strip, its own words.
+const MigratingContext = createContext(false);
 
 // Demo and screenshots: `?mise-a-jour=en-cours` or `?mise-a-jour=terminee` on any page.
 function forcedPhase(): DeployPhase | null {
@@ -53,8 +56,23 @@ export function DeployStatusProvider({ children }: { children: React.ReactNode }
   // A net beside the stream, still every DEPLOY_POLL_MS with it (a missed `job.done` must not hide the banner 5 min).
   usePoll(ask, { everyMs: DEPLOY_POLL_MS, live: true, minMs: DEPLOY_POLL_MS, liveMs: DEPLOY_POLL_MS, wake: { types: ["job.done"], kind: "deploy" } });
 
+  const [migrating, setMigrating] = useState(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const on = () => {
+      setMigrating(true);
+      clearTimeout(timer);
+      timer = setTimeout(() => setMigrating(false), MIGRATING_HOLD_MS);
+    };
+    window.addEventListener(MIGRATING_EVENT, on);
+    return () => {
+      window.removeEventListener(MIGRATING_EVENT, on);
+      clearTimeout(timer);
+    };
+  }, []);
+
   const base = deployPhase(loaded.current, status);
-  const phase = forced ?? (base === "idle" && saw && !closed ? "done" : base);
+  const phase = forced ?? (migrating ? "maintenance" : base === "idle" && saw && !closed ? "done" : base);
   const close = useCallback(() => {
     setClosed(true);
     setForced((f) => (f === "done" ? "idle" : f));
@@ -62,7 +80,9 @@ export function DeployStatusProvider({ children }: { children: React.ReactNode }
 
   return (
     <DeployContext.Provider value={phase}>
-      <CloseContext.Provider value={close}>{children}</CloseContext.Provider>
+      <MigratingContext.Provider value={migrating && !forced}>
+        <CloseContext.Provider value={close}>{children}</CloseContext.Provider>
+      </MigratingContext.Provider>
     </DeployContext.Provider>
   );
 }
@@ -80,6 +100,7 @@ const UPDATE_TEXT = "Mise à jour en cours. Vos Experts répondent un peu plus l
 export function UpdateStrip() {
   const phase = useDeployPhase();
   const close = useContext(CloseContext);
+  const migrating = useContext(MigratingContext);
   if (phase === "updated")
     return (
       <div role="status" className="flex items-center gap-2.5 border-b border-ok/25 bg-ok-pale px-4 py-1.5 text-[13px] font-semibold leading-snug text-ink md:px-8">
@@ -104,7 +125,7 @@ export function UpdateStrip() {
   return (
     <div role="status" className="flex items-center gap-2.5 border-b border-amber-200 bg-amber-50 px-4 py-2 text-[13px] font-semibold leading-snug text-amber-800 md:px-8 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
       <UpdateSpinner />
-      <span>{UPDATE_TEXT}</span>
+      <span>{migrating ? MIGRATING_TEXT : UPDATE_TEXT}</span>
     </div>
   );
 }

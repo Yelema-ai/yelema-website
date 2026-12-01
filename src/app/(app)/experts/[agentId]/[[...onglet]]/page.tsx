@@ -3,6 +3,7 @@ import { agentAccessRole, backofficeAgentRow, getAgentRow, getRole, requireUser 
 import { authViaBackoffice } from "@/lib/runtime-config";
 import { openConversation } from "@/lib/conversation-token";
 import { movedTabPath, parseAgentRoute, resolveProfile } from "@/lib/expert-tabs";
+import { movedExpertPath } from "@/lib/instance-moves";
 import { AgentWorkspace } from "@/components/AgentWorkspace";
 import { initialThread } from "@/lib/first-screen-server";
 
@@ -34,7 +35,9 @@ export default async function AgentWorkspacePage({
   // caller's instance says so, without another round of "who is this".
   if (authViaBackoffice()) {
     const row = await backofficeAgentRow();
-    if (!row || row.agent37_id !== agentId) notFound();
+    if (!row) notFound();
+    // The member's instance was switched: the old address (open tab, bookmark) leads to the new one.
+    if (row.agent37_id !== agentId) redirect(movedExpertPath(row.agent37_id, onglet, await searchParams));
     const profileId = route.profileId && (resolveProfile(route.profileId, row.profiles ?? []) ?? route.profileId);
     // The opened thread is read here and streams in with the page (not awaited): one round trip less to its messages.
     const { session } = await searchParams;
