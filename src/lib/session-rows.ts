@@ -4,7 +4,7 @@ import { DEFAULT_PROFILE, isProfileId } from "./profile-id.ts";
 import { kanbanWork } from "./kanban-notice.ts";
 import { isMemoryRun, routineOfSession, type RunOutcome } from "./routines.ts";
 import { sessionTitle } from "./session-title.ts";
-import { isSystemSession } from "./system-sessions.ts";
+import { isDelegatedRun, isSystemSession } from "./system-sessions.ts";
 import type { SessionSummary } from "./types.ts";
 import { callStartOf, callTitle, isCallSession, isVoiceSession } from "./voice-sessions.ts";
 
@@ -33,6 +33,7 @@ function backgroundName(s: SessionSummary): string {
 export function railOf(data: readonly SessionSummary[], outcomes: Outcomes): ChatSession[] {
   return data
     .filter((s) => (isCallSession(s.preview) || !isVoiceSession(s.preview)) && !isMemoryRun(s) && !isSystemSession(s))
+    .filter((s) => isBackgroundSession(s) || routineOfSession(s) !== null || !isDelegatedRun(s))
     .filter((s) => routineOfSession(s) === null || outcomes.get(s.id) === "sent")
     .map((s) => isBackgroundSession(s) ? { session_id: s.id, title: s.title ?? null, last_active: activeAt(s), routine: backgroundName(s), background: true } : ({
       session_id: s.id,
