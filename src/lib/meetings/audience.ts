@@ -10,6 +10,8 @@ export interface AudienceChoice {
   me: boolean;
   company: boolean;
   participants: boolean;
+  /** Participants outside the company only (the send rule of Réunions); absent = false. */
+  externals?: boolean;
   emails: string[];
 }
 
@@ -112,11 +114,17 @@ export function parseSendRequest(raw: unknown): SendRequest | null {
   };
 }
 
+export function externalsOf(sources: Pick<AudienceSources, "company" | "participants">): string[] {
+  const inside = new Set(sources.company.map((e) => e.toLowerCase()));
+  return sources.participants.filter((email) => !inside.has(email.toLowerCase()));
+}
+
 export function recipientsOf(audience: AudienceChoice, sources: AudienceSources): Recipients {
   const wanted = [
     ...(audience.me && sources.me ? [sources.me] : []),
     ...(audience.company ? sources.company : []),
     ...(audience.participants ? sources.participants : []),
+    ...(audience.externals ? externalsOf(sources) : []),
     ...audience.emails,
   ];
   const seen = new Set<string>();

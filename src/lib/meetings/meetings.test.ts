@@ -525,3 +525,24 @@ test("mailImage: the catalogue face in PNG, which every mail app shows (Leslie 0
   assert.equal(mailImage("https://cdn.example.com/face.webp"), "https://cdn.example.com/face.webp");
   assert.equal(mailImage("https://back-office.yelema.ai/api/public/experts/djeneba/profile-1200.webp"), "https://back-office.yelema.ai/api/public/experts/djeneba/profile-1200.webp");
 });
+
+test("send rule: internal and external participants apart, nothing sent by itself without a mailbox (Leslie 02/12)", async () => {
+  const { parseSendRule, parseSendRuleChange, automaticRequest, ruleSummary, DEFAULT_SEND_RULE } = await import("./send-rule.ts");
+  const { recipientsOf, externalsOf } = await import("./audience.ts");
+  assert.deepEqual(parseSendRule(null), DEFAULT_SEND_RULE);
+  assert.deepEqual(parseSendRule("pas du json"), DEFAULT_SEND_RULE);
+  assert.equal(parseSendRuleChange({ auto: true, me: false, internal: false, external: false }), null);
+  assert.equal(parseSendRuleChange({ auto: true, me: true, internal: true, external: false, sender: { kind: "connected", account: "../x" } }), null);
+  const rule = { ...DEFAULT_SEND_RULE, auto: true, me: true, internal: true, external: false, sender: { kind: "expert" as const }, updatedAt: "2026-12-02T19:00:00.000Z" };
+  const request = automaticRequest(rule, "Africa/Abidjan");
+  assert.ok(request);
+  const sources = { me: "leslie@mstudio.vc", company: ["cedric@mstudio.vc"], participants: ["cedric@mstudio.vc", "paul@worldbank.org"] };
+  assert.deepEqual(externalsOf(sources), ["paul@worldbank.org"]);
+  assert.deepEqual(recipientsOf(request!.audience, sources), { ok: true, to: ["leslie@mstudio.vc", "cedric@mstudio.vc"] });
+  assert.deepEqual(recipientsOf({ ...request!.audience, externals: true }, sources), { ok: true, to: ["leslie@mstudio.vc", "cedric@mstudio.vc", "paul@worldbank.org"] });
+  assert.equal(automaticRequest({ ...rule, sender: null }, "UTC"), null);
+  assert.equal(automaticRequest({ ...rule, auto: false }, "UTC"), null);
+  assert.equal(ruleSummary(rule, "Mstudio"), "moi + Mstudio");
+  assert.equal(ruleSummary({ ...rule, external: true }, "Mstudio"), "moi + tous les participants");
+  assert.equal(ruleSummary({ ...rule, auto: false }, "Mstudio"), "je valide à chaque fois");
+});
