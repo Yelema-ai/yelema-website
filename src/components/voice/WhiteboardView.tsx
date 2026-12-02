@@ -36,7 +36,7 @@ export function WhiteboardView(p: {
   const wide = (f: BoardFrame) => f.kind === "calendrier" || f.notes.length > 4;
   return (
     <div role="dialog" aria-modal="true" aria-label={`Tableau blanc, appel avec ${p.name}`} data-whiteboard="" className="fixed inset-0 z-50 flex bg-bg max-sm:flex-col">
-      <aside className="flex shrink-0 flex-col items-center gap-3 bg-[linear-gradient(180deg,#241248,#160b2e)] px-5 py-5 text-white sm:w-[340px] max-sm:flex-row max-sm:gap-3 max-sm:px-4 max-sm:py-3">
+      <aside className="flex shrink-0 flex-col items-center gap-3 bg-[color-mix(in_srgb,var(--brand)_30%,#140c26)] px-5 py-5 text-white sm:w-[340px] max-sm:flex-row max-sm:gap-3 max-sm:px-4 max-sm:py-3">
         <span className="relative grid size-[132px] shrink-0 place-items-center max-sm:size-12 sm:mt-4">
           {color && <span aria-hidden className="absolute -inset-2 rounded-full transition-colors duration-300 max-sm:-inset-1" style={{ backgroundColor: tint(color, 0.35), boxShadow: `0 0 0 8px ${tint(color, 0.15)}` }} />}
           <span className="relative grid size-full place-items-center overflow-hidden rounded-full bg-tint text-3xl font-bold text-brand-ink">

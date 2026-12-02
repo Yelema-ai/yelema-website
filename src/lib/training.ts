@@ -221,14 +221,19 @@ export function liveOf(lines: Line[], objections: string[], now: number): Live {
   const memberLines = lines.filter((l) => l.who === "member");
   if (memberLines.length >= 3 && memberShare > 65) tips.push({ at: now, tone: "warn", text: "Vous parlez beaucoup : laissez-le répondre" });
   if (questions >= 2) tips.push({ at: memberLines.filter((l) => QUESTION.test(l.text))[1].at, tone: "ok", text: "Bonnes questions : vous le faites parler" });
-  const price = memberLines.find((l) => /\b(prix|tarif|co[uû]te|fcfa|remise)\b/i.test(l.text));
-  if (price && memberLines.indexOf(price) < 2) tips.push({ at: price.at, tone: "warn", text: "Vous avez parlé du prix avant la valeur" });
+  // Le prix avant la valeur : le membre en parle le premier, avant que le client ne l'ait mis sur la table.
+  const PRICE = /\b(prix|tarif|co[uû]te|fcfa|remise|cher)\b/i;
+  const priceAt = (who: Line["who"]) => lines.findIndex((l) => l.who === who && PRICE.test(l.text));
+  const mine = priceAt("member");
+  const theirs = priceAt("expert");
+  const price = mine >= 0 && (theirs < 0 || mine < theirs) && memberLines.indexOf(lines[mine]) < 2 ? lines[mine] : null;
+  if (price) tips.push({ at: price.at, tone: "warn", text: "Vous avez parlé du prix avant la valeur" });
   const now_ = objs.find((o) => o.state === "maintenant");
   if (now_) tips.push({ at: now, tone: "tip", text: `« ${now_.text} » : reformulez, puis répondez par un exemple` });
   if (memberLines.length && questions === 0 && now > 90) tips.push({ at: now, tone: "tip", text: "Posez une question ouverte" });
 
   const handled = objs.filter((o) => o.state === "traitee").length;
-  const base = 40 + handled * 12 + Math.min(questions, 6) * 4 - Math.max(0, memberShare - 60) * 0.8 - (price && memberLines.indexOf(price) < 2 ? 6 : 0);
+  const base = 40 + handled * 12 + Math.min(questions, 6) * 4 - Math.max(0, memberShare - 60) * 0.8 - (price ? 6 : 0);
   const score = lines.length ? Math.round(clamp(base, 0, 100)) : 0;
   const before = lines.filter((l) => l.at <= now - 60);
   const trend = before.length && lines.length > before.length ? score - liveOf(before, objections, now - 60).score : 0;

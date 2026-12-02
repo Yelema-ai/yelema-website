@@ -44,7 +44,12 @@ export function TrainingCall(p: {
     <div role="dialog" aria-modal="true" aria-label={`Entraînement avec ${persona.name}`} data-training-call="" className="fixed inset-0 z-50 grid bg-[#0f0b1d] lg:grid-cols-[1fr_420px]">
       <div className="relative min-h-0 overflow-hidden">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={decor.src} alt="" className={cn("absolute inset-0 size-full object-cover transition-[filter] duration-500", (p.phase === "connecting" || ended) && "brightness-50 grayscale-[40%]")} style={{ objectPosition: decor.focus }} />
+        <img src={decor.src} alt="" className={cn(
+            "absolute inset-0 size-full object-cover transition-[filter,transform] duration-[1800ms] ease-out motion-reduce:transition-none",
+            speaking ? "scale-[1.045]" : "scale-100",
+            p.phase === "listening" && "brightness-[.82]",
+            (p.phase === "connecting" || ended) && "brightness-50 grayscale-[40%]"
+          )} style={{ objectPosition: decor.focus }} />
         <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(10,6,20,.55)_0,rgba(10,6,20,0)_22%,rgba(10,6,20,0)_50%,rgba(10,6,20,.88)_100%)]" />
 
         <div className="absolute inset-x-5 top-4 flex flex-wrap items-center gap-2 text-white max-sm:inset-x-3">
@@ -63,7 +68,7 @@ export function TrainingCall(p: {
           )}
         </div>
 
-        <div className="absolute left-6 bottom-[200px] text-white max-sm:bottom-[300px] max-sm:left-4">
+        <div className="absolute left-6 bottom-[200px] text-white max-sm:bottom-[330px] max-sm:left-4">
           <p className="flex items-center gap-2.5 font-display text-[30px] font-bold leading-tight max-sm:text-[24px]">
             {persona.name}
             {speaking && <Bars />}
@@ -71,8 +76,12 @@ export function TrainingCall(p: {
           <p className="text-[15px] text-white/85">{[persona.role, persona.place].filter(Boolean).join(", ")}</p>
         </div>
 
-        <p aria-live="polite" className={cn("absolute bottom-[100px] left-1/2 w-[84%] -translate-x-1/2 text-center font-medium text-white [text-shadow:0_2px_12px_rgba(0,0,0,.6)] max-sm:bottom-[220px] max-sm:w-[92%]", said ? "text-[22px] leading-snug max-sm:text-[17px]" : "text-[15px] text-white/70")}>
-          {said ? `« ${said} »` : status}
+        <p aria-live="polite" className={cn("absolute bottom-[100px] left-1/2 w-[84%] -translate-x-1/2 text-center font-medium text-white [text-shadow:0_2px_12px_rgba(0,0,0,.6)] max-sm:bottom-[172px] max-sm:line-clamp-4 max-sm:w-[92%]", said ? "text-[22px] leading-snug max-sm:text-[16px]" : "text-[15px] text-white/70")}>
+          {ended && p.elapsed > 0
+            ? `${live.objections.filter((o) => o.state === "traitee").length} objection${live.objections.filter((o) => o.state === "traitee").length > 1 ? "s" : ""} traitée${live.objections.filter((o) => o.state === "traitee").length > 1 ? "s" : ""} sur ${live.objections.length}, score ${live.score} sur 100`
+            : said
+              ? `« ${said} »`
+              : status}
         </p>
 
         {/* Téléphone : les trois chiffres et le dernier conseil au-dessus des boutons. */}
@@ -127,7 +136,7 @@ export function TrainingCall(p: {
                   {o.state === "traitee" ? <Check className="size-3.5" /> : o.state === "maintenant" ? <Zap className="size-3" /> : null}
                 </span>
                 <span className={cn("min-w-0 flex-1", o.state === "attente" && "text-ink-3")}>« {o.text} »</span>
-                {o.state !== "attente" && <small className={cn("text-[12px]", o.state === "maintenant" ? "text-[#E95B0F]" : "text-ink-3")}>{o.state === "traitee" ? "traitée" : "maintenant"}</small>}
+                {o.state !== "attente" && <small className={cn("text-[12px]", o.state === "maintenant" ? "text-[#E95B0F]" : "text-ink-3")}>{o.state === "traitee" ? "traitée" : ended ? "à retravailler" : "maintenant"}</small>}
               </div>
             ))
           )}
