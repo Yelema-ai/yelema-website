@@ -181,6 +181,16 @@ export interface Live {
   questions: number;
   objections: { text: string; state: ObjectionState }[];
   tips: { at: number; tone: "ok" | "warn" | "tip"; text: string }[];
+  /** Les critères du bilan, chacun avec son état : réussi, à travailler, ou pas encore joué. */
+  criteria: Criterion[];
+}
+
+export type CriterionId = "objections" | "pieges" | "ecoute" | "questions" | "prix";
+export interface Criterion {
+  id: CriterionId;
+  label: string;
+  state: "ok" | "travail" | "attente";
+  detail: string;
 }
 
 const STOP = new Set("le la les un une des de du et à au aux en pour par sur avec vous je me ma mon mes ce cet cette ces est c ça pas ne que qui quoi il elle on y a ai être".split(" "));
@@ -233,9 +243,51 @@ export function liveOf(lines: Line[], objections: string[], now: number): Live {
   if (memberLines.length && questions === 0 && now > 90) tips.push({ at: now, tone: "tip", text: "Posez une question ouverte" });
 
   const handled = objs.filter((o) => o.state === "traitee").length;
+
+  // Questions pièges : les questions que pose le client. Bien répondue = le membre répond en plus de quelques mots.
+  const traps = lines.flatMap((l, i) => {
+    if (l.who !== "expert" || !l.text.includes("?")) return [];
+    const reply = lines.slice(i + 1).find((x) => x.who === "member");
+    return [reply ? (reply.text.split(/\s+/).length >= 8 ? "ok" : "court") : "attente"];
+  });
+  const trapsOk = traps.filter((t) => t === "ok").length;
+  const trapsAnswered = traps.filter((t) => t !== "attente").length;
+  const raised = objs.filter((o) => o.state !== "attente").length;
+  const criteria: Criterion[] = [
+    {
+      id: "objections",
+      label: "Objections",
+      state: raised === 0 ? "attente" : objs.some((o) => o.state === "maintenant") ? "travail" : "ok",
+      detail: raised === 0 ? "Pas encore soulevées" : `${handled} bien répondue${handled > 1 ? "s" : ""} sur ${raised} soulevée${raised > 1 ? "s" : ""}`,
+    },
+    {
+      id: "pieges",
+      label: "Questions pièges",
+      state: trapsAnswered === 0 ? "attente" : trapsOk === trapsAnswered ? "ok" : "travail",
+      detail: trapsAnswered === 0 ? "Pas encore posées" : `${trapsOk} bien répondue${trapsOk > 1 ? "s" : ""} sur ${trapsAnswered}`,
+    },
+    {
+      id: "ecoute",
+      label: "Écoute",
+      state: !memberLines.length ? "attente" : memberShare > 65 ? "travail" : "ok",
+      detail: !memberLines.length ? "Pas encore parlé" : memberShare > 65 ? `Vous parlez ${memberShare} % du temps` : `Équilibré, ${memberShare} % de parole`,
+    },
+    {
+      id: "questions",
+      label: "Questions ouvertes",
+      state: questions >= 2 ? "ok" : memberLines.length >= 3 ? "travail" : "attente",
+      detail: questions ? `${questions} posée${questions > 1 ? "s" : ""}` : "Aucune pour l’instant",
+    },
+    {
+      id: "prix",
+      label: "Prix après la valeur",
+      state: price ? "travail" : memberLines.length >= 2 ? "ok" : "attente",
+      detail: price ? "Prix annoncé trop tôt" : memberLines.length >= 2 ? "La valeur d’abord" : "Pas encore",
+    },
+  ];
   const base = 40 + handled * 12 + Math.min(questions, 6) * 4 - Math.max(0, memberShare - 60) * 0.8 - (price ? 6 : 0);
   const score = lines.length ? Math.round(clamp(base, 0, 100)) : 0;
   const before = lines.filter((l) => l.at <= now - 60);
   const trend = before.length && lines.length > before.length ? score - liveOf(before, objections, now - 60).score : 0;
-  return { score, trend, memberShare, questions, objections: objs, tips: tips.sort((a, b) => a.at - b.at).slice(-4) };
+  return { score, trend, memberShare, questions, objections: objs, tips: tips.sort((a, b) => a.at - b.at).slice(-4), criteria };
 }

@@ -1,10 +1,10 @@
 "use client";
 
 import { useMemo } from "react";
-import { Check, Mic, MicOff, PhoneOff, RotateCcw, Target, X } from "lucide-react";
+import { Banknote, Check, CircleHelp, Crosshair, Ear, MessagesSquare, Mic, MicOff, PhoneOff, RotateCcw, Target, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { CallPhase } from "@/lib/call-turns";
-import { DECORS, DIFFICULTY_LABEL, liveOf, type Live, type TrainingChoice } from "@/lib/training";
+import { DECORS, DIFFICULTY_LABEL, liveOf, type Criterion, type CriterionId, type Live, type TrainingChoice } from "@/lib/training";
 import { inCallPhase } from "./CallDialog";
 import type { Caption } from "./useVoiceCall";
 
@@ -66,7 +66,7 @@ export function TrainingCall(p: {
           <p className="text-[15px] text-white/85">{[persona.role, persona.place].filter(Boolean).join(", ")}</p>
         </div>
 
-        <p aria-live="polite" className={cn("absolute bottom-[100px] left-1/2 w-[84%] -translate-x-1/2 text-center font-medium text-white [text-shadow:0_2px_12px_rgba(0,0,0,.6)] max-sm:bottom-[172px] max-sm:line-clamp-4 max-sm:w-[92%]", said ? "text-[22px] leading-snug max-sm:text-[16px]" : "text-[15px] text-white/70")}>
+        <p aria-live="polite" className={cn("absolute bottom-[100px] left-1/2 w-[84%] -translate-x-1/2 text-center font-medium text-white [text-shadow:0_2px_12px_rgba(0,0,0,.6)] max-sm:bottom-[172px] max-sm:line-clamp-4 max-sm:w-[92%]", said ? "text-[22px] leading-snug max-sm:text-[16px]" : "text-[15px] text-white/70", ended && p.elapsed > 0 && "max-lg:hidden max-sm:hidden")}>
           {ended && p.elapsed > 0
             ? `${live.objections.filter((o) => o.state === "traitee").length} objection${live.objections.filter((o) => o.state === "traitee").length > 1 ? "s" : ""} traitée${live.objections.filter((o) => o.state === "traitee").length > 1 ? "s" : ""} sur ${live.objections.length}, score ${live.score} sur 100`
             : said
@@ -80,7 +80,13 @@ export function TrainingCall(p: {
           <Small value={`${live.objections.filter((o) => o.state === "traitee").length} / ${live.objections.length}`} label="objections" />
           <Small value={`${live.memberShare} %`} label="vous parlez" warn={live.memberShare > 65} />
         </div>
-        {live.tips.at(-1) && (
+        {ended && p.elapsed > 0 ? (
+          <ul className="absolute inset-x-3 bottom-[96px] flex flex-col gap-0.5 rounded-xl bg-white/95 px-3 py-2 lg:hidden">
+            {live.criteria.map((c) => (
+              <CriterionRow key={c.id} c={c} />
+            ))}
+          </ul>
+        ) : live.tips.at(-1) && (
           <div className="absolute inset-x-3 bottom-[96px] rounded-xl bg-white/95 px-3 py-1.5 lg:hidden">
             <Tip tip={live.tips.at(-1)!} />
           </div>
@@ -127,10 +133,11 @@ export function TrainingCall(p: {
         )}
         <Card title={ended ? "Bilan" : "Votre score"}>
           <Score live={live} ended={ended} />
-          <div className="mt-2 border-t border-line pt-1.5">
-            <Meter label="Vous parlez" value={live.memberShare} text={`${live.memberShare} %`} />
-            <Meter label="Questions" value={Math.min(100, live.questions * 15)} text={String(live.questions)} />
-          </div>
+          <ul className="mt-2.5 flex flex-col gap-1 border-t border-line pt-2">
+            {live.criteria.map((c) => (
+              <CriterionRow key={c.id} c={c} />
+            ))}
+          </ul>
         </Card>
         <Card title="Ses objections">
           {live.objections.length === 0 ? (
@@ -204,15 +211,28 @@ function Tip({ tip }: { tip: Live["tips"][number] }) {
   );
 }
 
-function Meter({ label, value, text }: { label: string; value: number; text: string }) {
+const CRITERION_ICON: Record<CriterionId, typeof Ear> = { objections: MessagesSquare, pieges: Crosshair, ecoute: Ear, questions: CircleHelp, prix: Banknote };
+const CRITERION_LOOK: Record<Criterion["state"], { icon: string; text: string; word: string }> = {
+  ok: { icon: "bg-ok-pale text-ok", text: "text-ok", word: "Réussi" },
+  travail: { icon: "bg-[#FDEBDD] text-[#C2560F]", text: "text-[#C2560F]", word: "À travailler" },
+  attente: { icon: "bg-tint text-ink-3", text: "text-ink-3", word: "" },
+};
+
+/** Un critère du bilan : son icône teintée de son état (vert réussi, orange à travailler, gris pas encore joué). */
+function CriterionRow({ c }: { c: Criterion }) {
+  const Icon = CRITERION_ICON[c.id];
+  const look = CRITERION_LOOK[c.state];
   return (
-    <div className="my-1.5 flex items-center gap-2.5 text-[13px]">
-      <span className="w-[86px] shrink-0 text-ink-2">{label}</span>
-      <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-tint">
-        <span className="block h-full rounded-full bg-brand transition-[width] duration-500" style={{ width: `${value}%` }} />
+    <li data-criterion={c.id} data-state={c.state} className="flex items-center gap-2.5 py-0.5">
+      <span className={cn("grid size-7 shrink-0 place-items-center rounded-lg", look.icon)}>
+        <Icon className="size-[15px]" />
       </span>
-      <b className="w-10 shrink-0 text-right font-semibold text-ink">{text}</b>
-    </div>
+      <span className="min-w-0 flex-1 leading-tight">
+        <span className="block text-[13.5px] font-semibold text-ink">{c.label}</span>
+        <span className="block text-[12px] text-ink-3">{c.detail}</span>
+      </span>
+      {look.word && <span className={cn("shrink-0 text-[12px] font-semibold", look.text)}>{look.word}</span>}
+    </li>
   );
 }
 

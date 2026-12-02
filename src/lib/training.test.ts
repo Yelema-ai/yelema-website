@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, test } from "node:test";
 
 import { liveOf, parseChoice, parseExpertScenarios, raises, scenariosFor, SCENARIOS } from "./training.ts";
 
@@ -46,4 +46,18 @@ describe("entraînement", () => {
     assert.ok(l.score > 40);
     assert.equal(liveOf([], objs, 0).score, 0);
   });
+});
+
+test("critères : question piège bien répondue, objection en cours, prix annoncé trop tôt", () => {
+  const lines = [
+    { who: "member" as const, at: 1, text: "Bonjour, notre prix est de 50 000 FCFA" },
+    { who: "expert" as const, at: 5, text: "Pourquoi je vous ferais confiance ?" },
+    { who: "member" as const, at: 9, text: "Parce que trois boutiques du marché nous font confiance depuis deux ans déjà" },
+    { who: "expert" as const, at: 14, text: "C'est trop cher pour moi" },
+  ];
+  const c = Object.fromEntries(liveOf(lines, ["C'est trop cher"], 20).criteria.map((x) => [x.id, x.state]));
+  assert.equal(c.pieges, "ok");
+  assert.equal(c.objections, "travail");
+  assert.equal(c.prix, "travail");
+  assert.equal(c.questions, "attente");
 });

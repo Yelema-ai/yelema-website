@@ -40,7 +40,7 @@ const TRAINING: Omit<Caption, "at">[] = [
   { who: "member", text: "Bonjour Moussa, merci de me recevoir. Comment se passent vos ventes d'outils en ce moment ?" },
   { who: "expert", text: "Ça va. Mais votre tronçonneuse, c'est trop cher pour moi." },
   { who: "member", text: "Je comprends. Regardons ce qu'elle vous coûte par an : elle tient trois ans au lieu d'un, et on la répare ici à Adjamé." },
-  { who: "expert", text: "Trois ans, d'accord. Mais votre livreur était en retard en septembre, mes clients ont attendu." },
+  { who: "expert", text: "Trois ans, d'accord. Mais votre livreur était en retard en septembre, mes clients ont attendu. Qui me dit que ça ne recommencera pas ?" },
   { who: "member", text: "C'est vrai, et je m'en excuse. Depuis, on livre le marché chaque mardi avant neuf heures, je peux vous le garantir par écrit." },
   { who: "expert", text: "Bon, votre tronçonneuse, c'est bien. Mais au marché on me la fait à moitié prix, et vous, vous voulez être payés tout de suite." },
 ];
