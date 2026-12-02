@@ -46,11 +46,11 @@ export function ApprovalStrip() {
             <Link
               key={p.requestId}
               href="/a-valider"
-              className="inline-flex h-[30px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface pl-1 pr-3 text-[13px] font-medium text-ink hover:bg-soft"
+              className="inline-flex h-[30px] min-w-0 shrink items-center gap-1.5 whitespace-nowrap rounded-full border border-line bg-surface pl-1 pr-3 text-[13px] font-medium text-ink hover:bg-soft"
             >
               <ExpertAvatar expert={face(p)} size="xxs" />
-              {chipLine(p.message)}
-              {left && <span className={cn("font-semibold text-orange-700 dark:text-orange-300", left.soon && "text-ko")}>{left.text}</span>}
+              <span className="min-w-0 truncate">{chipLine(p.message)}</span>
+              {left && <span className={cn("shrink-0 font-semibold text-orange-700 dark:text-orange-300", left.soon && "text-ko")}>{left.text}</span>}
             </Link>
           );
         })}
