@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, test } from "node:test";
 
-import { boardOfCall, noteCount, parseBoard } from "./whiteboard.ts";
+import { boardOfCall, boardTree, FRAME_LOOK, noteCount, parseBoard } from "./whiteboard.ts";
 
 describe("tableau blanc", () => {
   it("relit le fichier de l'Expert, en français ou en anglais, et laisse de côté ce qui ne tient pas", () => {
@@ -25,4 +25,14 @@ describe("tableau blanc", () => {
     assert.equal(boardOfCall(entries, 400_000)?.name, "appel.json");
     assert.equal(boardOfCall(entries, 900_000), null);
   });
+});
+
+test("carte mentale : titre au centre, un cadre par branche, texte de l'Expert échappé, nouveauté surlignée", () => {
+  const b = parseBoard({ titre: "Plan <b>2027</b>", cadres: [{ type: "risques", notes: [{ texte: "<img src=x onerror=alert(1)>", nouveau: true }] }, { type: "calendrier", notes: [{ texte: "Lancement", quand: "Juin" }] }] }, 0)!;
+  const t = boardTree(b, "#301667");
+  assert.equal(t.content, "<strong>Plan &lt;b&gt;2027&lt;/b&gt;</strong>");
+  assert.equal(t.children.length, 2);
+  assert.equal(t.children[0].payload.color, FRAME_LOOK.risques.line);
+  assert.equal(t.children[0].children[0].content, "<mark>&lt;img src=x onerror=alert(1)&gt;</mark>");
+  assert.equal(t.children[1].children[0].content, "<strong>Juin</strong> Lancement");
 });

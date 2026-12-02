@@ -3,7 +3,8 @@
 import { Maximize2, Mic, MicOff, PhoneOff, Presentation } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { HALO_COLOR, haloOf, tint, type CallPhase } from "@/lib/call-turns";
-import { FRAME_LOOK, type Board, type BoardFrame } from "@/lib/whiteboard";
+import type { Board } from "@/lib/whiteboard";
+import { MindMap } from "./MindMap";
 import { Status, Subtitle } from "./CallDialog";
 import { faceProps } from "./face";
 import type { Caption } from "./useVoiceCall";
@@ -33,7 +34,6 @@ export function WhiteboardView(p: {
   const face = p.photoUrl ? faceProps(p.photoUrl) : null;
   const first = p.name.split(" ")[0];
   const frames = p.board?.frames ?? [];
-  const wide = (f: BoardFrame) => f.kind === "calendrier" || f.notes.length > 4;
   return (
     <div role="dialog" aria-modal="true" aria-label={`Tableau blanc, appel avec ${p.name}`} data-whiteboard="" className="fixed inset-0 z-50 flex bg-bg max-sm:flex-col">
       <aside className="flex shrink-0 flex-col items-center gap-3 bg-[color-mix(in_srgb,var(--brand)_30%,#140c26)] px-5 py-5 text-white sm:w-[340px] max-sm:flex-row max-sm:gap-3 max-sm:px-4 max-sm:py-3">
@@ -74,59 +74,21 @@ export function WhiteboardView(p: {
         </div>
       </aside>
 
-      <section className="relative min-h-0 min-w-0 flex-1 overflow-y-auto bg-[#fbfaff] bg-[radial-gradient(#dcd6ee_1.2px,transparent_1.2px)] bg-[length:22px_22px] dark:bg-soft dark:bg-[radial-gradient(#3a3550_1.2px,transparent_1.2px)]">
-        <header className="sticky top-0 z-10 flex items-center gap-3 px-6 py-4 max-sm:px-4">
+      <section className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-[#fbfaff] bg-[radial-gradient(#dcd6ee_1.2px,transparent_1.2px)] bg-[length:22px_22px] dark:bg-soft dark:bg-[radial-gradient(#3a3550_1.2px,transparent_1.2px)]">
+        <header className="flex shrink-0 items-center gap-3 px-6 py-4 max-sm:px-4">
           <Presentation className="size-[22px] shrink-0 text-brand-ink" />
-          <h2 className="min-w-0 truncate font-display text-[19px] font-bold">{p.board?.title ?? "Tableau blanc"}</h2>
+          <h2 className="min-w-0 truncate font-display text-[19px] font-bold">Tableau blanc</h2>
         </header>
-        {frames.length === 0 ? (
-          <div className="grid h-[70%] place-items-center px-6 text-center">
+        {!p.board || frames.length === 0 ? (
+          <div className="grid flex-1 place-items-center px-6 text-center">
             <p className="max-w-[340px] text-[15px] text-ink-3">{first} remplit le tableau au fil de l’appel.</p>
           </div>
         ) : (
-          <div className="grid grid-cols-1 gap-4 px-6 pb-8 max-sm:px-3 lg:grid-cols-2 2xl:grid-cols-3">
-            {frames.map((f) => (
-              <Frame key={f.id} frame={f} className={wide(f) ? "lg:col-span-2" : undefined} />
-            ))}
+          <div className="min-h-0 flex-1 px-2 pb-2">
+            <MindMap board={p.board} />
           </div>
         )}
       </section>
-    </div>
-  );
-}
-
-function Frame({ frame, className }: { frame: BoardFrame; className?: string }) {
-  const look = FRAME_LOOK[frame.kind];
-  return (
-    <div data-board-frame={frame.kind} className={cn("rounded-[18px] border border-line bg-surface p-3.5 shadow-[0_6px_18px_rgb(48_22_103/0.06)]", className)}>
-      <p className="mb-2.5 flex items-center gap-2 text-[12.5px] font-bold uppercase tracking-[0.04em] text-ink-2">
-        <span aria-hidden>{look.emoji}</span>
-        {frame.title}
-      </p>
-      {frame.kind === "calendrier" ? (
-        <ol className="flex overflow-x-auto pb-1">
-          {frame.notes.map((n) => (
-            <li key={n.id} className="relative min-w-[110px] flex-1 px-1 pt-5 text-center text-[13px] before:absolute before:inset-x-0 before:top-[6px] before:h-[3px] before:bg-tint-2 after:absolute after:left-1/2 after:top-0 after:size-[13px] after:-translate-x-1/2 after:rounded-full after:bg-brand">
-              {n.when && <b className="block text-[13px]">{n.when}</b>}
-              {n.text}
-            </li>
-          ))}
-        </ol>
-      ) : (
-        <ul className="flex flex-wrap gap-2.5">
-          {frame.notes.map((n) => (
-            <li
-              key={n.id}
-              data-fresh={n.fresh || undefined}
-              className={cn("w-[160px] min-h-[80px] rounded-md p-2.5 text-[13.5px] leading-snug text-[#17112b] shadow-[0_3px_8px_rgb(0_0_0/0.07)] max-sm:w-[calc(50%-5px)]", n.fresh && "outline outline-[2.5px] outline-offset-2 outline-[#8D68FA]")}
-              style={{ backgroundColor: look.note }}
-            >
-              {n.text}
-              {(n.by || n.when) && <small className="mt-1.5 block text-[11.5px] text-black/50">{[n.by, n.when].filter(Boolean).join(", ")}</small>}
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   );
 }

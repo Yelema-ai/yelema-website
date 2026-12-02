@@ -8,15 +8,15 @@ export const BOARD_MAX_BYTES = 256 * 1024;
 
 export type FrameKind = "objectifs" | "risques" | "decisions" | "actions" | "calendrier" | "idees" | "questions" | "libre";
 
-export const FRAME_LOOK: Record<FrameKind, { emoji: string; label: string; note: string }> = {
-  objectifs: { emoji: "🎯", label: "Objectifs", note: "#FFF1A8" },
-  risques: { emoji: "⚠️", label: "Risques", note: "#FFD9C4" },
-  decisions: { emoji: "✅", label: "Décisions", note: "#E3DCFF" },
-  actions: { emoji: "📌", label: "Actions", note: "#C9F2D8" },
-  calendrier: { emoji: "🗓️", label: "Calendrier", note: "#D4E8FF" },
-  idees: { emoji: "💡", label: "Idées", note: "#FFF1A8" },
-  questions: { emoji: "❓", label: "Questions", note: "#F3E8FF" },
-  libre: { emoji: "🗒️", label: "Notes", note: "#F1F0F5" },
+export const FRAME_LOOK: Record<FrameKind, { emoji: string; label: string; note: string; line: string }> = {
+  objectifs: { emoji: "🎯", label: "Objectifs", note: "#FFF1A8", line: "#6250E4" },
+  risques: { emoji: "⚠️", label: "Risques", note: "#FFD9C4", line: "#E4765A" },
+  decisions: { emoji: "✅", label: "Décisions", note: "#E3DCFF", line: "#2E4EC4" },
+  actions: { emoji: "📌", label: "Actions", note: "#C9F2D8", line: "#1F9D6B" },
+  calendrier: { emoji: "🗓️", label: "Calendrier", note: "#D4E8FF", line: "#3B82C4" },
+  idees: { emoji: "💡", label: "Idées", note: "#FFF1A8", line: "#C99A06" },
+  questions: { emoji: "❓", label: "Questions", note: "#F3E8FF", line: "#8D68FA" },
+  libre: { emoji: "🗒️", label: "Notes", note: "#F1F0F5", line: "#8A8798" },
 };
 
 export interface BoardNote {
@@ -80,3 +80,38 @@ export function boardOfCall<T extends { name: string; type: string; modified: nu
 
 /** Combien de notes en tout : le point du bouton s'allume dès la première. */
 export const noteCount = (b: Board | null) => (b ? b.frames.reduce((n, f) => n + f.notes.length, 0) : 0);
+
+/** Un nœud de la carte mentale (le format de Markmap : `content` est du HTML, toujours échappé ici). */
+export interface MapNode {
+  content: string;
+  payload: { color: string; fresh?: boolean };
+  children: MapNode[];
+}
+
+const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ESC[c]);
+
+/**
+ * Le tableau en carte mentale (Leslie, 02/12, option A : Markmap) : le titre au centre, un cadre par branche, une
+ * note par feuille, l'échéance et l'auteur en petit. Ce que l'Expert vient d'ajouter est surligné.
+ */
+export function boardTree(b: Board, rootColor: string): MapNode {
+  return {
+    content: `<strong>${esc(b.title)}</strong>`,
+    payload: { color: rootColor },
+    children: b.frames.map((f) => {
+      const color = FRAME_LOOK[f.kind].line;
+      return {
+        content: `${FRAME_LOOK[f.kind].emoji} <strong>${esc(f.title)}</strong>`,
+        payload: { color },
+        children: f.notes.map((n) => {
+          const meta = [n.when, n.by].filter(Boolean).map((x) => esc(x!)).join(", ");
+          const text = `${n.when && f.kind === "calendrier" ? `<strong>${esc(n.when)}</strong> ` : ""}${esc(n.text)}`;
+          const small = f.kind === "calendrier" ? (n.by ? esc(n.by) : "") : meta;
+          const body = small ? `${text} <small>${small}</small>` : text;
+          return { content: n.fresh ? `<mark>${body}</mark>` : body, payload: { color, fresh: n.fresh }, children: [] };
+        }),
+      };
+    }),
+  };
+}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { Activity, Check, Mic, MicOff, PhoneOff, RotateCcw, Target, X, Zap } from "lucide-react";
+import { Check, Mic, MicOff, PhoneOff, RotateCcw, Target, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { CallPhase } from "@/lib/call-turns";
 import { DECORS, DIFFICULTY_LABEL, liveOf, type Live, type TrainingChoice } from "@/lib/training";
@@ -52,21 +52,11 @@ export function TrainingCall(p: {
           )} style={{ objectPosition: decor.focus }} />
         <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(10,6,20,.55)_0,rgba(10,6,20,0)_22%,rgba(10,6,20,0)_50%,rgba(10,6,20,.88)_100%)]" />
 
-        <div className="absolute inset-x-5 top-4 flex flex-wrap items-center gap-2 text-white max-sm:inset-x-3">
-          <span className={cn("inline-flex items-center gap-2 rounded-full px-3 py-1 text-[13px] font-bold", inCall ? "bg-[#d23c30]/90" : "bg-white/20")}>
-            <i className={cn("size-2 rounded-full bg-white", inCall && p.phase !== "connecting" && "animate-pulse")} />
-            {inCall ? `EN DIRECT ${clock(p.elapsed)}` : `Terminé, ${clock(p.elapsed)}`}
-          </span>
-          <Chip>
-            {p.scenario.label}, {DIFFICULTY_LABEL[p.scenario.difficulty]}
-          </Chip>
-          {p.scenario.goal && (
-            <Chip className="ml-auto max-md:hidden">
-              <Target className="size-3.5" />
-              Objectif : {p.scenario.goal}
-            </Chip>
-          )}
-        </div>
+        <p className="absolute left-6 top-5 flex items-center gap-2 text-[14px] font-medium tabular-nums text-white/85 [text-shadow:0_1px_6px_rgba(0,0,0,.5)] max-sm:left-4 max-sm:top-3">
+          {inCall && <i className={cn("size-[7px] rounded-full bg-white", p.phase !== "connecting" && "animate-pulse")} />}
+          {inCall ? clock(p.elapsed) : `Terminé, ${clock(p.elapsed)}`}
+          <span className="text-white/60">{p.scenario.label}</span>
+        </p>
 
         <div className="absolute left-6 bottom-[200px] text-white max-sm:bottom-[330px] max-sm:left-4">
           <p className="flex items-center gap-2.5 font-display text-[30px] font-bold leading-tight max-sm:text-[24px]">
@@ -91,7 +81,7 @@ export function TrainingCall(p: {
           <Small value={`${live.memberShare} %`} label="vous parlez" warn={live.memberShare > 65} />
         </div>
         {live.tips.at(-1) && (
-          <div className="absolute inset-x-3 bottom-[96px] lg:hidden">
+          <div className="absolute inset-x-3 bottom-[96px] rounded-xl bg-white/95 px-3 py-1.5 lg:hidden">
             <Tip tip={live.tips.at(-1)!} />
           </div>
         )}
@@ -122,52 +112,84 @@ export function TrainingCall(p: {
         </div>
       </div>
 
-      <aside className="flex min-h-0 flex-col gap-3.5 overflow-y-auto bg-surface px-5 py-5 max-lg:hidden">
-        <Head icon={Activity}>{ended ? "Bilan" : "En direct"}</Head>
+      <aside className="flex min-h-0 flex-col gap-3 overflow-y-auto bg-surface px-5 py-5 max-lg:hidden">
         {p.phase === "unreachable" && p.reason && <p className="text-[14px] text-ko">{p.reason}</p>}
-        <Score live={live} />
-        <Card title="Objections">
+        {p.scenario.goal && (
+          <Card title="Votre objectif">
+            <p className="flex items-start gap-2 text-[15px] font-semibold leading-snug text-ink">
+              <Target className="mt-0.5 size-4 shrink-0 text-brand-ink" />
+              {p.scenario.goal}
+            </p>
+            <p className="mt-1 pl-6 text-[12.5px] text-ink-3">
+              {p.scenario.label}, niveau {DIFFICULTY_LABEL[p.scenario.difficulty].toLowerCase()}
+            </p>
+          </Card>
+        )}
+        <Card title={ended ? "Bilan" : "Votre score"}>
+          <Score live={live} ended={ended} />
+          <div className="mt-2 border-t border-line pt-1.5">
+            <Meter label="Vous parlez" value={live.memberShare} text={`${live.memberShare} %`} />
+            <Meter label="Questions" value={Math.min(100, live.questions * 15)} text={String(live.questions)} />
+          </div>
+        </Card>
+        <Card title="Ses objections">
           {live.objections.length === 0 ? (
             <p className="text-[13.5px] text-ink-3">Aucune objection prévue.</p>
           ) : (
             live.objections.map((o) => (
-              <div key={o.text} className={cn("flex items-center gap-2.5 py-1.5 text-[14px]", o.state === "maintenant" && "font-bold")}>
-                <span className={cn("grid size-[22px] shrink-0 place-items-center rounded-full text-white", o.state === "traitee" ? "bg-ok" : o.state === "maintenant" ? "bg-[#E95B0F]" : "bg-line")}>
-                  {o.state === "traitee" ? <Check className="size-3.5" /> : o.state === "maintenant" ? <Zap className="size-3" /> : null}
+              <div key={o.text} className={cn("flex items-start gap-2 py-1 text-[14px] leading-snug", o.state === "attente" && "text-ink-3", o.state === "maintenant" && "font-semibold")}>
+                <span className="mt-[3px] grid size-4 shrink-0 place-items-center">
+                  {o.state === "traitee" ? <Check className="size-4 text-ok" /> : <i className={cn("size-1.5 rounded-full", o.state === "maintenant" ? "bg-ink" : "bg-line")} />}
                 </span>
-                <span className={cn("min-w-0 flex-1", o.state === "attente" && "text-ink-3")}>« {o.text} »</span>
-                {o.state !== "attente" && <small className={cn("text-[12px]", o.state === "maintenant" ? "text-[#E95B0F]" : "text-ink-3")}>{o.state === "traitee" ? "traitée" : ended ? "à retravailler" : "maintenant"}</small>}
+                <span className="min-w-0 flex-1">« {o.text} »</span>
+                {o.state === "maintenant" && <small className="shrink-0 text-[12px] font-normal text-ink-3">{ended ? "à retravailler" : "en cours"}</small>}
               </div>
             ))
           )}
         </Card>
-        <Card>
-          <Meter label="Vous parlez" value={live.memberShare} text={`${live.memberShare} %`} color={live.memberShare > 65 ? "#E95B0F" : "var(--ok)"} />
-          <Meter label="Questions" value={Math.min(100, live.questions * 15)} text={String(live.questions)} color="#8D68FA" />
+        <Card title={`Qui est ${persona.name}`}>
+          <p className="text-[13.5px] leading-snug text-ink-2">{[persona.role, persona.place].filter(Boolean).join(", ")}</p>
+          {persona.traits.length > 0 && <p className="mt-1 text-[13.5px] leading-snug text-ink-2">{persona.traits.join(", ")}</p>}
+          {persona.about && <p className="mt-1.5 text-[13.5px] leading-snug text-ink">{persona.about}</p>}
         </Card>
-        <div className="flex flex-col gap-2">
-          {live.tips.map((t) => (
-            <Tip key={`${t.at}-${t.text}`} tip={t} />
-          ))}
-        </div>
+        {live.tips.length > 0 && (
+          <Card title="Conseils">
+            {live.tips.slice(-3).map((t) => (
+              <Tip key={`${t.at}-${t.text}`} tip={t} />
+            ))}
+          </Card>
+        )}
+        {lines.length > 0 && (
+          <Card title="L’échange">
+            <ol className="flex flex-col gap-1.5">
+              {lines.slice(-4).map((l, i) => (
+                <li key={`${l.at}-${i}`} className="text-[13px] leading-snug">
+                  <b className="font-semibold text-ink">{l.who === "member" ? "Vous" : persona.name}</b>
+                  <span className="text-ink-2"> {l.text}</span>
+                </li>
+              ))}
+            </ol>
+          </Card>
+        )}
       </aside>
     </div>
   );
 }
 
-function Score({ live }: { live: Live }) {
+function Score({ live, ended }: { live: Live; ended: boolean }) {
   return (
     <div className="flex items-center gap-4">
-      <div className="grid size-[104px] shrink-0 place-items-center rounded-full" style={{ background: `conic-gradient(#8D68FA 0 ${live.score}%, var(--tint) ${live.score}% 100%)` }}>
-        <div className="grid size-[80px] place-items-center rounded-full bg-surface text-center">
+      <div className="grid size-[84px] shrink-0 place-items-center rounded-full" style={{ background: `conic-gradient(var(--brand) 0 ${live.score}%, var(--tint) ${live.score}% 100%)` }}>
+        <div className="grid size-[66px] place-items-center rounded-full bg-surface text-center">
           <div>
-            <b className="block font-display text-[30px] leading-none text-brand-ink">{live.score}</b>
+            <b className="block font-display text-[26px] leading-none text-ink">{live.score}</b>
             <span className="text-[11px] text-ink-3">sur 100</span>
           </div>
         </div>
       </div>
-      <p className="text-[14px] leading-snug text-ink-2">
-        {live.trend !== 0 && <b className={live.trend > 0 ? "text-ok" : "text-ko"}>{`${live.trend > 0 ? "▲ +" : "▼ "}${live.trend}`} sur la dernière minute</b>}
+      <p className="text-[13.5px] leading-snug text-ink-2">
+        {live.objections.filter((o) => o.state === "traitee").length} objection{live.objections.filter((o) => o.state === "traitee").length > 1 ? "s" : ""} traitée{live.objections.filter((o) => o.state === "traitee").length > 1 ? "s" : ""} sur {live.objections.length}
+        {!ended && live.trend !== 0 && <span className="block text-ink-3">{`${live.trend > 0 ? "+" : ""}${live.trend}`} sur la dernière minute</span>}
       </p>
     </div>
   );
@@ -175,26 +197,21 @@ function Score({ live }: { live: Live }) {
 
 function Tip({ tip }: { tip: Live["tips"][number] }) {
   return (
-    <div className={cn("flex items-start gap-2.5 rounded-xl px-3 py-2 text-[13.5px] leading-snug", tip.tone === "ok" ? "bg-ok-pale" : tip.tone === "warn" ? "bg-[#fdf0e8]" : "bg-tint")}>
-      <time className="w-9 shrink-0 pt-px text-[12px] text-ink-3">{clock(tip.at)}</time>
-      <span className="text-ink">
-        {tip.tone === "ok" ? "✅ " : tip.tone === "warn" ? "⚠️ " : "💡 "}
-        {tip.text}
-      </span>
-    </div>
+    <p className="flex items-start gap-2.5 py-1 text-[13.5px] leading-snug text-ink">
+      <time className="w-9 shrink-0 pt-px text-[12px] tabular-nums text-ink-3">{clock(tip.at)}</time>
+      <span>{tip.text}</span>
+    </p>
   );
 }
 
-function Meter({ label, value, text, color }: { label: string; value: number; text: string; color: string }) {
+function Meter({ label, value, text }: { label: string; value: number; text: string }) {
   return (
-    <div className="my-1.5 flex items-center gap-2.5 text-[13.5px]">
-      <span className="w-[92px] shrink-0 text-ink-2">{label}</span>
-      <span className="h-2 flex-1 overflow-hidden rounded-full bg-tint">
-        <span className="block h-full rounded-full transition-[width] duration-500" style={{ width: `${value}%`, backgroundColor: color }} />
+    <div className="my-1.5 flex items-center gap-2.5 text-[13px]">
+      <span className="w-[86px] shrink-0 text-ink-2">{label}</span>
+      <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-tint">
+        <span className="block h-full rounded-full bg-brand transition-[width] duration-500" style={{ width: `${value}%` }} />
       </span>
-      <b className="w-11 shrink-0 text-right" style={{ color }}>
-        {text}
-      </b>
+      <b className="w-10 shrink-0 text-right font-semibold text-ink">{text}</b>
     </div>
   );
 }
@@ -208,23 +225,10 @@ function Card({ title, children }: { title?: string; children: React.ReactNode }
   );
 }
 
-function Head({ icon: Icon, children }: { icon: typeof Activity; children: React.ReactNode }) {
-  return (
-    <p className="flex items-center gap-2 text-[12.5px] font-bold uppercase tracking-[0.06em] text-ink-3">
-      <Icon className="size-4" />
-      {children}
-    </p>
-  );
-}
-
-function Chip({ children, className }: { children: React.ReactNode; className?: string }) {
-  return <span className={cn("inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/15 px-3 py-1 text-[13px] font-semibold text-white backdrop-blur", className)}>{children}</span>;
-}
-
 function Small({ value, label, warn }: { value: string; label: string; warn?: boolean }) {
   return (
     <div className="flex-1 rounded-xl bg-white/95 px-2 py-1.5 text-center">
-      <b className={cn("block font-display text-[19px] leading-tight", warn ? "text-[#E95B0F]" : "text-brand-ink")}>{value}</b>
+      <b className={cn("block font-display text-[19px] leading-tight", warn ? "text-ink" : "text-brand-ink")}>{value}</b>
       <span className="text-[11px] text-ink-2">{label}</span>
     </div>
   );

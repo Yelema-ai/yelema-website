@@ -92,7 +92,7 @@ export function TrainingSetup(p: {
             ) : (
               <div className="grid grid-cols-2 gap-2.5 max-sm:grid-cols-1">
                 <Field label="La situation">
-                  <Input value={label} onChange={setLabel} placeholder="Vendre un abonnement à un hôtel" />
+                  <Input value={label} onChange={setLabel} placeholder="Vendre à un client" />
                 </Field>
                 <Field label="Votre objectif">
                   <Input value={goal} onChange={setGoal} placeholder="Obtenir un essai d’un mois" />
