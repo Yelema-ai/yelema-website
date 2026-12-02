@@ -157,12 +157,18 @@ function Item({ item, onToggle, onRemove, onNewVersion }: { item: MemoryItem } &
             ) : item.kind === "note" ? (
               "Note"
             ) : item.url ? (
-              <>
-                <a href={safeHref(item.url)} target="_blank" rel="noreferrer" className="break-all font-semibold text-brand-ink underline-offset-2 hover:underline">
+              <span className="flex min-w-0">
+                {/* A long link on one line, cut at the end; the whole address shows on hover and opens on a click. */}
+                <a
+                  href={safeHref(item.url)}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={item.url}
+                  className="min-w-0 truncate font-semibold text-brand-ink underline-offset-2 hover:underline"
+                >
                   {item.url.replace(/^https?:\/\//, "")}
                 </a>
-                , relu chaque semaine
-              </>
+              </span>
             ) : (
               "Site web"
             )}
