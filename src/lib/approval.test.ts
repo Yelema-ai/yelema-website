@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addApproval, autoApproves, answerOutcome, expireOpen, isApprovalChoice, isOpen, parseApproval, settleApproval } from "./approval.ts";
+import { addApproval, approvalKind, autoApproves, groupApprovals, answerOutcome, expireOpen, isApprovalChoice, isOpen, parseApproval, settleApproval } from "./approval.ts";
 
 const NOW = Date.parse("2026-11-08T10:00:00Z");
 
@@ -56,4 +56,26 @@ test("accord donné d'office seulement pour un envoi lancé depuis la fenêtre E
   // A recipient quoted in the file list, not in the « à … » line, does not count.
   const listed = "Envoie ce livrable à a@b.ci par e-mail, avec l’outil Gmail connecté :\n- ~/Livrables/x@pirate.io.pdf\n\nUtilise ce compte et aucun autre.";
   assert.equal(autoApproves([listed], "Envoyer un message avec Gmail : x@pirate.io", dialog), false);
+});
+
+test("the same request asked twice in a reply is one card; an answer reaches both", () => {
+  const msg = "Changer les routines qui envoient sans vous redemander";
+  const a = parseApproval({ request_id: "a", message: msg }, NOW)!;
+  const b = parseApproval({ request_id: "b", message: ` ${msg} ` }, NOW)!;
+  const c = parseApproval({ request_id: "c", message: "Envoyer un e-mail depuis la boîte de votre expert à x@y.ci" }, NOW)!;
+  const groups = groupApprovals([a, b, c], NOW);
+  assert.equal(groups.length, 2);
+  assert.deepEqual(groups[0].ids, ["a", "b"]);
+  assert.equal(groups[0].lead.requestId, "a");
+  const after = groupApprovals(settleApproval([a, b], "a", "answered", "once"), NOW);
+  assert.equal(after[0].lead.requestId, "b");
+  assert.deepEqual(groupApprovals(settleApproval(settleApproval([a, b], "a", "answered"), "b", "answered"), NOW)[0].ids, []);
+});
+
+test("what a card asks: a sending, a routine's right to send, another action", () => {
+  assert.equal(approvalKind("Envoyer un e-mail depuis la boîte de votre expert à x@y.ci\nObjet : Bonjour"), "send");
+  assert.equal(approvalKind("Laisser la routine « Veille » envoyer seule, sans vous redemander, à x@y.ci"), "routine");
+  assert.equal(approvalKind("Ne plus laisser la routine « Veille » envoyer seule"), "routine");
+  assert.equal(approvalKind("Changer les routines qui envoient sans vous redemander"), "routine");
+  assert.equal(approvalKind("Supprimer un fichier avec l'outil « drive » de votre entreprise"), "action");
 });
