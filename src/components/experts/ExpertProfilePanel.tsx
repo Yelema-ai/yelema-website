@@ -1,5 +1,6 @@
 "use client";
 
+import { worthListing } from "@/lib/call-filter";
 import "./expert-panel.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -151,7 +152,7 @@ export function ExpertProfilePanel({
     if (!open || !expert.calls || !expert.key) return;
     let live = true;
     apiFetch<{ items: CallRecord[] }>(`/api/voice/calls?expert=${encodeURIComponent(expert.key)}`).then(
-      (r) => live && setCalls(r.items.filter((c) => c.status !== "failed").slice(0, 3)),
+      (r) => live && setCalls(r.items.filter((c) => c.status !== "failed" && worthListing(c)).slice(0, 3)),
       () => live && setCalls((prev) => prev ?? [])
     );
     return () => {
