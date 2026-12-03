@@ -453,6 +453,7 @@ const MessageRow = memo(function MessageRow({
             <ApprovalCard
               key={a.requestId}
               approval={a}
+              agentId={agentId}
               onAnswer={(c) => (ids.length ? ids : [a.requestId]).forEach((rid) => onApproval(m.id, rid, c))}
               onModify={() => (ids.length ? ids : [a.requestId]).forEach((rid) => onModifyApproval(m.id, rid))}
               onRetry={request && onReply ? () => onReply(request) : undefined}
