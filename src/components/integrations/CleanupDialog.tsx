@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { accountTitle } from "@/lib/connection-accounts";
 import type { IntegrationConnection, IntegrationToolkit } from "@/lib/types";
@@ -37,9 +37,15 @@ export function CleanupDialog({
   const all = useMemo(() => groups.flatMap((g) => g.broken.map((c) => c.id)), [groups]);
   const [picked, setPicked] = useState<Set<string>>(() => new Set(all));
   const [busy, setBusy] = useState(false);
+  // Everything is checked when the window OPENS, and only then: a refresh of the page while it is open (back on the
+  // tab, an instance event) recomputes `all` but never rechecks an account the member unchecked (Sélim, #215).
+  const wasOpen = useRef(false);
   useEffect(() => {
-    if (open) setPicked(new Set(all));
+    if (open && !wasOpen.current) setPicked(new Set(all));
+    wasOpen.current = open;
   }, [open, all]);
+  // What is checked AND still broken: an account fixed meanwhile drops out, a new one stays unchecked.
+  const chosen = useMemo(() => all.filter((id) => picked.has(id)), [all, picked]);
   const toggle = (id: string) =>
     setPicked((p) => {
       const n = new Set(p);
@@ -47,12 +53,12 @@ export function CleanupDialog({
       else n.add(id);
       return n;
     });
-  const everything = picked.size === all.length && all.length > 0;
+  const everything = chosen.length === all.length && all.length > 0;
 
   async function remove() {
     setBusy(true);
     try {
-      await onRemove(all.filter((id) => picked.has(id)));
+      await onRemove(chosen);
       onOpenChange(false);
     } catch {
       // The refusal is shown by onRemove; the window stays for another try.
@@ -84,7 +90,7 @@ export function CleanupDialog({
             Tout sélectionner
           </span>
           <span className="text-ink-2">
-            {picked.size} sur {all.length}
+            {chosen.length} sur {all.length}
           </span>
         </label>
         <div className="flex-1 overflow-y-auto px-6">
@@ -122,9 +128,9 @@ export function CleanupDialog({
             <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
               Annuler
             </Button>
-            <Button variant="destructive" onClick={remove} disabled={busy || picked.size === 0}>
+            <Button variant="destructive" onClick={remove} disabled={busy || chosen.length === 0}>
               {busy && <Loader2 className="animate-spin" />}
-              {picked.size > 1 ? `Retirer les ${picked.size} comptes` : picked.size === 1 ? "Retirer le compte" : "Aucun compte coché"}
+              {chosen.length > 1 ? `Retirer les ${chosen.length} comptes` : chosen.length === 1 ? "Retirer le compte" : "Aucun compte coché"}
             </Button>
           </div>
         </div>
