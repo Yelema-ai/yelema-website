@@ -21,6 +21,12 @@ const LIVE_HIDDEN = [
   /(?:\/home\/node|~)\/(?!Livrables\b)\.?[\w.-]+(?:\/[\w.@-]+)*/g,
   /\/usr\/local\/lib\/hermes[\w./-]*/g,
 ];
-export function maskLive(text: string): string {
-  return LIVE_HIDDEN.reduce((t, re) => t.replace(re, "…"), text);
+// The start of a key or an inner path still being written at the end of the text: hidden until it is whole.
+const LIVE_TAIL = /(?:\b(?:sk[-_]|yapps_|ghp_|github_pat_|xox[bp]-)[A-Za-z0-9_-]*|\bBearer\s+[A-Za-z0-9._-]*|(?:\/home\/node|~)\/\.[\w./@-]*)$/;
+/**
+ * Always applied to the WHOLE raw text written so far, never to an already masked text plus the new piece: a key
+ * cut in two pieces would otherwise show its second half (Sélim, #211).
+ */
+export function maskLive(raw: string): string {
+  return LIVE_HIDDEN.reduce((t, re) => t.replace(re, "…"), raw).replace(LIVE_TAIL, "…");
 }

@@ -147,6 +147,8 @@ interface LiveRun {
   /** Where this turn's wait went (absent for a reattached run): see lib/chat-timing. */
   timing?: TurnTiming;
   model?: string | null;
+  /** The reply as written since the last tool, unmasked: what is shown is always maskLive of all of it. */
+  live?: string;
 }
 
 interface Queued {
@@ -407,7 +409,9 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
                 const t = str(data.text);
                 if (t) {
                   lastStatus = null;
-                  patchRun(run, (m) => ({ ...m, compacting: false, status: undefined, content: maskLive(m.content + t) }));
+                  run.live = (run.live ?? "") + t;
+                  const shown = maskLive(run.live);
+                  patchRun(run, (m) => ({ ...m, compacting: false, status: undefined, content: shown }));
                 }
                 break;
               }
@@ -422,6 +426,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
                 }
                 const said = run.assistant.content.trim();
                 if (said) run.narration.push(said);
+                run.live = "";
                 lastStatus = null;
                 patchRun(run, (m) => ({ ...m, compacting: false, status: undefined, content: "", said: said ? [...(m.said ?? []), said] : m.said, tools: openTool(m.tools, { tool, status: "running", phrase: toolPhrase(tool, args), generating }) }));
                 break;

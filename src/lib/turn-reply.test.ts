@@ -26,3 +26,20 @@ test("the text written live keeps the deliverables and plain text", () => {
   assert.equal(maskLive("Déposé dans ~/Livrables/Fatima/post.png"), "Déposé dans ~/Livrables/Fatima/post.png");
   assert.equal(maskLive("Bonjour Aïcha, voici le post."), "Bonjour Aïcha, voici le post.");
 });
+
+test("a key or a path cut between two pieces never shows, once the raw text is masked whole", () => {
+  const pieces = ["clé sk-ant-api03-ABCDEFGHIJKL", "MNOPQRSTUVWXyz0123456789 fin"];
+  let raw = "";
+  const shown = pieces.map((p) => maskLive((raw += p)));
+  assert.equal(shown[1], "clé … fin");
+  assert.ok(!shown.some((t) => t.includes("MNOPQRSTUVWX")));
+  raw = "";
+  const path = ["voir /home/node/.hermes/con", "fig.yaml puis"].map((p) => maskLive((raw += p)));
+  assert.deepEqual(path, ["voir …", "voir … puis"]);
+});
+
+test("the start of a key still being written is hidden until it is whole", () => {
+  assert.equal(maskLive("clé sk-ant-ab"), "clé …");
+  assert.equal(maskLive("lu dans ~/.yel"), "lu dans …");
+  assert.equal(maskLive("un bureau-desk-"), "un bureau-desk-");
+});
