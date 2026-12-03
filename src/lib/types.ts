@@ -350,6 +350,8 @@ export interface SessionDetail {
    *  follow it via GET /v1/responses/{id}/stream. Null means the transcript is complete. */
   active_response_id: string | null;
   history: ChatHistoryMessage[];
+  /** The conversation's own model (Hermes `sessions.model`); absent on older instances. */
+  model?: string | null;
 }
 
 // One conversation in the instance's session list (GET /v1/sessions -> data[]). Current Hermes
@@ -364,6 +366,7 @@ export interface SessionSummary {
   last_active?: number | null;
   started_at?: number | null;
   message_count?: number | null;
+  model?: string | null;
 }
 
 export interface SessionListResponse {

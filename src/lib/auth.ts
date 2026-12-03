@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { mayWriteChannels } from "@/lib/channel-rules";
 import { ApiError } from "@/lib/http";
+import { MOVED_TEXT } from "@/lib/instance-moves";
 import { authViaBackoffice } from "@/lib/runtime-config";
 import { pinnedWorkspaceId } from "@/lib/tenant";
 import { currentInstance, currentPrincipal, currentUserId, readSession } from "@/lib/session";
@@ -114,11 +115,16 @@ export async function backofficeAgentRow(): Promise<AgentRow | null> {
   };
 }
 
+// Through the back office a member has one instance: another id in the URL is that instance before a switch (an
+// open page, a bookmark). The answer does not depend on the id asked, so it tells nothing about other instances.
+const movedError = () => new ApiError(409, "instance_moved", MOVED_TEXT);
+
 export async function getAgentRow(db: DB, agent37Id: string): Promise<AgentRow> {
   if (authViaBackoffice()) {
     // Any id other than the caller's own instance does not exist for them.
     const row = await backofficeAgentRow();
-    if (!row || row.agent37_id !== agent37Id) throw new ApiError(404, "not_found", "Expert introuvable.");
+    if (!row) throw new ApiError(404, "not_found", "Expert introuvable.");
+    if (row.agent37_id !== agent37Id) throw movedError();
     return row;
   }
   const { data } = await db.from("agents").select("*").eq("agent37_id", agent37Id).maybeSingle();
@@ -148,7 +154,7 @@ export async function requireAgentAccess(agent37Id: string, access: "owner" | "a
       if (!(await getSession()).user) throw new ApiError(401, "unauthorized", "Connectez-vous pour continuer.");
       throw new ApiError(404, "not_found", "Expert introuvable.");
     }
-    if (row.agent37_id !== agent37Id) throw new ApiError(404, "not_found", "Expert introuvable.");
+    if (row.agent37_id !== agent37Id) throw movedError();
     if (access === "owner") return { row, userId: row.owner_user_id!, role: null };
     const role = await getRole(lazyDb(), row.workspace_id, row.owner_user_id!);
     if (!role) throw new ApiError(404, "not_found", "Expert introuvable.");
