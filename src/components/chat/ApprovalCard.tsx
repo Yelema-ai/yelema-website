@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Loader2, Paperclip, RotateCcw, ShieldCheck } from "lucide-react";
 import { approvalKind, isOpen, type ApprovalChoice, type ApprovalKind, type ApprovalRequest } from "@/lib/approval";
 import { mailPreview } from "@/lib/mail-preview";
 import { cn } from "@/lib/utils";
+import { MailFrame } from "./MailFrame";
 
 // Buttons and closing line by what the card asks: « Envoyer » means nothing for a routine (Leslie, 02/12).
 const WORDS: Record<ApprovalKind, { yes: string; always: string | null; done: Record<ApprovalChoice, string>; expired: string }> = {
@@ -48,8 +49,11 @@ export function ApprovalCard({
   onAnswer,
   onModify,
   onRetry,
+  agentId,
 }: {
   approval: ApprovalRequest;
+  /** The instance whose drive holds the e-mail's HTML copy; without it, the text preview only. */
+  agentId?: string;
   onAnswer: (choice: ApprovalChoice) => void;
   onModify: () => void;
   /** Sends the same request again, once this one has expired. */
@@ -66,6 +70,9 @@ export function ApprovalCard({
   const sending = approval.state === "sending";
   const expired = approval.state === "expired" || (approval.state === "pending" && !open);
   const words = WORDS[approvalKind(approval.message)];
+  const [noFrame, setNoFrame] = useState(false);
+  const missing = useCallback(() => setNoFrame(true), []);
+  const framePath = mail?.html && agentId && !noFrame ? mail.html : null;
 
   return (
     <div role="group" aria-label="Accord demandé" className="my-3 rounded-2xl border border-brand/30 bg-tint p-4">
@@ -96,7 +103,11 @@ export function ApprovalCard({
               </>
             )}
           </dl>
-          {mail.body && <p className="max-h-72 overflow-y-auto whitespace-pre-wrap px-3.5 py-3 leading-relaxed text-ink [overflow-wrap:anywhere]">{mail.body}</p>}
+          {framePath ? (
+            <MailFrame agentId={agentId!} path={framePath} onMissing={missing} />
+          ) : (
+            mail.body && <p className="max-h-72 overflow-y-auto whitespace-pre-wrap px-3.5 py-3 leading-relaxed text-ink [overflow-wrap:anywhere]">{mail.body}</p>
+          )}
           {mail.attachments.length > 0 && (
             <ul aria-label="Pièces jointes" className="flex flex-wrap gap-1.5 border-t border-line px-3.5 py-2.5">
               {mail.attachments.map((a) => (
