@@ -397,3 +397,9 @@ html [data-sonner-toast]:hover [data-close-button]:hover {
   border-color: var(--line);
   color: var(--ink);
 }
+
+/* « Son ordinateur » qui démarre : une barre qui avance sans pourcentage (ComputerScreen). */
+@keyframes computer-start {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}

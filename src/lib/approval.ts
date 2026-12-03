@@ -133,3 +133,29 @@ export function answerOutcome(status: number): ApprovalState | "error" {
   if (status >= 200 && status < 300) return "answered";
   return status === 409 ? "expired" : "error";
 }
+
+/**
+ * What the member let the expert do without asking again (« Toujours… » on a card), once per action, latest first:
+ * shown above the bar so a standing yes is never forgotten (idea taken from OpenBot, Leslie 03/12, A).
+ */
+export function standingApprovals(messages: readonly { approvals?: readonly ApprovalRequest[] }[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (let i = messages.length - 1; i >= 0; i--) {
+    for (const a of messages[i].approvals ?? []) {
+      if (a.state !== "answered" || a.choice !== "always") continue;
+      const line = a.message.trim().split("\n")[0].trim();
+      if (line && !seen.has(line)) seen.add(line), out.push(line);
+    }
+  }
+  return out;
+}
+
+/** The short name of a standing yes: « Mails à aicha@unifood.ci » rather than the guard's whole sentence. */
+export function standingLabel(line: string): string {
+  const mail = /^Envoyer un (?:message avec (?:Gmail|Outlook)|e-mail depuis la boîte de votre expert)(?: à| :) (.+)$/.exec(line);
+  if (mail) return `Mails à ${mail[1]}`;
+  const chat = /^(?:Écrire à quelqu'un sur WhatsApp ou LinkedIn|Envoyer un message WhatsApp ou LinkedIn dans une discussion existante) : (.+)$/.exec(line);
+  if (chat) return `Messages à ${chat[1]}`;
+  return line;
+}

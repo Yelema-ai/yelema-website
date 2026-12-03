@@ -79,3 +79,19 @@ test("what a card asks: a sending, a routine's right to send, another action", (
   assert.equal(approvalKind("Changer les routines qui envoient sans vous redemander"), "routine");
   assert.equal(approvalKind("Supprimer un fichier avec l'outil « drive » de votre entreprise"), "action");
 });
+
+test("standingApprovals : chaque « toujours » une fois, le plus récent d'abord, en nom court", async () => {
+    const { standingApprovals, standingLabel } = await import("./approval.ts");
+    const a = (id: string, message: string, choice: "once" | "always", state: "answered" | "pending" = "answered") =>
+      ({ requestId: id, message, choices: ["once", "always", "deny"] as const, expiresAt: 0, state, choice });
+    const msgs = [
+      { approvals: [a("1", "Envoyer un message avec Gmail : aicha@unifood.ci\nObjet : x", "always")] },
+      { approvals: [a("2", "Envoyer un message avec Gmail : achats@prosuma.ci", "once"), a("3", "Envoyer un message avec Gmail : aicha@unifood.ci\nObjet : y", "always")] },
+      { approvals: [a("4", "Envoyer un e-mail depuis la boîte de votre expert à compta@unifood.ci", "always", "pending")] },
+    ];
+    const lines = standingApprovals(msgs as never);
+    assert.deepEqual(lines, ["Envoyer un message avec Gmail : aicha@unifood.ci"]);
+    assert.equal(standingLabel(lines[0]), "Mails à aicha@unifood.ci");
+    assert.equal(standingLabel("Envoyer un e-mail depuis la boîte de votre expert à a@b.ci"), "Mails à a@b.ci");
+    assert.equal(standingLabel("Publier sur LinkedIn"), "Publier sur LinkedIn");
+});
