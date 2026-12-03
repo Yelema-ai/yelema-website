@@ -880,6 +880,9 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
           reasoning_effort: settings.reasoningEffort ?? undefined,
           files: files.length ? files : undefined,
           client_message_id: newMessageKey(),
+          // `yelema_stream` (image I28): the text word by word, also when the browser talks to the gateway directly;
+          // the instance's final answer (French, masked) replaces it on `response.completed`.
+          metadata: { yelema_stream: true },
         });
         let res: Response;
         for (let attempt = 0, resend = 0; ; attempt++) {
