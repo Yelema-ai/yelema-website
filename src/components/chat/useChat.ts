@@ -219,6 +219,9 @@ function keepThread(key: string, startedAt: number, history: ChatMessage[]): Cha
   readAt.set(key, startedAt);
   return remember(key, history);
 }
+// Each thread's own model (`sessions.model`): a reopened conversation sends it back, never the menu's last choice.
+const modelOf = new Map<string, string>();
+const noteModel = (key: string, model: string | null | undefined): void => void (model && modelOf.set(key, model));
 type Read = SessionDetail & { startedAt: number };
 const fetchThread = (agentId: string, q: string, sessionId: string): Promise<Read> => {
   const startedAt = Date.now();
@@ -245,6 +248,7 @@ export function prefetchThread(agentId: string, profile: string | null, sessionI
   cachedFetch(k, () => fetchThread(agentId, q, sessionId), AHEAD_MS).then((res) => {
     // A send in the thread since this read started: its copy predates the turn.
     if (aheadKey(key) === k) keepThread(key, res.startedAt, mapHistory(res.history));
+    noteModel(key, res.model);
     // Past AHEAD_MS it serves nothing: the whole thread is not kept in the tab for it.
     setTimeout(() => cached(k) === res && forget(k), AHEAD_MS);
   }, () => undefined);
@@ -259,6 +263,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
   // A kept copy of the thread is on screen while its fresh read is out.
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sessionModel, setSessionModel] = useState<string | null>(null);
   // The connection back: the « no Internet » line goes, the member writes again.
   useEffect(() => {
     const back = () => setError((e) => (e === OFFLINE ? null : e));
@@ -345,6 +350,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
     async (sid: string) => {
       try {
         const res = await fetchThread(agentId, q, sid);
+        noteModel(historyKey(agentId, q, sid), res.model);
         const history = keepThread(historyKey(agentId, q, sid), res.startedAt, mapHistory(res.history));
         if (activeSessionRef.current !== sid || runsRef.current.get(sid)) return;
         setMessages(history);
@@ -385,6 +391,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
                   // the open thread if the user is still on the New Chat view it started from.
                   run.sessionId = sid;
                   runsRef.current.set(sid, run);
+                  noteModel(historyKey(agentId, q, sid), run.model);
                   const promote = newChatRunRef.current === run;
                   if (promote) {
                     newChatRunRef.current = null;
@@ -632,6 +639,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
   // land; only the explicit Stop button (or deleting the thread) cancels upstream.
   useEffect(() => {
     activeSessionRef.current = sessionId;
+    setSessionModel(sessionId ? (modelOf.get(historyKey(agentId, q, sessionId)) ?? null) : null);
 
     // `null` is both skipLoadRef's "unset" sentinel AND the New Chat sessionId; guard against
     // null so the New Chat transition (sessionId -> null) is NOT swallowed here and falls
@@ -679,7 +687,9 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
     readThread(agentId, q, sessionId)
       .then((res) => {
         answered = true;
+        noteModel(historyKey(agentId, q, sessionId), res.model);
         if (cancelled) return;
+        if (res.model) setSessionModel(res.model);
         const history = keepThread(historyKey(agentId, q, sessionId), res.startedAt, mapHistory(res.history));
 
         let run = runsRef.current.get(sessionId) ?? null;
@@ -747,6 +757,8 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
         runsRef.current.set(sessionId, run);
         const key = historyKey(agentId, q, sessionId);
         sends.set(key, (sends.get(key) ?? 0) + 1);
+        noteModel(key, run.model);
+        if (run.model && activeSessionRef.current === sessionId) setSessionModel(run.model);
         // Bubble an existing thread to the top of the rail as soon as it gets a new turn.
         onActivityRef.current?.(sessionId);
       } else {
@@ -942,7 +954,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
     };
   }, []);
 
-  return { messages, isStreaming, loadingHistory, refreshing, error, send, stop, killRun, unqueue, answerApproval };
+  return { messages, isStreaming, loadingHistory, refreshing, error, send, stop, killRun, unqueue, answerApproval, sessionModel };
 }
 
 // The turn's times go to the host's logs (one line, see /api/metrics/chat) and stay in this
