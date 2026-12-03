@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Loader2, RotateCw } from "lucide-react";
+import { RotateCw } from "lucide-react";
 import type RFB from "@novnc/novnc";
 import type { ScreencastClient } from "@/lib/screencast-client";
 
@@ -16,6 +16,12 @@ export type ComputerStatus = "idle" | "connecting" | "live" | "lost";
 // How long the screen stays connected once nothing shows it (panel closed, another page, tab
 // hidden), so coming back is instant. Past that the stream stops: it runs even on a still screen.
 const LINGER_MS = 60_000;
+
+// The noVNC client (~400 KB) is loaded once and shared: asked for while the server mints the screen's address,
+// and warmed when the browser is idle, so opening « Son ordinateur » no longer waits for the two in a row
+// (Leslie, 02/12 : « le chargement de l'ordinateur est super super lent »).
+let novnc: Promise<typeof import("@novnc/novnc")> | null = null;
+const loadNoVnc = () => (novnc ??= import("@novnc/novnc").catch((e) => ((novnc = null), Promise.reject(e))));
 const PANEL_KEY = "yelema.computer.panel";
 
 interface ComputerContextValue {
@@ -117,6 +123,8 @@ export function ComputerProvider({ agentId, children }: { agentId: string | null
     setViewOnly(true);
     setStatus("connecting");
     try {
+      const lib = loadNoVnc();
+      lib.catch(() => undefined);
       const { ws, kind } = await apiFetch<{ ws: string; kind?: "vnc" | "cast" }>(`/api/agents/${agentId}/computer`, { method: "POST" });
       if (gen !== genRef.current) return;
       let rfb: ScreenClient;
@@ -124,7 +132,7 @@ export function ComputerProvider({ agentId, children }: { agentId: string | null
         const { ScreencastClient: Cast } = await import("@/lib/screencast-client");
         rfb = new Cast(host(), ws) as ScreencastClient;
       } else {
-        const { default: RFBClient } = await import("@novnc/novnc");
+        const { default: RFBClient } = await lib;
         const vnc = new RFBClient(host(), ws);
         vnc.scaleViewport = true;
         vnc.background = "#f3f1f8";
@@ -181,6 +189,18 @@ export function ComputerProvider({ agentId, children }: { agentId: string | null
     [connect, host, update]
   );
 
+  // An Expert's space is open: the screen client is fetched in the background, ready for the first click.
+  useEffect(() => {
+    if (!agentId) return;
+    const idle = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    const warm = () => void loadNoVnc().catch(() => undefined);
+    if (idle) idle(warm, { timeout: 8000 });
+    else {
+      const t = setTimeout(warm, 3000);
+      return () => clearTimeout(t);
+    }
+  }, [agentId]);
+
   useEffect(() => {
     document.addEventListener("visibilitychange", update);
     return () => document.removeEventListener("visibilitychange", update);
@@ -205,26 +225,42 @@ export function ComputerProvider({ agentId, children }: { agentId: string | null
 }
 
 // A place that shows the live screen (the panel, the large view). Sized by `className`.
+// Past this, still no picture: say it is slow and offer a new try, never an endless « Connexion… » (OpenBot's
+// start screen, Leslie 03/12).
+const START_GRACE_MS = 90_000;
+
 export function ComputerScreen({ className }: { className?: string }) {
   const { attach, status, retry } = useComputer();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => attach(ref.current!), [attach]);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (status !== "connecting") return;
+    const t = setTimeout(() => setSlow(true), START_GRACE_MS);
+    return () => clearTimeout(t);
+  }, [status]);
   return (
     <div className={cn("relative overflow-hidden bg-soft", className)}>
       <div ref={ref} className="absolute inset-0" />
       {status !== "live" && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-soft px-4 text-center text-sm text-ink-3">
-          {status === "lost" ? (
+          {status === "lost" || slow ? (
             <>
-              <p>L’écran de cet ordinateur ne répond pas pour l’instant.</p>
+              <p className="font-semibold text-ink">{slow ? "L’ordinateur met plus de temps que d’habitude." : "L’écran de cet ordinateur ne répond pas pour l’instant."}</p>
+              <p>Réessayez dans un instant. Votre Expert continue de travailler pendant ce temps.</p>
               <Button variant="outline" size="sm" onClick={retry}>
                 <RotateCw /> Réessayer
               </Button>
             </>
           ) : (
-            <>
-              <Loader2 className="h-5 w-5 animate-spin" /> Connexion à l’ordinateur…
-            </>
+            <div role="status" className="flex w-full max-w-[260px] flex-col items-center gap-2">
+              <p className="font-semibold text-ink">Démarrage de l’ordinateur</p>
+              <p>Le premier démarrage prend environ une minute.</p>
+              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-line">
+                <div className="h-full w-1/3 animate-[computer-start_1.4s_ease-in-out_infinite] rounded-full bg-brand" />
+              </div>
+            </div>
           )}
         </div>
       )}
