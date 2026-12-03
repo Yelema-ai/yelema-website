@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { Agent37Error } from "@/lib/agent37";
+import { MIGRATING_TEXT, MOVED_TEXT } from "@/lib/instance-moves";
 import { BackofficeError } from "@/lib/backoffice";
 import { csrfMode, jsonTyped } from "@/lib/csrf";
 import { TenantError } from "@/lib/tenant-resolver";
@@ -67,6 +68,9 @@ export function handleError(e: unknown) {
   }
   if (e instanceof Agent37Error) {
     console.error(`[agent37] ${e.status} ${e.code}`, e.message);
+    // A switch of the member's instance (runtime gateway): said as such, never as an outage or « introuvable ».
+    if (e.code === "migrating") return apiError(MIGRATING_TEXT, 503, "migrating");
+    if (e.code === "instance_moved") return apiError(MOVED_TEXT, 409, "instance_moved");
     // Our key's refusals (401, 403), an unfunded wallet (402) and Agent37's own failures are not
     // the member's doing: all read as an outage.
     const status = [400, 404, 409, 422, 429].includes(e.status) ? e.status : 502;
