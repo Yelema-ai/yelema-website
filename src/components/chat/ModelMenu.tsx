@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { offeredModel } from "@/lib/offered-models";
 import { findModel, prettyModelLabel, prettyProvider, type ModelGroup } from "./types";
 
 interface Props {
@@ -23,16 +24,15 @@ interface Props {
   onChange: (model: string | null, provider: string | null) => void;
 }
 
-// Always-visible model switcher: lists every model the instance can run (GET /v1/models), grouped
-// by provider with the instance default pre-selected and badged. The check marks the active model
-// — the explicit selection, or the instance default while none is picked — so the trigger label
-// and the checked row always name the same model. A single-model agent (the metered gateway's lone
-// "default") renders as one checked row.
+// Model switcher: the instance's models that Yelema offers (`useChatModels`, `lib/offered-models.ts`),
+// grouped by provider, the instance default badged. The check marks the explicit selection, or the
+// instance default while none is picked, so the trigger label and the checked row name the same model.
 export function ModelMenu({ groups, model, defaultModel, defaultLabel, disabled, onChange }: Props) {
   // The active model: the explicit selection, or the instance default when riding null.
   const activeId = model ?? defaultModel;
   const active = useMemo(() => findModel(groups, activeId), [groups, activeId]);
-  const label = active ? prettyModelLabel(active.label) : defaultLabel;
+  // A conversation's own model the menu does not list (no longer offered) still shows by its name.
+  const label = active ? prettyModelLabel(active.label) : model ? (offeredModel(model)?.label ?? model) : defaultLabel;
 
   return (
     <DropdownMenu>
