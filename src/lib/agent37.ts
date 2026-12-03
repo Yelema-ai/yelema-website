@@ -141,14 +141,18 @@ async function parseAgent37<T>(res: Response, augment402 = false): Promise<T> {
   return data as T;
 }
 
-// The signed-in member's session token for the gateway (`X-Yelema-Session`); outside a request, none.
-export async function asMember(init: RequestInit): Promise<RequestInit> {
-  if (new Headers(init.headers).has("X-Yelema-Session")) return init;
-  const token = await (authViaBackoffice()
+// The signed-in member's Supabase access token, as the gateway checks it; outside a request, none.
+export function memberAccessToken(): Promise<string | null> {
+  return (authViaBackoffice()
     ? import("./session").then((m) => m.readSession()).then((s) => s?.accessToken ?? null)
     : import("./supabase/server").then((m) => m.createClient()).then((c) => c.auth.getSession()).then((r) => r.data.session?.access_token ?? null)
   ).catch(() => null);
-  return withMemberSession(init, token);
+}
+
+// The signed-in member's session token for the gateway (`X-Yelema-Session`); outside a request, none.
+export async function asMember(init: RequestInit): Promise<RequestInit> {
+  if (new Headers(init.headers).has("X-Yelema-Session")) return init;
+  return withMemberSession(init, await memberAccessToken());
 }
 
 // The signed-in account, named to the runtime gateway: on an enterprise instance it picks that member's
@@ -293,6 +297,11 @@ export const agent37 = {
     ),
 
   listTemplates: () => call<{ data: Template[] }>("/templates", undefined, "/v1/control/templates"),
+
+  // Starts the expert's worker before the first message (cold after 2 h idle, ~13 s); the gateway answers at once
+  // and does nothing for an expert that served lately. Runtime gateway only: without it, nothing to wake.
+  wakeExpert: (id: string, profileQuery: string) =>
+    runtimeGateway() ? call<{ state: string }>("", { method: "POST" }, `/v1/instances/${urlId(id)}/wake${profileQuery}`) : Promise.resolve({ state: "unsupported" }),
 
   // ---- Per-instance Agents API (data plane: web chat) — served on the instance host, see
   // instanceFetch. The streaming surfaces (POST /v1/responses SSE, GET/PUT /v1/files/content,

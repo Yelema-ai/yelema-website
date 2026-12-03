@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api";
 import { cached, cachedFetch } from "@/lib/client-cache";
 import { modelsKey } from "@/components/experts/expert-preload";
+import { keepOffered } from "@/lib/offered-models";
 import { profileQuery } from "@/lib/profile-id";
 import type { ModelsResponse } from "@/lib/types";
 import type { ModelGroup, ModelOption } from "./types";
@@ -48,7 +49,8 @@ export function useChatModels(agentId: string, profile: string | null = null): C
 
 function toState(res: ModelsResponse): ChatModelsState {
   const byProvider = new Map<string, ModelOption[]>();
-  for (const m of res.data ?? []) {
+  // Only the models Yelema offers, under their label: never the provider's raw catalogue.
+  for (const m of keepOffered(res.data ?? [])) {
     // Current builds report the provider slug as `owned_by`; the older metered build used
     // `provider`. Group + send whichever the instance provides.
     const provider = m.owned_by ?? m.provider ?? "model";

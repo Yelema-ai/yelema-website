@@ -3,9 +3,8 @@ import { ApiError, readJson } from "@/lib/http";
 import { answerCheckRefusal, parseCheckChoice } from "@/lib/answer-check";
 import { noStore, settingsError, settingsToken } from "../_shared";
 
-// `GET|PUT|DELETE /api/llm/judge` — the answer check of the signed-in user's own instance: which
-// provider and model re-read a reply before it leaves. The back office checks the pick against the
-// instance's accounts and installs it; the app passes it on.
+// `GET|PUT|DELETE /api/llm/judge` — the answer check of the signed-in user's own instance: off by default, on with a
+// provider other than the Experts'. The back office checks the pick against the instance's accounts and installs it.
 export async function GET() {
   try {
     return noStore(await backoffice.answerCheck(await settingsToken()));
