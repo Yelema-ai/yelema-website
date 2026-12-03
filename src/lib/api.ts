@@ -1,6 +1,7 @@
 import { wipeDevice } from "@/lib/device-cache-client";
 import { within } from "@/lib/first-screen";
 import { networkFailure } from "@/lib/chat-errors";
+import { noteInstanceMove } from "@/lib/instance-moves";
 
 // What the user reads when an answer carries no sentence of its own (a host's error page, a
 // crashed route): never a status code or a raw body.
@@ -73,6 +74,7 @@ export async function apiFetch<T>(url: string, init?: RequestInit, fallback?: st
     const error = (data as { error?: { message?: string; code?: unknown } })?.error;
     const code = typeof error?.code === "string" ? error.code : null;
     if (leaveIfSignedOut(res, url, code)) throw new Error(EXPIRED);
+    noteInstanceMove(code);
     throw new ApiFetchError(error?.message || (fallback ? asSentence(fallback) : FAILED), res.status, code);
   }
   return data as T;
