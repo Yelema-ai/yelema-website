@@ -59,12 +59,12 @@ describe("🔒 adresse d'un fournisseur ouverte dans un onglet (httpsUrl)", () =
 });
 
 describe("🔗 lien ouvert d'un clic (directLink)", () => {
-  it("ouvre tout de suite nos pages et une page https", () => {
-    for (const url of ["/livrables/ouvrir?p=x", "https://drive.google.com/file/d/12V8/view", "https://docs.google.com/document/d/x/edit"])
+  it("ouvre tout de suite nos pages, Google Drive et Docs, Composio et nos domaines", () => {
+    for (const url of ["/livrables/ouvrir?p=x", "https://drive.google.com/file/d/12V8/view", "https://drive.google.com/drive/u/0/folders/x", "https://docs.google.com/spreadsheets/u/1/d/x/edit", "https://forms.gle/abc", "https://connect.composio.dev/link/x", "https://mstudio.app.yelema.ai/experts", "https://yelema.ai/", "https://mstudio-frames.onrender.com/f/x"])
       assert.equal(directLink(url), true, url);
   });
-  it("demande encore pour http, un identifiant dans l'adresse ou un autre protocole", () => {
-    for (const url of ["http://exemple.com", "https://moi:secret@exemple.com", "javascript:alert(1)", "mailto:a@b.c", "//evil.example/x", ""])
+  it("montre l'adresse avant tout autre site, même nommé Google", () => {
+    for (const url of ["https://drive-google-docs.example/login", "https://drive.google.com.evil.example/x", "https://evilyelema.ai/", "https://exemple.com", "http://drive.google.com/x", "https://moi:secret@drive.google.com", "javascript:alert(1)", "mailto:a@b.c", "//evil.example/x", ""])
       assert.equal(directLink(url), false, url);
   });
 });

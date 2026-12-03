@@ -88,11 +88,34 @@ export function ownLink(url: string): boolean {
   }
 }
 
+// Hosts a link may open at once (Sélim, #212): Google's documents, Composio's sign-in pages, ours (yelema.ai and its
+// client spaces, the pages Frames and the dashboards publish). An exact host, or a sub-domain of a `.`-led entry.
+const DIRECT_HOSTS = [
+  "drive.google.com",
+  "docs.google.com",
+  "forms.gle",
+  ".composio.dev",
+  "composio.dev",
+  "yelema.ai",
+  ".yelema.ai",
+  "mstudio-frames.onrender.com",
+  "yelema-dashboards.onrender.com",
+];
+const directHost = (host: string): boolean =>
+  DIRECT_HOSTS.some((h) => (h.startsWith(".") ? host.endsWith(h) && host.length > h.length : host === h));
+
 /**
- * What opens at once, in a new tab, without « Ouvrir le lien externe ? » : a link of ours, or an https page without
- * credentials (Leslie, 30/11 : « en cliquant dessus on devrait ouvrir »). Anything else (http, another scheme, an
- * address with a user or password) still asks first.
+ * What opens at once, in a new tab, without « Ouvrir le lien externe ? » : a link of ours, or an https page of one
+ * of the hosts above without credentials (Leslie, 30/11 : « en cliquant dessus on devrait ouvrir »). Anything else
+ * still shows the real address first, since a link's text can name Google and lead elsewhere (Sélim, #212).
  */
 export function directLink(url: string): boolean {
-  return ownLink(url) || httpsUrl(url) !== null;
+  if (ownLink(url)) return true;
+  const href = httpsUrl(url);
+  if (!href) return false;
+  try {
+    return directHost(new URL(href).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
 }

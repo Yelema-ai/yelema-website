@@ -7,7 +7,7 @@ import { defaultRehypePlugins, Streamdown } from "streamdown";
 import type { PluggableList } from "unified";
 import "streamdown/styles.css";
 import { ANGLED, BARE, citedFolder, CODE, FOLDER_BARE, FOLDER_CODE, isHiddenInChat, LINKED, normDrivePath, noteFolder, openTarget, safeDecode } from "@/lib/drive-links";
-import { directLink, externalImagesAsLinks, strictSchema } from "@/lib/markdown-safety";
+import { directLink, externalImagesAsLinks, ownLink, strictSchema } from "@/lib/markdown-safety";
 import type { SanitizeSchema } from "@/lib/markdown-safety";
 import { paragraphCache } from "@/lib/paragraph-cache";
 import { replyLines } from "@/lib/reply-lines";
@@ -111,6 +111,8 @@ function folderLink(path: string, agentId: string, profileId?: string | null): s
 
 // Our own links and https pages open at once in a new tab; anything else (http, credentials in the address) asks first.
 const LINK_SAFETY = { enabled: true, onLinkCheck: directLink };
+// A text from outside the company (an external guest of a salon): every link but ours shows its address first.
+const LINK_SAFETY_ASK = { enabled: true, onLinkCheck: ownLink };
 
 // Streamdown's own (raw HTML, sanitizing by allow-list, link hardening), its allow-list narrowed and remote
 // pictures turned into links in between. The order matters: nothing runs after `raw` unsanitized.
@@ -142,7 +144,7 @@ const FR = {
 
 // Streaming-aware markdown: Streamdown tolerates incomplete markdown (unclosed fences, partial
 // tables) so we can feed it the running output buffer on every delta without flicker.
-export const Markdown = memo(function Markdown({ content, agentId, profileId }: { content: string; agentId?: string; profileId?: string | null }) {
+export const Markdown = memo(function Markdown({ content, agentId, profileId, askLinks }: { content: string; agentId?: string; profileId?: string | null; askLinks?: boolean }) {
   const router = useRouter();
   // Streamdown opens every link in a new tab; a cited folder opens in this one, in Livrables. Its link
   // reads as the folder itself (« Livrables/Fatima/… »), which is how it is told apart from a file.
@@ -185,7 +187,7 @@ export const Markdown = memo(function Markdown({ content, agentId, profileId }: 
   };
   return (
     <div onClickCapture={onClick}>
-      <Streamdown className="chat-markdown text-[15px] leading-relaxed" linkSafety={LINK_SAFETY} translations={FR} rehypePlugins={REHYPE}>
+      <Streamdown className="chat-markdown text-[15px] leading-relaxed" linkSafety={askLinks ? LINK_SAFETY_ASK : LINK_SAFETY} translations={FR} rehypePlugins={REHYPE}>
         {text}
       </Streamdown>
       {preview && agentId && <FilePreview agentId={agentId} entry={preview} onClose={() => setPreview(null)} />}
