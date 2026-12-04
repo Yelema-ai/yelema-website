@@ -6,7 +6,8 @@ const wake = (status: string) =>
   `[kanban] Task t_dd342ee5 ${status}.\nTitle: Rédiger un modèle de contrat\nAssignee: @ibrahim\nBoard: default\n\nCheck the result or decide the next step.\nResult: Modèle rédigé.`;
 
 test("a wake turn reads as a status line: who, what, which task", () => {
-  assert.deepEqual(kanbanNotice(wake("completed")), { taskId: "t_dd342ee5", title: "Rédiger un modèle de contrat", who: "Ibrahim", verb: "a terminé" });
+  assert.deepEqual(kanbanNotice(wake("completed")), { taskId: "t_dd342ee5", title: "Rédiger un modèle de contrat", who: "Ibrahim", verb: "a terminé", state: "done", result: "Modèle rédigé." });
+  assert.equal(kanbanNotice(wake("blocked; needs attention"))?.state, "blocked");
   assert.equal(kanbanNotice(wake("blocked; needs attention"))?.verb, "est bloqué sur");
   assert.equal(kanbanNotice(wake("gave up (retries exhausted)"))?.verb, "n’a pas pu terminer");
   assert.equal(kanbanNotice(wake("crashed (worker exited); dispatcher will retry"))?.verb, "a été interrompu sur (nouvel essai en cours)");
@@ -23,4 +24,37 @@ test("the dispatcher's opening turn of a task is recognised, a member's sentence
   assert.equal(kanbanWork("work kanban task t_f98bdda9"), "t_f98bdda9");
   assert.equal(kanbanWork("Work kanban task t_ab12\nTitle: x"), "t_ab12");
   assert.equal(kanbanWork("peux-tu travailler la tâche kanban ?"), null);
+});
+
+const SHEET = [
+  "# Kanban task t_9f3a21bc: Préparer la signature électronique du contrat",
+  "",
+  "Assignee: sacri__alma",
+  "Status:   running",
+  "Workspace: scratch @ /home/node/.hermes/kanban/workspaces/t_9f3a21bc",
+  "",
+  "## Body",
+  "Envoyer le contrat SACRI en signature à la DG avant vendredi.",
+  "",
+  "## Comment thread",
+  "- @dg: urgent",
+].join("\n");
+
+test("a pasted task sheet becomes a task: who, what, where it stands", async () => {
+  const { kanbanTask } = await import("./kanban-notice.ts");
+  assert.deepEqual(kanbanTask(SHEET), {
+    taskId: "t_9f3a21bc",
+    title: "Préparer la signature électronique du contrat",
+    who: "Alma",
+    state: "running",
+    detail: "Envoyer le contrat SACRI en signature à la DG avant vendredi.",
+  });
+  assert.equal(kanbanTask("On parle du tableau kanban ?"), null);
+});
+
+test("the sheet leaves the reply, the expert's own words stay", async () => {
+  const { withoutTaskSheet } = await import("./kanban-notice.ts");
+  assert.equal(withoutTaskSheet(`C'est lancé.\n\n${SHEET}`), "C'est lancé.");
+  assert.equal(withoutTaskSheet(`${SHEET.split("\n").slice(0, 5).join("\n")}\n\nJe vous préviens dès que c'est signé.`), "Je vous préviens dès que c'est signé.");
+  assert.equal(withoutTaskSheet("Rien à retirer."), "Rien à retirer.");
 });
