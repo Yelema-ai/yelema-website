@@ -11,6 +11,7 @@ import { kanbanNotice, kanbanWork } from "@/lib/kanban-notice";
 import { autoRequest } from "@/lib/auto-request";
 import { isRoutineRun, isSilentRun, routinePlainText, SILENT_RUN_LABEL } from "@/lib/routines";
 import { isCallTranscript } from "@/lib/voice";
+import { callEcho } from "@/lib/call-conversation";
 import { isResumeSeed } from "@/lib/conversation-resume";
 import { cn } from "@/lib/utils";
 import { copyLater } from "@/lib/clipboard";
@@ -253,6 +254,17 @@ export function ChatMessages({
     }
   };
 
+  // A call's conversation (Leslie, 01/12): the expert's old « Sujet, Résumé, Transcription » reply feeds the
+  // card and is not repeated under it; the card's files run up to the conversation's last reply.
+  const call = useMemo(() => {
+    const t = messages.findIndex((x) => x.role === "user" && isCallTranscript(x.content));
+    if (t < 0) return null;
+    const e = messages.findIndex((x, k) => k > t && x.role === "assistant" && !!x.content);
+    const echo = e >= 0 ? callEcho(messages[e].content) : null;
+    const lastAt = messages.findLast((x) => x.role === "assistant" && x.at != null)?.at ?? null;
+    return { echoId: echo ? messages[e].id : null, echo, lastAt };
+  }, [messages]);
+
   return (
     <div onClick={handleContainerClick} className="mx-auto w-full max-w-3xl space-y-5 px-4 py-6 sm:px-6">
       {start > 0 && (
@@ -268,6 +280,7 @@ export function ChatMessages({
       {messages.slice(start).map((m, j) => {
         const i = start + j;
         const live = i === liveIndex;
+        if (call?.echoId === m.id) return null;
         return (
           <MessageRow
             key={m.id}
@@ -290,6 +303,8 @@ export function ChatMessages({
             // The first transcript of a call opens its conversation as the call's card.
             first={isCallTranscript(m.content) && !messages.slice(0, i).some((x) => x.role === "user" && isCallTranscript(x.content))}
             driveFolder={driveFolder}
+            callEcho={call?.echo ?? null}
+            callLastAt={call?.lastAt ?? null}
             routine={routine}
             pronoun={pronoun}
             onReply={onReply ? reply : undefined}
@@ -320,6 +335,8 @@ const MessageRow = memo(function MessageRow({
   listing,
   first = false,
   driveFolder = null,
+  callEcho: echo = null,
+  callLastAt = null,
   routine,
   pronoun,
   onReply,
@@ -342,6 +359,8 @@ const MessageRow = memo(function MessageRow({
   listing: DriveFile[];
   first?: boolean;
   driveFolder?: string | null;
+  callEcho?: { subject: string | null; summary: string[] } | null;
+  callLastAt?: number | null;
   routine: string | null;
   pronoun: "elle" | "il" | null;
   onReply?: (text: string) => void;
@@ -353,7 +372,7 @@ const MessageRow = memo(function MessageRow({
     // (Leslie, 20/11). A later part of the same transcript stays one quiet line.
     if (m.role === "user" && isCallTranscript(m.content)) {
       return first ? (
-        <CallCard content={m.content} at={m.at ?? null} driveFolder={driveFolder} />
+        <CallCard content={m.content} at={m.at ?? null} driveFolder={driveFolder} face={face} echo={echo} lastAt={callLastAt} />
       ) : (
         <p className="flex items-center justify-center gap-2 text-xs text-ink-3">
           <PhoneCall className="h-3.5 w-3.5" /> Suite de la transcription de l’appel transmise à l’Expert
@@ -435,6 +454,8 @@ const MessageRow = memo(function MessageRow({
     }
 
     const tools = m.tools ?? [];
+    // A finished reply with nothing to read (a silent turn, tags only): no avatar and « copier » alone.
+    if (!live && !m.thinking && !m.approvals?.length && !tools.length && !(m.files ?? []).length && (!cleanReply(m.content ?? "").trim() || (!routineThread && isSilentRun(m.content ?? "")))) return null;
     // While a tool runs, one live step line; what the expert has written so far stays above it, and the reply
     // it writes once its tools are done shows as it comes (Leslie, 23/11: the reply seemed to vanish mid-turn).
     const toolRunning = tools.some((t) => t.status === "running");
