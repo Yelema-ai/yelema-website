@@ -35,3 +35,26 @@ export function pendingLine(message: string): string {
   const line = first || "Une action attend votre accord.";
   return line.length > 140 ? `${line.slice(0, 139)}…` : line;
 }
+
+/** A chip of the banner: the guard's line cut short, so that two or three fit side by side. */
+export function chipLine(message: string, max = 44): string {
+  const line = pendingLine(message);
+  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+}
+
+/** The time left in a chip, in two words: « reste 48 min », « reste 1 h 05 », « moins d’une minute ». */
+export function shortLeft(expiresAt: number, now: number): { text: string; soon: boolean } | null {
+  const ms = expiresAt - now;
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  const min = Math.ceil(ms / 60_000);
+  const text = ms < 60_000 ? "moins d’une minute" : min < 60 ? `reste ${min} min` : `reste ${Math.floor(min / 60)} h${min % 60 ? ` ${String(min % 60).padStart(2, "0")}` : ""}`;
+  return { text, soon: ms < 5 * 60_000 };
+}
+
+/**
+ * The banner shows while one open request is not among those the member closed it on: closing it hides
+ * what is there now, a new request brings it back (Leslie, 02/12, option D).
+ */
+export function stripShown(open: readonly PendingApproval[], dismissed: ReadonlySet<string>): boolean {
+  return open.some((x) => !dismissed.has(x.requestId));
+}
