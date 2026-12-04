@@ -60,7 +60,7 @@ export async function sendMinutes(scope: MeetingScope, id: string, request: Send
   const participants = minutes.contacts.map((c) => c.email);
   const recipients = recipientsOf(request.audience, {
     me: ports.me,
-    company: request.audience.company ? companyContacts(participants, await ports.company()) : [],
+    company: request.audience.company || request.audience.externals ? companyContacts(participants, await ports.company()) : [],
     participants,
   });
   if (!recipients.ok) {

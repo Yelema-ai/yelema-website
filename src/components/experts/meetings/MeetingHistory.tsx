@@ -47,8 +47,10 @@ export function MeetingHistory({
   hasMore,
   more,
   search,
+  headerAction,
   ...actions
 }: {
+  headerAction?: React.ReactNode;
   items: MeetingView[];
   hasMore: boolean;
   more: () => Promise<void>;
@@ -88,7 +90,10 @@ export function MeetingHistory({
 
   return (
     <section aria-label="Vos réunions et comptes rendus" className="flex flex-col gap-3">
-      <h2 className="text-[16px] font-bold text-ink">Vos réunions et comptes rendus</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-[16px] font-bold text-ink">Vos réunions et comptes rendus</h2>
+        {headerAction}
+      </div>
       <label className="flex h-10 items-center gap-2 rounded-xl border border-line bg-surface px-3 focus-within:border-brand">
         <Search className="size-4 shrink-0 text-ink-3" />
         <input
