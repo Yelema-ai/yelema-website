@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, Loader2, Paperclip, RotateCcw, ShieldCheck } from "lucide-react";
-import { isOpen, type ApprovalChoice, type ApprovalRequest } from "@/lib/approval";
+import { AlertTriangle, Clock, Loader2, Paperclip, RotateCcw, ShieldCheck } from "lucide-react";
+import { isOpen, timeLeft, type ApprovalChoice, type ApprovalRequest } from "@/lib/approval";
 import { mailPreview } from "@/lib/mail-preview";
 import { cn } from "@/lib/utils";
 
@@ -30,13 +30,15 @@ export function ApprovalCard({
   const [, tick] = useState(0);
   useEffect(() => {
     if (approval.state !== "pending") return;
-    const t = setTimeout(() => tick((n) => n + 1), Math.max(0, approval.expiresAt - Date.now()) + 50);
+    // Every 15 s for the minutes left, and once more right at the deadline.
+    const t = setTimeout(() => tick((n) => n + 1), Math.min(15_000, Math.max(0, approval.expiresAt - Date.now()) + 50));
     return () => clearTimeout(t);
   }, [approval.state, approval.expiresAt]);
   const open = isOpen(approval);
   const mail = mailPreview(approval.message);
   const sending = approval.state === "sending";
   const expired = approval.state === "expired" || (approval.state === "pending" && !open);
+  const left = open && !approval.auto ? timeLeft(approval.expiresAt, Date.now()) : null;
 
   return (
     <div role="group" aria-label="Accord demandé" className="my-3 rounded-2xl border border-brand/30 bg-tint p-4">
@@ -117,6 +119,12 @@ export function ApprovalCard({
             Annuler
           </button>
         </div>
+      )}
+      {left && !sending && (
+        <p role="timer" className={cn("mt-2.5 flex items-center gap-1.5 text-[13px]", left.soon ? "font-semibold text-amber-700 dark:text-amber-300" : "text-ink-3")}>
+          <Clock className="size-3.5 shrink-0" />
+          {left.text}
+        </p>
       )}
     </div>
   );

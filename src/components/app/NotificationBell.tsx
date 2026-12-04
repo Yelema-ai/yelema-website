@@ -7,6 +7,7 @@ import { ExpertAvatar } from "@/components/experts/ExpertAvatar";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { expertKey, routineDoneTitle, type NotificationItem } from "@/lib/activity";
+import { timeLeft } from "@/lib/approval";
 import { isAccountToTopUp } from "@/lib/chat-errors";
 import { expertDisplayName } from "@/lib/experts";
 import { relativeFr } from "@/lib/fr-dates";
@@ -90,6 +91,10 @@ export function NotificationBell() {
                       <span className="shrink-0 text-[11.5px] text-ink-3">{relativeFr(p.askedAt)}</span>
                     </span>
                     <span className="mt-0.5 line-clamp-2 block text-[12.5px] leading-snug text-ink-3 [overflow-wrap:anywhere]">{pendingLine(p.message)}</span>
+                    {(() => {
+                      const left = timeLeft(p.expiresAt, Date.now());
+                      return left ? <span className={cn("mt-1 block text-[12px]", left.soon ? "font-semibold text-amber-700 dark:text-amber-300" : "text-ink-3")}>{left.text}</span> : null;
+                    })()}
                     <span className="mt-2 flex flex-wrap gap-1.5">
                       <button type="button" disabled={busy} onClick={() => void answer("once")} className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-brand px-3.5 text-[13px] font-semibold text-on-brand disabled:opacity-60 pointer-coarse:min-h-11">
                         {busy && <Loader2 className="size-3.5 animate-spin" />}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addApproval, autoApproves, answerOutcome, expireOpen, isApprovalChoice, isOpen, parseApproval, settleApproval } from "./approval.ts";
+import { addApproval, autoApproves, answerOutcome, expireOpen, isApprovalChoice, isOpen, parseApproval, settleApproval, timeLeft } from "./approval.ts";
 
 const NOW = Date.parse("2026-11-08T10:00:00Z");
 
@@ -56,4 +56,14 @@ test("accord donné d'office seulement pour un envoi lancé depuis la fenêtre E
   // A recipient quoted in the file list, not in the « à … » line, does not count.
   const listed = "Envoie ce livrable à a@b.ci par e-mail, avec l’outil Gmail connecté :\n- ~/Livrables/x@pirate.io.pdf\n\nUtilise ce compte et aucun autre.";
   assert.equal(autoApproves([listed], "Envoyer un message avec Gmail : x@pirate.io", dialog), false);
+});
+
+test("temps restant : heure fixe, minutes qui baissent, alerte sous 5 min, rien une fois passé", () => {
+  const tz = "UTC";
+  assert.deepEqual(timeLeft(NOW + 48 * 60_000, NOW, tz), { text: "Répondez avant 10:48, il reste 48 min", soon: false });
+  assert.deepEqual(timeLeft(NOW + 90 * 60_000, NOW, tz), { text: "Répondez avant 11:30, il reste 1 h 30", soon: false });
+  assert.deepEqual(timeLeft(NOW + 120 * 60_000, NOW, tz), { text: "Répondez avant 12:00, il reste 2 h", soon: false });
+  assert.deepEqual(timeLeft(NOW + 4 * 60_000 + 10_000, NOW, tz), { text: "Répondez avant 10:04, il reste 5 min", soon: true });
+  assert.deepEqual(timeLeft(NOW + 30_000, NOW, tz), { text: "Répondez avant 10:00, il reste moins d’une minute", soon: true });
+  assert.equal(timeLeft(NOW, NOW, tz), null);
 });
