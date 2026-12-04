@@ -79,6 +79,15 @@ export function readiness(jz: JourZero): Readiness {
  */
 export type Stage = "intro" | "left" | "ready";
 
+/**
+ * Whether « Bien démarrer » is still to offer in the Expert's chat: until its /onboarding is done, even when the
+ * Expert prepared itself in full. A new account's Experts come « Prêt » from their day zero, and the banner never
+ * showed there (Leslie, 04/12). The menu's « 1 » still follows `stage`.
+ */
+export function introPending(jz: JourZero): boolean {
+  return !jz.onboarding && stage(jz) !== "left";
+}
+
 export function stage(jz: JourZero): Stage {
   if (readiness(jz).state === "ready") return "ready";
   return jz.onboarding ? "left" : "intro";

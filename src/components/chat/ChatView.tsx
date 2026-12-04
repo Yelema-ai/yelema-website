@@ -23,8 +23,8 @@ import { ExpertProfilePanel, ProfilePanelToggle, type ProfilePanelExpert } from 
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChatComposer } from "./ChatComposer";
 import { ExpertReadiness } from "@/components/experts/ExpertReadiness";
+import { cached, cachedFetch } from "@/lib/client-cache";
 import { useVoiceExpert } from "@/components/voice/useVoiceExpert";
-import type { Stage } from "@/lib/jour-zero";
 import { ChatMessages } from "./ChatMessages";
 import { ChatSessionsPanel } from "./ChatSessionsPanel";
 import { setChatFull, setChatListHidden, setProfilePanel, useChatFull, useChatListHidden, useChatSidePanel } from "./chat-layout";
@@ -250,24 +250,28 @@ export function ChatView({
   );
   const pronoun = expert?.catalogueKey ? voiceExpert(expert.catalogueKey).pronoun : null;
   // Before « Bien démarrer », it is the one action shown: the catalogue's requests wait (Leslie, 31/10).
-  const [prepStage, setPrepStage] = useState<Stage | null>(null);
   // « Bien démarrer » goes once done, or once the expert has made INTRO_MAX deliverables: a conversation
   // that counts is one that produced something, and by then they know each other (Leslie, 04/11).
-  const [made, setMade] = useState(0);
-  const wantsIntro = Boolean(profile) && prepStage === "intro";
+  // Unknown until counted (kept per Expert): shown only then, so it no longer flashes and goes (Leslie, 04/12:
+  // « pas stable »). A count that fails shows it: a new account has nothing yet.
+  const madeKey = `intro-made:${agentId}:${driveFolder ?? ""}`;
+  const [made, setMade] = useState<number | null>(() => cached<number>(madeKey) ?? null);
+  const [introLeft, setIntroLeft] = useState<boolean | null>(null);
+  const wantsIntro = Boolean(profile) && introLeft === true;
   useEffect(() => {
     if (!wantsIntro || !driveFolder) return;
     let cancelled = false;
-    driveTree(agentId)
-      .then((tree) => !cancelled && setMade(deliverableCount(tree.entries, driveFolder)))
-      .catch(() => undefined);
+    setMade(cached<number>(madeKey) ?? null);
+    cachedFetch(madeKey, () => driveTree(agentId).then((tree) => deliverableCount(tree.entries, driveFolder)), 5 * 60_000)
+      .then((n) => !cancelled && setMade(n))
+      .catch(() => !cancelled && setMade(0));
     return () => {
       cancelled = true;
     };
-  }, [wantsIntro, agentId, driveFolder]);
+  }, [wantsIntro, agentId, driveFolder, madeKey]);
   // At every Expert again (Leslie, 23/11 evening: « remettre le bien démarrer chez chaque expert »): it runs
   // /onboarding, which plays its installation in full until it is done, after Djénéba's common welcome.
-  const showIntro = wantsIntro && made < INTRO_MAX && Boolean(profile);
+  const showIntro = wantsIntro && made !== null && made < INTRO_MAX && Boolean(profile);
   const instance = useMemo(() => agents.find((x) => x.agent37_id === agentId) ?? null, [agents, agentId]);
   // The expert's name when the chat targets one; the company chat otherwise (never the instance's
   // name, which the back office writes as the list of its Experts).
@@ -433,7 +437,7 @@ export function ChatView({
             expertName={agentName}
             pronoun={pronoun}
             onCommand={(text) => void send(text)}
-            onStage={setPrepStage}
+            onIntro={setIntroLeft}
             onOpenTools={() => router.push("/integrations/connecteurs")}
             className={cn("mb-3", centered && "max-w-2xl")}
           />

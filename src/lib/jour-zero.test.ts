@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FIX, JOUR_ZERO_ABSENT, JOUR_ZERO_CHECK_IDS, JOUR_ZERO_MAX_BYTES, parseJourZero, pointsLeft, readiness, stage } from "./jour-zero.ts";
+import { FIX, introPending, JOUR_ZERO_ABSENT, JOUR_ZERO_CHECK_IDS, JOUR_ZERO_MAX_BYTES, parseJourZero, pointsLeft, readiness, stage } from "./jour-zero.ts";
 
 const check = (id: string, ok: unknown = true, extra: object = {}) => ({ id, label: `Vérif ${id}`, ok, detail: "ok", ...extra });
 const file = (extra: object = {}) =>
@@ -49,6 +49,10 @@ test("stage: « Faire connaissance » first, then the points left, then nothing"
   assert.equal(stage(after), "left");
   assert.deepEqual(pointsLeft(after).map((c) => c.id), ["outils"]);
   assert.equal(stage(parseJourZero(file())!), "ready");
+  assert.equal(introPending(parseJourZero(file())!), true, "prêt mais pas encore démarré : « Bien démarrer » reste");
+  assert.equal(introPending(parseJourZero(file({ onboarding: "2026-12-04T09:00:00Z" }))!), false);
+  assert.equal(introPending(JOUR_ZERO_ABSENT), true);
+  assert.equal(introPending(after), false);
   assert.equal(parseJourZero(file({ onboarding: "hier" }))?.onboarding, null);
 });
 
