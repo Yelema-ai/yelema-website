@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { BookOpen, Check, CircleDashed, Plug, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
-import { FIX, pointsLeft, readiness, stage, type JourZero, type Stage, introPending } from "@/lib/jour-zero";
+import { FIX, pointsLeft, readiness, stage, type JourZero, type Stage } from "@/lib/jour-zero";
 import { cn } from "@/lib/utils";
 import { useDeployPhase } from "@/components/app/DeployStatus";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -44,7 +44,6 @@ export function ExpertReadiness({
   pronoun = null,
   onCommand,
   onStage,
-  onIntro,
 }: {
   agentId: string;
   profileId: string;
@@ -59,8 +58,6 @@ export function ExpertReadiness({
   onCommand?: (text: string) => void;
   /** Where the expert stands (null while unknown): the empty conversation shows one action at a time. */
   onStage?: (s: Stage | null) => void;
-  /** Whether « Bien démarrer » is still to offer (null while unknown). */
-  onIntro?: (pending: boolean | null) => void;
 }) {
   const jzKey = `jour-zero:${agentId}:${profileId}`;
   const [jz, setJz] = useState<JourZero | null>(() => cached<JourZero>(jzKey) ?? null);
@@ -86,8 +83,6 @@ export function ExpertReadiness({
   // The chip beside the name still treats such an expert as at work.
   const st = jz ? stage(jz) : null;
   useEffect(() => onStage?.(st), [onStage, st]);
-  const intro = jz ? introPending(jz) : null;
-  useEffect(() => onIntro?.(intro), [onIntro, intro]);
 
   // During an update the strip under the top bar says so (DeployStatus): no chip beside the name.
   // The banner above the chat bar has nothing to say then, nor once the expert is ready.

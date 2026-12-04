@@ -12,8 +12,7 @@ import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { expertDisplayName } from "@/lib/experts";
 import { cn } from "@/lib/utils";
 import { agentTabPath } from "@/lib/expert-tabs";
-import { citedFolder, deliverableCount, type TurnDoc } from "@/lib/drive-links";
-import { driveTree } from "@/lib/drive-store";
+import { citedFolder, type TurnDoc } from "@/lib/drive-links";
 import { ConversationDocs, PinnedFileRow, fileKey } from "./ConversationDocs";
 import { PreviewSiblings } from "@/components/files/preview-siblings";
 import { GoogleDocsRow, PinnedDocsProvider, usePinnedDocs } from "./GoogleDocs";
@@ -23,7 +22,6 @@ import { ExpertProfilePanel, ProfilePanelToggle, type ProfilePanelExpert } from 
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChatComposer } from "./ChatComposer";
 import { ExpertReadiness } from "@/components/experts/ExpertReadiness";
-import { cached, cachedFetch } from "@/lib/client-cache";
 import { useVoiceExpert } from "@/components/voice/useVoiceExpert";
 import { ChatMessages } from "./ChatMessages";
 import { ChatSessionsPanel } from "./ChatSessionsPanel";
@@ -49,8 +47,6 @@ const SCREEN_TEMPLATE = "yelema-hermes";
 const SCREEN_MIN_REVISION = 5;
 
 
-/** Deliverables after which « Bien démarrer » is no longer offered. */
-const INTRO_MAX = 10;
 export const hasScreen = (instance: { image: { template: string; revision: number | null } | null } | null) =>
   instance?.image?.template === SCREEN_TEMPLATE && (instance.image.revision ?? 0) >= SCREEN_MIN_REVISION;
 
@@ -249,29 +245,10 @@ export function ChatView({
     [experts, agentId, profile]
   );
   const pronoun = expert?.catalogueKey ? voiceExpert(expert.catalogueKey).pronoun : null;
-  // Before « Bien démarrer », it is the one action shown: the catalogue's requests wait (Leslie, 31/10).
-  // « Bien démarrer » goes once done, or once the expert has made INTRO_MAX deliverables: a conversation
-  // that counts is one that produced something, and by then they know each other (Leslie, 04/11).
-  // Unknown until counted (kept per Expert): shown only then, so it no longer flashes and goes (Leslie, 04/12:
-  // « pas stable »). A count that fails shows it: a new account has nothing yet.
-  const madeKey = `intro-made:${agentId}:${driveFolder ?? ""}`;
-  const [made, setMade] = useState<number | null>(() => cached<number>(madeKey) ?? null);
-  const [introLeft, setIntroLeft] = useState<boolean | null>(null);
-  const wantsIntro = Boolean(profile) && introLeft === true;
-  useEffect(() => {
-    if (!wantsIntro || !driveFolder) return;
-    let cancelled = false;
-    setMade(cached<number>(madeKey) ?? null);
-    cachedFetch(madeKey, () => driveTree(agentId).then((tree) => deliverableCount(tree.entries, driveFolder)), 5 * 60_000)
-      .then((n) => !cancelled && setMade(n))
-      .catch(() => !cancelled && setMade(0));
-    return () => {
-      cancelled = true;
-    };
-  }, [wantsIntro, agentId, driveFolder, madeKey]);
-  // At every Expert again (Leslie, 23/11 evening: « remettre le bien démarrer chez chaque expert »): it runs
-  // /onboarding, which plays its installation in full until it is done, after Djénéba's common welcome.
-  const showIntro = wantsIntro && made !== null && made < INTRO_MAX && Boolean(profile);
+  // « Bien démarrer » on every Expert's empty conversation, always (Leslie, 04/12: it went after some deliverables or
+  // once done on one instance, and new instances of the same space never had it: « il faut que le bandeau
+  // apparaisse tout le temps »). Nothing to read first, so it no longer appears and then goes.
+  const showIntro = Boolean(profile);
   const instance = useMemo(() => agents.find((x) => x.agent37_id === agentId) ?? null, [agents, agentId]);
   // The expert's name when the chat targets one; the company chat otherwise (never the instance's
   // name, which the back office writes as the list of its Experts).
@@ -437,7 +414,6 @@ export function ChatView({
             expertName={agentName}
             pronoun={pronoun}
             onCommand={(text) => void send(text)}
-            onIntro={setIntroLeft}
             onOpenTools={() => router.push("/integrations/connecteurs")}
             className={cn("mb-3", centered && "max-w-2xl")}
           />
