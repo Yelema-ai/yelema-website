@@ -90,7 +90,7 @@ export function ChatView({
     bumpSession,
     threadVersion,
   } = useChatContext();
-  const { messages, isStreaming, loadingHistory, refreshing, error, send, stop, killRun, unqueue, answerApproval } = useChat({
+  const { messages, isStreaming, loadingHistory, refreshing, error, send, stop, killRun, unqueue, answerApproval, sessionModel } = useChat({
     agentId,
     profile,
     sessionId: activeSessionId,
@@ -463,6 +463,8 @@ export function ChatView({
           large={centered}
           focusToken={composerFocusToken}
           draft={draft}
+          sessionId={activeSessionId ?? null}
+          sessionModel={sessionModel}
         />
       </div>
 
