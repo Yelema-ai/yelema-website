@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { externalImagesAsLinks, httpsUrl, ownImage, ownLink, safeHref } from "./markdown-safety.ts";
+import { directLink, externalImagesAsLinks, httpsUrl, ownImage, ownLink, safeHref } from "./markdown-safety.ts";
 
 const img = (src: unknown, alt?: string) => ({ type: "element", tagName: "img", properties: { src, alt }, children: [] });
 
@@ -55,5 +55,16 @@ describe("🔒 adresse d'un fournisseur ouverte dans un onglet (httpsUrl)", () =
   it("seule une page https sans identifiants passe", () => {
     assert.equal(httpsUrl("https://connect.composio.dev/link/abc?x=1"), "https://connect.composio.dev/link/abc?x=1");
     for (const bad of ["", null, undefined, 3, "javascript:alert(1)", "JAVASCRIPT:alert(1)", "data:text/html,x", "http://connect.composio.dev/", "//connect.composio.dev", "https://", "https://user:pw@evil.example/", " javascript:alert(1)//https://x"]) assert.equal(httpsUrl(bad), null, String(bad));
+  });
+});
+
+describe("🔗 lien ouvert d'un clic (directLink)", () => {
+  it("ouvre tout de suite nos pages, Google Drive et Docs, Composio et nos domaines", () => {
+    for (const url of ["/livrables/ouvrir?p=x", "https://drive.google.com/file/d/12V8/view", "https://drive.google.com/drive/u/0/folders/x", "https://docs.google.com/spreadsheets/u/1/d/x/edit", "https://forms.gle/abc", "https://connect.composio.dev/link/x", "https://mstudio.app.yelema.ai/experts", "https://yelema.ai/", "https://mstudio-frames.onrender.com/f/x"])
+      assert.equal(directLink(url), true, url);
+  });
+  it("montre l'adresse avant tout autre site, même nommé Google", () => {
+    for (const url of ["https://drive-google-docs.example/login", "https://drive.google.com.evil.example/x", "https://evilyelema.ai/", "https://exemple.com", "http://drive.google.com/x", "https://moi:secret@drive.google.com", "javascript:alert(1)", "mailto:a@b.c", "//evil.example/x", ""])
+      assert.equal(directLink(url), false, url);
   });
 });
