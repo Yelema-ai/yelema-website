@@ -1,4 +1,3 @@
-import { publishedFrame, type PublishedFrame } from "../frames/wire.ts";
 import { isObject } from "./json.ts";
 import { MEETING_PLATFORMS, type MeetingLink, type MeetingPlatform } from "./link.ts";
 import { isHexColor } from "./minutes-palette.ts";
@@ -44,17 +43,6 @@ export interface Delivery {
   to: string[];
 }
 
-export interface MinutesFrame extends PublishedFrame {
-  hash: string;
-}
-
-export interface PublishAttempt {
-  id: string;
-  hash: string;
-  at: string;
-  failed: boolean;
-}
-
 export interface DeliveryFailure {
   at: string;
   reason: string;
@@ -77,8 +65,6 @@ export interface MeetingRecord {
   sessionId: string | null;
   askedAt: string | null;
   askFailed: boolean;
-  frame: MinutesFrame | null;
-  publish: PublishAttempt | null;
   pending: Delivery | null;
   deliveries: Delivery[];
   lastFailure: DeliveryFailure | null;
@@ -126,8 +112,6 @@ export function newMeetingRecord(id: string, link: MeetingLink, requester: Reque
     sessionId: null,
     askedAt: null,
     askFailed: false,
-    frame: null,
-    publish: null,
     pending: null,
     deliveries: [],
     lastFailure: null,
@@ -168,21 +152,6 @@ export function parseDelivery(v: unknown): Delivery | null {
   const to = v.to.filter(isEmail).slice(0, MAX_RECIPIENTS);
   if (from === undefined || !to.length) return null;
   return { id: v.id, at: v.at as string, sender: v.sender as SenderKind, from, to };
-}
-
-const HASH = /^[0-9a-f]{64}$/;
-
-export const isHash = (v: unknown): v is string => typeof v === "string" && HASH.test(v);
-
-function frameOf(v: unknown): MinutesFrame | null {
-  if (!isObject(v)) return null;
-  const frame = publishedFrame(v.id, v.url);
-  return frame ? { ...frame, hash: isHash(v.hash) ? v.hash : "" } : null;
-}
-
-function publishOf(v: unknown): PublishAttempt | null {
-  if (!isObject(v) || !isOpaqueKey(v.id) || !isHash(v.hash) || !date(v.at) || typeof v.failed !== "boolean") return null;
-  return { id: v.id, hash: v.hash, at: v.at as string, failed: v.failed };
 }
 
 const EVENT_KEY = /^(?:google|outlook):[A-Za-z0-9_=+/@.-]{1,512}$/;
@@ -247,8 +216,6 @@ export function parseMeetingRecord(body: string): MeetingRecord | null {
     sessionId: d.sessionId as string | null,
     askedAt,
     askFailed: d.askFailed,
-    frame: absent(d.frame) ? null : frameOf(d.frame),
-    publish: absent(d.publish) ? null : publishOf(d.publish),
     pending: absent(d.pending) ? null : parseDelivery(d.pending),
     deliveries,
     lastFailure: absent(d.lastFailure) ? null : failure(d.lastFailure),

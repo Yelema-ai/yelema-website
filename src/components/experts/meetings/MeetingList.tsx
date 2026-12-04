@@ -1,6 +1,5 @@
 "use client";
 
-import { safeHref } from "@/lib/markdown-safety";
 import { useState } from "react";
 import { CalendarClock, ExternalLink, FileText, Loader2, RotateCcw, Send, Video } from "lucide-react";
 import { toast } from "sonner";
@@ -10,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { MeetingStatusChip } from "./MeetingStatusChip";
 
 export interface RowActions {
+  /** Where the member reads the minutes of a meeting, in the app. */
+  pageOf: (id: string) => string;
   onSend: (meeting: MeetingView) => void;
   onRewrite: (id: string) => Promise<unknown>;
 }
@@ -27,7 +28,7 @@ function RowContent({ meeting, now }: { meeting: MeetingView; now: Date }) {
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate text-[15px] font-bold leading-snug text-ink">{meetingTitle(meeting)}</span>
-          {meeting.pageUrl && <ExternalLink className="size-3.5 shrink-0 text-ink-3" aria-hidden />}
+          {isReady(meeting.status) && <ExternalLink className="size-3.5 shrink-0 text-ink-3" aria-hidden />}
         </span>
         <span className="mt-0.5 block text-[13px] text-ink-3">{listMeta(meeting, now)}</span>
         {sent && <span className="mt-0.5 block text-[12px] font-medium text-ok">{sent}</span>}
@@ -63,13 +64,13 @@ function RewriteButton({ id, onRewrite }: { id: string; onRewrite: (id: string) 
   );
 }
 
-export function MeetingRow({ meeting, now, onSend, onRewrite }: { meeting: MeetingView; now: Date } & RowActions) {
+export function MeetingRow({ meeting, now, pageOf, onSend, onRewrite }: { meeting: MeetingView; now: Date } & RowActions) {
   const title = meetingTitle(meeting);
   const content = "flex min-w-0 flex-1 items-center gap-3 py-3.5 pl-4 text-left";
   return (
     <li className="flex items-center gap-2 rounded-2xl border border-line bg-surface pr-3 transition-colors has-[a:hover]:bg-soft">
-      {meeting.pageUrl ? (
-        <a href={safeHref(meeting.pageUrl)} target="_blank" rel="noopener noreferrer" aria-label={`Ouvrir le compte rendu ${title}`} className={content}>
+      {isReady(meeting.status) ? (
+        <a href={pageOf(meeting.id)} target="_blank" rel="noopener noreferrer" aria-label={`Ouvrir le compte rendu ${title}`} className={content}>
           <RowContent meeting={meeting} now={now} />
         </a>
       ) : (

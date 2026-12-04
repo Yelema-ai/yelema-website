@@ -50,6 +50,7 @@ export function ExpertMeetings({ agentId, profile, expertName }: { agentId: stri
           hasMore={meetings.hasMore}
           more={meetings.more}
           search={meetings.search}
+          pageOf={(id) => `/api/agents/${encodeURIComponent(agentId)}/meetings/${encodeURIComponent(id)}/page?profile=${encodeURIComponent(profile)}`}
           onSend={setSending}
           onRewrite={meetings.rewrite}
         />
