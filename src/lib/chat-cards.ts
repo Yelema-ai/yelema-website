@@ -7,7 +7,7 @@
 //   ```
 //
 //   ```yelema-choix
-//   {"questions": [{"question": "Comment je travaille ?", "options": ["Par lots", "Un test à la fois"], "conseil": 0}],
+//   {"questions": [{"question": "Comment je travaille ?", "options": ["Par lots", "Un test à la fois"], "conseil": "Par lots"}],
 //    "valider": "Valider et lancer"}
 //   ```
 //
@@ -56,11 +56,17 @@ function card(kind: string, body: string): ChatCard | null {
     const question = short(o.question);
     const options = Array.isArray(o.options) ? o.options.map(short).filter((x): x is string => x !== null).slice(0, MAX_OPTIONS) : [];
     if (!question || options.length < 2) continue;
-    const advised = Number.isInteger(o.conseil) && (o.conseil as number) >= 0 && (o.conseil as number) < options.length ? (o.conseil as number) : 0;
-    questions.push({ question, options, advised });
+    questions.push({ question, options, advised: advisedIndex(o.conseil, options) });
   }
   if (!questions.length) return null;
   return { kind: "choice", questions, submit: short((raw as { valider?: unknown }).valider) ?? SUBMIT };
+}
+
+// The packs write `conseil` as the option's own words (remise-dans-le-chat); an index is read too.
+function advisedIndex(conseil: unknown, options: string[]): number {
+  if (Number.isInteger(conseil) && (conseil as number) >= 0 && (conseil as number) < options.length) return conseil as number;
+  const i = typeof conseil === "string" ? options.indexOf(conseil.trim()) : -1;
+  return i >= 0 ? i : 0;
 }
 
 /** The reply in order: its text, and each card where the Expert placed it. */
