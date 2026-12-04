@@ -24,7 +24,8 @@ import { ChatSidebar } from "@/components/chat/ChatSidebar";
 import { ChatView, hasScreen } from "@/components/chat/ChatView";
 import { ComputerMenuItem } from "@/components/experts/ExpertComputer";
 import { ExpertMoreMenu } from "@/components/experts/ExpertMoreMenu";
-import { DashboardMenuFace } from "@/components/experts/ExpertDashboard";
+import { DashboardMenuFace, DashboardSoonFace } from "@/components/experts/ExpertDashboard";
+import { EXPERT_DASHBOARD } from "@/lib/features";
 import { setChatFull, setProfilePanel, useChatFull, useChatListHidden, useChatSidePanel, useProfilePanel } from "@/components/chat/chat-layout";
 import { seedThread } from "@/components/chat/useChat";
 import type { SessionDetail } from "@/lib/types";
@@ -394,7 +395,7 @@ export function AgentWorkspace({
                   {profileId && !chatOpened && (
                     <ExpertMoreMenu onAction={() => selectTab("chat")}>
                       {hasScreen(agents.find((a) => a.agent37_id === agentId) ?? null) && <ComputerMenuItem />}
-                      <DashboardMenuFace onSelect={() => setDashboardAsked(true)} />
+                      {EXPERT_DASHBOARD ? <DashboardMenuFace onSelect={() => setDashboardAsked(true)} /> : <DashboardSoonFace />}
                     </ExpertMoreMenu>
                   )}
                 </span>

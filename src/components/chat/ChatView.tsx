@@ -6,7 +6,8 @@ import { ArrowRight, Loader2, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpe
 import { ComputerButton, ComputerDialog, ComputerMenuItem, ComputerPanel } from "@/components/experts/ExpertComputer";
 import { ExpertMoreMenu } from "@/components/experts/ExpertMoreMenu";
 import { DashboardProvider } from "@/components/experts/DashboardProvider";
-import { DashboardButton, DashboardMenuItem, DashboardPanel, DashboardDialog, OpenDashboardOnMount, ShareDashboardModal, SidePanelSync } from "@/components/experts/ExpertDashboard";
+import { EXPERT_DASHBOARD } from "@/lib/features";
+import { DashboardButton, DashboardMenuItem, DashboardSoonFace, DashboardPanel, DashboardDialog, OpenDashboardOnMount, ShareDashboardModal, SidePanelSync } from "@/components/experts/ExpertDashboard";
 import { ExpertAvatar } from "@/components/experts/ExpertAvatar";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { expertDisplayName } from "@/lib/experts";
@@ -311,7 +312,7 @@ export function ChatView({
     <PinnedDocsProvider value={pins}>
     <PreviewSiblings.Provider value={docs}>
     <SidePanelSync hasComputer={hasComputer} />
-    {openDashboard && onDashboardOpened && <OpenDashboardOnMount onDone={onDashboardOpened} />}
+    {EXPERT_DASHBOARD && openDashboard && onDashboardOpened && <OpenDashboardOnMount onDone={onDashboardOpened} />}
     <div className="flex h-full min-h-0">
     <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col wide:min-w-[400px]" {...att.dragHandlers}>
       {att.dragOver && <DropOverlay label="Déposez vos fichiers pour les joindre" />}
@@ -334,14 +335,14 @@ export function ChatView({
           createPortal(
             <ExpertMoreMenu onAction={onAction}>
               {hasComputer && <ComputerMenuItem />}
-              <DashboardMenuItem />
+              {EXPERT_DASHBOARD ? <DashboardMenuItem /> : Boolean(profile) && <DashboardSoonFace />}
             </ExpertMoreMenu>,
             actionsSlot
           )
         ) : (
           <>
             {hasComputer && <ComputerButton />}
-            {Boolean(profile) && <DashboardButton />}
+            {EXPERT_DASHBOARD && Boolean(profile) && <DashboardButton />}
           </>
         )}
         {/* An expert's new conversation lives in its list of conversations (Leslie, 28/10). */}

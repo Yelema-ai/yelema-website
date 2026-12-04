@@ -2,6 +2,7 @@
 
 import { forTheMember } from "@/lib/narration";
 import { useSafeDashboard } from "@/components/experts/DashboardProvider";
+import { EXPERT_DASHBOARD } from "@/lib/features";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronRight, ClipboardCheck, Clock, Copy, CornerDownLeft, FileText, Image as ImageIcon, Loader2, PhoneCall, Repeat } from "lucide-react";
@@ -244,7 +245,7 @@ export function ChatMessages({
        text.includes("ouvrir") ||
        href.includes("/modeles/"));
 
-    if (isDashboardLink) {
+    if (EXPERT_DASHBOARD && isDashboardLink) {
       e.preventDefault();
       e.stopPropagation();
       dashboard?.openDashboard(href);
