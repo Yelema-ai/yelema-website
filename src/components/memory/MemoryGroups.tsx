@@ -4,6 +4,7 @@ import { safeHref } from "@/lib/markdown-safety";
 import { useState } from "react";
 import { ChevronDown, FileText, Globe, MoreHorizontal, NotebookPen, Plus } from "lucide-react";
 import { groupByUnit, type MemoryItem, type MemoryList, type MemoryStatus } from "@/lib/memory";
+import { memoryErrorText } from "@/lib/memory-input";
 import { paginate } from "@/lib/paginate";
 import { cn } from "@/lib/utils";
 import { Pager } from "@/components/Pager";
@@ -22,6 +23,12 @@ const STATUS: Record<MemoryStatus, { label: string; variant: "success" | "warnin
   error: { label: "Envoi impossible", variant: "destructive" },
 };
 const PER_PAGE = 10;
+
+// Still on its way after a failed try: « En attente », not « Envoi en cours » for hours (Leslie, 02/12); the line
+// under it says why.
+function badgeOf(item: MemoryItem) {
+  return item.status === "pending" && item.error ? { label: "En attente", variant: "muted" as const } : STATUS[item.status];
+}
 
 interface ItemActions {
   onToggle: (item: MemoryItem) => void;
@@ -138,9 +145,10 @@ function Group({
 function Item({ item, onToggle, onRemove, onNewVersion }: { item: MemoryItem } & ItemActions) {
   return (
     <li className="py-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h4 className="font-semibold text-ink">{item.title}</h4>
+      {/* The badge stays on the right of its line, however long the link (Leslie, 02/12). */}
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <h4 className="break-words font-semibold text-ink">{item.title}</h4>
           <p className="text-[13px] text-ink-3">
             {item.kind === "document" ? (
               <a href={`/api/memory/items/${item.id}/file`} download className="font-semibold text-brand-ink underline-offset-2 hover:underline">
@@ -149,22 +157,30 @@ function Item({ item, onToggle, onRemove, onNewVersion }: { item: MemoryItem } &
             ) : item.kind === "note" ? (
               "Note"
             ) : item.url ? (
-              <>
-                <a href={safeHref(item.url)} target="_blank" rel="noreferrer" className="font-semibold text-brand-ink underline-offset-2 hover:underline">
+              <span className="flex min-w-0">
+                {/* A long link on one line, cut at the end; the whole address shows on hover and opens on a click. */}
+                <a
+                  href={safeHref(item.url)}
+                  target="_blank"
+                  rel="noreferrer"
+                  title={item.url}
+                  className="min-w-0 truncate font-semibold text-brand-ink underline-offset-2 hover:underline"
+                >
                   {item.url.replace(/^https?:\/\//, "")}
                 </a>
-                , relu chaque semaine
-              </>
+              </span>
             ) : (
               "Site web"
             )}
             {item.kind === "document" && item.version && item.version > 1 && <span>, version {item.version}</span>}
           </p>
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-1">
           {/* Read by the Experts is the normal case: only what differs is said (Leslie, 06/11). */}
           {(!item.active || item.status !== "synced") && (
-            <Badge variant={item.active ? STATUS[item.status].variant : "muted"}>{item.active ? STATUS[item.status].label : "Désactivé"}</Badge>
+            <Badge variant={item.active ? badgeOf(item).variant : "muted"} className="whitespace-nowrap">
+              {item.active ? badgeOf(item).label : "Désactivé"}
+            </Badge>
           )}
           {/* Its two actions in a « … » menu, as on the other lists: not two buttons on every row. */}
           {item.canEdit && (
@@ -191,7 +207,7 @@ function Item({ item, onToggle, onRemove, onNewVersion }: { item: MemoryItem } &
           )}
         </div>
       </div>
-      {item.error && item.active && <p className="mt-2 text-sm text-ink-3">{item.error}</p>}
+      {item.error && item.active && item.status !== "synced" && <p className="mt-2 text-sm text-ink-3">{memoryErrorText(item.error)}</p>}
       {item.note && <p className="mt-2 line-clamp-3 whitespace-pre-line text-sm text-ink-2">{item.note}</p>}
     </li>
   );
