@@ -61,7 +61,9 @@ export async function POST(request: Request, { params }: Ctx) {
 
     // Forward only what the Agents API expects; omit null/empty so the agent's own defaults
     // apply (model/provider/effort). provider only rides along when a model is chosen.
-    const payload: Record<string, unknown> = { input: finalInput, stream: true };
+    // `yelema_stream` (image I28): the text as it is written, word by word like ChatGPT and Claude (Leslie, 30/11);
+    // the instance's final answer (French, masked) replaces it on `response.completed`.
+    const payload: Record<string, unknown> = { input: finalInput, stream: true, metadata: { yelema_stream: true } };
     // The profile is per request on the instance, not remembered by the session: send it every turn.
     if (profile !== DEFAULT_PROFILE) payload.profile = profile;
     if (body.session_id) payload.session_id = body.session_id;

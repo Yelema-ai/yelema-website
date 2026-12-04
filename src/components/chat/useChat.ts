@@ -11,7 +11,7 @@ import { batchQueued, insertBefore, isSteer, steerText, unreadSteerCount } from 
 import { profileQuery } from "@/lib/profile-id";
 import { toolPhrase } from "@/lib/tool-steps";
 import { isNetworkError, newMessageKey, withoutRunningTurn } from "@/lib/turn-idempotency";
-import { finalReply } from "@/lib/turn-reply";
+import { maskLive, finalReply } from "@/lib/turn-reply";
 import { visibleHistory } from "@/lib/compaction";
 import { attachedFiles, cleanUserMessage } from "@/lib/chat-errors";
 import { useTurnReporter } from "@/components/activity/hooks";
@@ -149,6 +149,8 @@ interface LiveRun {
   /** Where this turn's wait went (absent for a reattached run): see lib/chat-timing. */
   timing?: TurnTiming;
   model?: string | null;
+  /** The reply as written since the last tool, unmasked: what is shown is always maskLive of all of it. */
+  live?: string;
   /** Reattaches in a row after a stream cut without its end: bounded, so a stream that keeps dropping stops. */
   resumes?: number;
 }
@@ -426,7 +428,9 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
                 const t = str(data.text);
                 if (t) {
                   lastStatus = null;
-                  patchRun(run, (m) => ({ ...m, compacting: false, status: undefined, content: m.content + t }));
+                  run.live = (run.live ?? "") + t;
+                  const shown = maskLive(run.live);
+                  patchRun(run, (m) => ({ ...m, compacting: false, status: undefined, content: shown }));
                 }
                 break;
               }
@@ -441,6 +445,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
                 }
                 const said = run.assistant.content.trim();
                 if (said) run.narration.push(said);
+                run.live = "";
                 lastStatus = null;
                 patchRun(run, (m) => ({ ...m, compacting: false, status: undefined, content: "", said: said ? [...(m.said ?? []), said] : m.said, tools: openTool(m.tools, { tool, status: "running", phrase: toolPhrase(tool, args), generating }) }));
                 break;
@@ -875,6 +880,9 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
           reasoning_effort: settings.reasoningEffort ?? undefined,
           files: files.length ? files : undefined,
           client_message_id: newMessageKey(),
+          // `yelema_stream` (image I28): the text word by word, also when the browser talks to the gateway directly;
+          // the instance's final answer (French, masked) replaces it on `response.completed`.
+          metadata: { yelema_stream: true },
         });
         let res: Response;
         for (let attempt = 0, resend = 0; ; attempt++) {
