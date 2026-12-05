@@ -1,5 +1,7 @@
 "use client";
 
+import { proposalLine, proposalTitle } from "@/lib/proposals";
+import { lastAnswer } from "@/components/chat/thread-peek";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -21,7 +23,6 @@ import {
   parsePersisted,
   persistedFor,
   remember,
-  routineDoneTitle,
   routineFinished,
   startTurn,
   view,
@@ -208,12 +209,13 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       const expert = expertsRef.current.find((e) => expertKey(e.agentId, e.profileId) === expertKey(n.agentId, n.profile));
       const name = expert?.displayName ?? (n.profile ? expertDisplayName(n.profile) : "Votre Expert");
       const title =
-        n.kind === "routine" ? `${routineDoneTitle(routine)} (${name})` : n.kind === "failed"
+        n.kind === "routine" ? proposalTitle(name) : n.kind === "failed"
             ? isAccountToTopUp(text)
               ? "Votre compte d’IA est à recharger"
               : `${name} : la réponse a échoué`
             : `${name} a répondu`;
-      const body = n.kind === "reply" || isAccountToTopUp(text) ? excerpt(text) || undefined : undefined;
+      // A proposal says what it brings up (else its routine), a reply its first words.
+      const body = n.kind === "routine" ? text || routine || undefined : n.kind === "reply" || isAccountToTopUp(text) ? excerpt(text) || undefined : undefined;
       const open = () => openConversation(n.agentId, n.profile, n.sessionId);
       // A kind the user switched off in Paramètres stays in the bell but no longer pops up.
       if (!readNotifyPrefs()[n.kind]) return;
@@ -228,7 +230,13 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           // The expert's face stands in for the icon of a reply or a routine.
           // eslint-disable-next-line @next/next/no-img-element
           const icon = expert?.photoUrl ? <img src={expert.photoUrl} alt="" className="toast-face" /> : undefined;
-          toast(title, { ...ends, description: body, icon, action: { label: "Ouvrir", onClick: open } });
+          toast(title, {
+            ...ends,
+            description: body,
+            icon,
+            action: { label: n.kind === "routine" ? "Voir" : "Ouvrir", onClick: open },
+            ...(n.kind === "routine" ? { cancel: { label: "Plus tard", onClick: () => undefined }, duration: Math.max(GROUP_MS, 12000) } : {}),
+          });
         } else {
           toast(`${count} nouvelles notifications`, {
             ...ends,
@@ -306,7 +314,15 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         const now = Date.now();
         const r = routineFinished(stateRef.current, key, visible(), now, silent);
         commit(r.notice ? remember(r.state, r.notice, "", routine, now, silent) : r.state);
-        if (r.notice && loud && !silent) announce(r.notice, "", routine);
+        const notice = r.notice;
+        if (!notice || silent) return;
+        // What it proposes, read from its answer (that read also prepares its opening); unread, the routine's name.
+        const say = (line: string) => {
+          if (line) commit(remember(stateRef.current, notice, line, routine, now));
+          if (loud) announce(notice, line, routine);
+        };
+        if (!ref) return say("");
+        lastAnswer(ref.agentId, ref.profile, sessionId).then((text) => say(proposalLine(cleanReply(text))), () => say(""));
       },
     }),
     [announce, commit, load, openConversation]

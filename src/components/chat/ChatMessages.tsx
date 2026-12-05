@@ -5,7 +5,7 @@ import { useSafeDashboard } from "@/components/experts/DashboardProvider";
 import { EXPERT_DASHBOARD } from "@/lib/features";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, ClipboardCheck, Clock, Copy, CornerDownLeft, FileText, Image as ImageIcon, Loader2, PhoneCall, Repeat } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, ClipboardCheck, Clock, Copy, CornerDownLeft, FileText, Image as ImageIcon, Loader2, PhoneCall, Sparkles } from "lucide-react";
 import { turnDocs, type DriveFile, type TurnDoc } from "@/lib/drive-links";
 import { kanbanNotice, kanbanWork } from "@/lib/kanban-notice";
 import { autoRequest } from "@/lib/auto-request";
@@ -124,14 +124,14 @@ function ThinkingBlock({ content, live }: { content: string; live: boolean }) {
   );
 }
 
-// A routine's run opens with its instructions, sent by the scheduler, not by the member: the routine's
+// A proposal (a routine's run) opens with its instructions, sent by the scheduler, not by the member: the routine's
 // name and what it asks in plain words, never its commands nor its files (Leslie, 28/10).
 function RoutineBrief({ content, name }: { content: string; name: string | null }) {
   const text = routinePlainText(content);
   return (
     <div className="rounded-xl border border-line bg-surface px-3.5 py-2.5">
       <p className="flex items-center gap-2 text-[13px] font-semibold text-ink-2">
-        <Repeat className="h-4 w-4 shrink-0 text-ink-3" /> {name ? `Routine « ${name} »` : "Routine"}
+        <Sparkles className="h-4 w-4 shrink-0 text-brand-ink" /> {name ? `Proposition, routine « ${name} »` : "Proposition"}
       </p>
       {text && <p className="mt-1 pl-6 text-[13.5px] leading-relaxed text-ink-2">{text}</p>}
     </div>
