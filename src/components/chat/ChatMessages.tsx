@@ -126,12 +126,13 @@ function ThinkingBlock({ content, live }: { content: string; live: boolean }) {
 
 // A proposal (a routine's run) opens with its instructions, sent by the scheduler, not by the member: the routine's
 // name and what it asks in plain words, never its commands nor its files (Leslie, 28/10).
-function RoutineBrief({ content, name }: { content: string; name: string | null }) {
+function RoutineBrief({ content }: { content: string; name?: string | null }) {
   const text = routinePlainText(content);
   return (
     <div className="rounded-xl border border-line bg-surface px-3.5 py-2.5">
       <p className="flex items-center gap-2 text-[13px] font-semibold text-ink-2">
-        <Sparkles className="h-4 w-4 shrink-0 text-brand-ink" /> {name ? `Proposition, routine « ${name} »` : "Proposition"}
+        {/* Once the engine names the run after its answer (S3), `name` is that subject, already the header's title. */}
+        <Sparkles className="h-4 w-4 shrink-0 text-brand-ink" /> Proposition
       </p>
       {text && <p className="mt-1 pl-6 text-[13.5px] leading-relaxed text-ink-2">{text}</p>}
     </div>
