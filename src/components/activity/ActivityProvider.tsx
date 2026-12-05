@@ -49,6 +49,8 @@ import { systemNotify } from "./system-notify";
 const STORAGE_PREFIX = "yelema.activity.";
 const GROUP_TOAST = "activity";
 const GROUP_MS = 6000;
+// « Plus tard » under a proposal, quieter than « Voir ».
+const LATER_STYLE = { background: "transparent", color: "var(--ink-2)", boxShadow: "inset 0 0 0 1px var(--line)" };
 
 export interface ChatPresence {
   open: (sessionId: string) => void;
@@ -235,7 +237,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             description: body,
             icon,
             action: { label: n.kind === "routine" ? "Voir" : "Ouvrir", onClick: open },
-            ...(n.kind === "routine" ? { cancel: { label: "Plus tard", onClick: () => undefined }, duration: Math.max(GROUP_MS, 12000) } : {}),
+            ...(n.kind === "routine" ? { cancel: { label: "Plus tard", onClick: () => undefined }, cancelButtonStyle: LATER_STYLE, className: "toast-proposal", duration: Math.max(GROUP_MS, 12000) } : {}),
           });
         } else {
           toast(`${count} nouvelles notifications`, {
