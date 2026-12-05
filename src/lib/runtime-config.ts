@@ -45,14 +45,10 @@ export function composioApiKey(): string | undefined {
   return read("COMPOSIO_API_KEY");
 }
 
-// Direct app tools on the experts' tool proxy: "on", and only for the instances named here (comma-separated
-// Agent37 ids) — those whose image guards a direct call like a COMPOSIO_MULTI_EXECUTE_TOOL. Off by default.
+// Direct app tools on the experts' tool proxy: "on", for every instance. Off by default. An image older than
+// v1.30.0 does not put a direct call through its approval guard.
 export function directToolsFlag(): string | undefined {
   return read("COMPOSIO_DIRECT_TOOLS");
-}
-
-export function directToolsInstances(): string | undefined {
-  return read("COMPOSIO_DIRECT_TOOLS_INSTANCES");
 }
 
 export function meetstreamApiKey(): string | undefined {

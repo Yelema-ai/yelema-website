@@ -80,10 +80,9 @@ export interface DirectAccount {
   alias: string | null;
 }
 
-/** Both switches: the deployment's flag is "on" AND the instance is named in the list. */
-export function directToolsEnabled(flag: string | undefined, instances: string | undefined, agentId: string): boolean {
-  if (flag?.trim().toLowerCase() !== "on" || !agentId) return false;
-  return (instances ?? "").split(",").some((id) => id.trim() === agentId);
+/** The deployment's flag is "on". */
+export function directToolsEnabled(flag: string | undefined): boolean {
+  return flag?.trim().toLowerCase() === "on";
 }
 
 const READ_VERBS = new Set(["GET", "LIST", "FETCH", "SEARCH", "FIND", "RETRIEVE", "READ", "DOWNLOAD", "EXPORT", "QUERY", "CHECK", "COUNT", "LOOKUP", "VIEW"]);
