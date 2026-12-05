@@ -8,11 +8,11 @@ import { memo } from "./memo.ts";
 
 type Json = Record<string, unknown>;
 
-/** Everyday actions per toolkit, most used first. A slug Composio does not know is skipped. */
+/** Everyday actions per toolkit; under the ceiling the last of a list is dropped first, so a send comes before a second read. A slug Composio does not know is skipped. */
 export const DIRECT_CATALOGUE: Readonly<Record<string, readonly string[]>> = {
-  gmail: ["GMAIL_FETCH_EMAILS", "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID", "GMAIL_SEND_EMAIL", "GMAIL_CREATE_EMAIL_DRAFT", "GMAIL_REPLY_TO_THREAD"],
+  gmail: ["GMAIL_FETCH_EMAILS", "GMAIL_SEND_EMAIL", "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID", "GMAIL_CREATE_EMAIL_DRAFT", "GMAIL_REPLY_TO_THREAD"],
   googlecalendar: ["GOOGLECALENDAR_EVENTS_LIST", "GOOGLECALENDAR_CREATE_EVENT"],
-  googledrive: ["GOOGLEDRIVE_FIND_FILE", "GOOGLEDRIVE_DOWNLOAD_FILE", "GOOGLEDRIVE_UPLOAD_FILE"],
+  googledrive: ["GOOGLEDRIVE_FIND_FILE", "GOOGLEDRIVE_UPLOAD_FILE", "GOOGLEDRIVE_DOWNLOAD_FILE"],
   googlesheets: ["GOOGLESHEETS_BATCH_GET", "GOOGLESHEETS_VALUES_UPDATE"],
   outlook: ["OUTLOOK_LIST_MESSAGES", "OUTLOOK_SEND_EMAIL", "OUTLOOK_CREATE_DRAFT", "OUTLOOK_REPLY_EMAIL"],
   notion: ["NOTION_SEARCH_NOTION_PAGE", "NOTION_QUERY_DATABASE_WITH_FILTER"],
@@ -47,8 +47,16 @@ export const DIRECT_READS: Readonly<Record<string, boolean>> = {
   HUBSPOT_CREATE_CONTACT: false,
 };
 
-/** Ceiling of the schemas added to one member's tool list (≈ 6 000 tokens). */
-export const MAX_DIRECT_SCHEMA_CHARS = 24_000;
+/** Arguments a write cannot do without though Composio calls them optional: never trimmed. */
+export const ESSENTIAL_ARGUMENTS: Readonly<Record<string, readonly string[]>> = {
+  GMAIL_SEND_EMAIL: ["recipient_email", "subject", "body", "cc", "bcc"],
+  GMAIL_CREATE_EMAIL_DRAFT: ["recipient_email", "subject", "body", "cc", "bcc"],
+  GMAIL_REPLY_TO_THREAD: ["recipient_email", "message_body", "cc", "bcc"],
+  GOOGLECALENDAR_CREATE_EVENT: ["summary", "start_datetime", "end_datetime", "event_duration_hour", "event_duration_minutes", "timezone", "attendees", "description", "location", "calendar_id"],
+};
+
+/** Ceiling of the schemas added to one member's tool list (≈ 9 000 tokens): Gmail, Agenda, Drive, Sheets and Notion whole. */
+export const MAX_DIRECT_SCHEMA_CHARS = 36_000;
 const MAX_TOOL_CHARS = 3_000;
 const MAX_TOOL_DESCRIPTION = 300;
 const MAX_PROPERTY_DESCRIPTION = 160;
@@ -165,8 +173,9 @@ export function slimTool(raw: RawTool): DirectTool | null {
     inputSchema: { ...rest, type: "object", properties: { ...properties, account: ACCOUNT_PROPERTY } },
     ...(isReadOnly(raw.slug) ? { annotations: { readOnlyHint: true as const } } : {}),
   });
-  // Too heavy: optional properties go, last first; a required one and the file argument never do.
-  const optional = Object.keys(properties).filter((name) => !required.includes(name) && name !== fileField);
+  // Too heavy: optional properties go, last first; a required or essential one and the file argument never do.
+  const kept = new Set([...required, ...(Object.hasOwn(ESSENTIAL_ARGUMENTS, raw.slug) ? ESSENTIAL_ARGUMENTS[raw.slug] : [])]);
+  const optional = Object.keys(properties).filter((name) => !kept.has(name) && name !== fileField);
   let tool = build(false);
   while (JSON.stringify(tool).length > MAX_TOOL_CHARS && optional.length > 0) {
     delete properties[optional.pop() as string];

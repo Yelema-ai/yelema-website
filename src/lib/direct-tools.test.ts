@@ -8,6 +8,7 @@ import {
   chooseAccount,
   DIRECT_CATALOGUE,
   DIRECT_READS,
+  ESSENTIAL_ARGUMENTS,
   directCall,
   directTools,
   directToolsEnabled,
@@ -94,6 +95,65 @@ test("a heavy tool loses optional properties, last first, never a required one",
   assert.match(tool.description, /COMPOSIO_GET_TOOL_SCHEMAS/);
 });
 
+const FILE_OBJECT = { type: "object", title: "File", description: "File to upload.", file_uploadable: true, properties: { name: { type: "string" }, mimetype: { type: "string" }, s3key: { type: "string" } }, required: ["name", "mimetype", "s3key"] };
+const propertiesOf = (tool: DirectTool) => (tool.inputSchema as { properties: Record<string, Record<string, unknown>> }).properties;
+
+// Composio's own shapes: every argument optional, listed by length of name, the file argument heavy.
+const optional = (names: readonly string[]) => Object.fromEntries(names.map((name) => [name, { type: "string", description: LONG }]));
+const composioShape = (slug: string, names: readonly string[], required: string[] = []): RawTool => ({
+  slug,
+  description: LONG,
+  inputParameters: { type: "object", properties: { ...optional(names), ...(names.includes("attachment") ? { attachment: { anyOf: [FILE_OBJECT, { type: "array", items: FILE_OBJECT }], description: LONG } } : {}) }, required },
+});
+
+const LATER = Array.from({ length: 12 }, (_, i) => `later_option_${i}`);
+
+test("a write keeps the arguments it cannot do without, whatever their place in a heavy schema", () => {
+  const shapes: Record<string, RawTool> = {
+    GMAIL_SEND_EMAIL: composioShape("GMAIL_SEND_EMAIL", ["cc", "bcc", "body", "is_html", "subject", "user_id", "attachment", "from_email", "recipient_email", "extra_recipients", "include_signature", ...LATER]),
+    GMAIL_CREATE_EMAIL_DRAFT: composioShape("GMAIL_CREATE_EMAIL_DRAFT", ["cc", "bcc", "body", "is_html", "subject", "user_id", "timezone", "thread_id", "attachment", "recipient_email", "extra_recipients", "include_signature", ...LATER]),
+    GMAIL_REPLY_TO_THREAD: composioShape("GMAIL_REPLY_TO_THREAD", ["cc", "bcc", "is_html", "user_id", "timezone", "thread_id", "attachment", "message_body", "recipient_email", "extra_recipients", "include_signature", ...LATER], ["thread_id"]),
+    GOOGLECALENDAR_CREATE_EVENT: composioShape("GOOGLECALENDAR_CREATE_EVENT", ["summary", "end_date", "location", "timezone", "attendees", "eventType", "recurrence", "start_date", "visibility", "calendar_id", "description", "end_datetime", "send_updates", "transparency", "start_datetime", "guestsCanModify", "exclude_organizer", "birthdayProperties", "create_meeting_room", "event_duration_hour", "extended_properties", "focusTimeProperties", "event_duration_minutes", "workingLocationProperties"]),
+  };
+  assert.deepEqual(Object.keys(ESSENTIAL_ARGUMENTS).sort(), Object.keys(shapes).sort());
+  for (const [slug, essential] of Object.entries(ESSENTIAL_ARGUMENTS)) {
+    assert.ok(Object.values(DIRECT_CATALOGUE).flat().includes(slug), slug);
+    const tool = slimTool(shapes[slug])!;
+    const served = Object.keys(propertiesOf(tool));
+    for (const name of essential) assert.ok(served.includes(name), `${slug} without ${name}`);
+    // Trimmed all the same: what goes is what a send can do without.
+    assert.ok(!served.includes("later_option_11") && !served.includes("workingLocationProperties"), slug);
+    assert.ok(JSON.stringify(tool).length <= 3_000, `${slug}: ${JSON.stringify(tool).length}`);
+    assert.match(tool.description, /COMPOSIO_GET_TOOL_SCHEMAS/);
+  }
+  // Outside the table the trimming goes by place alone: the same schema loses the hour of its event.
+  const blind = slimTool({ ...shapes.GOOGLECALENDAR_CREATE_EVENT, slug: "GOOGLECALENDAR_CREATE_EVENT_UNLISTED" })!;
+  assert.equal("start_datetime" in propertiesOf(blind), false);
+});
+
+// Served sizes measured on Composio's schemas (2026-12-05), in characters.
+const MEASURED: Record<string, number> = {
+  GMAIL_FETCH_EMAILS: 2415, GMAIL_SEND_EMAIL: 2900, GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID: 1042, GMAIL_CREATE_EMAIL_DRAFT: 2945, GMAIL_REPLY_TO_THREAD: 2164,
+  GOOGLECALENDAR_EVENTS_LIST: 2692, GOOGLECALENDAR_CREATE_EVENT: 2977, GOOGLEDRIVE_FIND_FILE: 2795, GOOGLEDRIVE_UPLOAD_FILE: 1478, GOOGLEDRIVE_DOWNLOAD_FILE: 1681,
+  GOOGLESHEETS_BATCH_GET: 1842, GOOGLESHEETS_VALUES_UPDATE: 2779, NOTION_SEARCH_NOTION_PAGE: 2299, NOTION_QUERY_DATABASE_WITH_FILTER: 2578,
+};
+
+test("a member of Gmail, Agenda, Drive, Sheets and Notion is served every tool of those apps; under a tighter ceiling the sends stay", () => {
+  const sized = (slug: string): DirectTool => {
+    const bare: DirectTool = { name: slug, description: "", inputSchema: {} };
+    return { ...bare, description: "x".repeat(MEASURED[slug] - JSON.stringify(bare).length) };
+  };
+  const apps = ["gmail", "googlecalendar", "googledrive", "googlesheets", "notion"];
+  const all = new Map(apps.map((t) => [t, DIRECT_CATALOGUE[t].map(sized)]));
+  const served = pickDirectTools(all, new Set(apps));
+  assert.deepEqual(served.map((t) => t.name), apps.flatMap((t) => DIRECT_CATALOGUE[t]));
+  assert.equal(size(served), 32_587);
+  // The former ceiling: the send and the deposit come before a second read of their app.
+  const tight = pickDirectTools(all, new Set(apps), 24_000).map((t) => t.name);
+  for (const slug of ["GMAIL_SEND_EMAIL", "GOOGLEDRIVE_UPLOAD_FILE", "GOOGLECALENDAR_CREATE_EVENT", "GOOGLESHEETS_VALUES_UPDATE"]) assert.ok(tight.includes(slug), slug);
+  assert.equal(tight.includes("GMAIL_CREATE_EMAIL_DRAFT"), false);
+});
+
 test("a tool with no schema still takes an account, one with its own `account` is not served", () => {
   assert.deepEqual(Object.keys((slimTool({ slug: "SLACK_LIST_CHANNELS" })!.inputSchema as { properties: object }).properties), ["account"]);
   assert.equal(slimTool(raw("GMAIL_FETCH_EMAILS", { account: { type: "string" } })), null);
@@ -130,7 +190,7 @@ test("the member's list holds its connected apps only, the same from one call to
   const { of, asked } = service();
   const first = await of.of("user:1");
   const second = await of.of("user:1");
-  assert.deepEqual(first.tools.map((t) => t.name), ["GMAIL_FETCH_EMAILS", "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID", "GMAIL_SEND_EMAIL", "GMAIL_CREATE_EMAIL_DRAFT", "GOOGLECALENDAR_EVENTS_LIST", "GOOGLECALENDAR_CREATE_EVENT"]);
+  assert.deepEqual(first.tools.map((t) => t.name), ["GMAIL_FETCH_EMAILS", "GMAIL_SEND_EMAIL", "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID", "GMAIL_CREATE_EMAIL_DRAFT", "GOOGLECALENDAR_EVENTS_LIST", "GOOGLECALENDAR_CREATE_EVENT"]);
   assert.equal(JSON.stringify(first.tools), JSON.stringify(second.tools));
   assert.equal(asked.length, 2);
   assert.deepEqual(first.accounts, ACCOUNTS);
@@ -185,9 +245,6 @@ test("the direct catalogue and the image's class table name the same tools, and 
     assert.equal(IMAGE_CLASSES.accord_si_invites.includes(slug), false, slug);
   }
 });
-
-const FILE_OBJECT = { type: "object", title: "File", description: "File to upload.", file_uploadable: true, properties: { name: { type: "string" }, mimetype: { type: "string" }, s3key: { type: "string" } }, required: ["name", "mimetype", "s3key"] };
-const propertiesOf = (tool: DirectTool) => (tool.inputSchema as { properties: Record<string, Record<string, unknown>> }).properties;
 
 test("a file argument is served as taking a Livrables path: said in a sentence, widened to a string, never trimmed away", () => {
   const upload = propertiesOf(slimTool(raw("GOOGLEDRIVE_UPLOAD_FILE", { file_to_upload: FILE_OBJECT }))!).file_to_upload;
