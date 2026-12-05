@@ -66,4 +66,6 @@ test("temps restant : heure fixe, minutes qui baissent, alerte sous 5 min, rien 
   assert.deepEqual(timeLeft(NOW + 4 * 60_000 + 10_000, NOW, tz), { text: "Répondez avant 10:04, il reste 5 min", soon: true });
   assert.deepEqual(timeLeft(NOW + 30_000, NOW, tz), { text: "Répondez avant 10:00, il reste moins d’une minute", soon: true });
   assert.equal(timeLeft(NOW, NOW, tz), null);
+  // A parked send waits for days: the day, not a count of hours.
+  assert.deepEqual(timeLeft(NOW + 3 * 86_400_000 + 30 * 60_000, NOW, tz), { text: "Répondez avant le mercredi 11 novembre à 10:30", soon: false });
 });
