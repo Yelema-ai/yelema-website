@@ -13,6 +13,8 @@ export interface PendingApproval {
   /** ms since the epoch; past it the instance has refused by itself. */
   expiresAt: number;
   askedAt: number;
+  /** A send parked after its turn (lib/pending-sends): answered on its card in the conversation, not from the bell. */
+  sendId?: string;
 }
 
 /** One more request; the same one heard twice (chat and provider) is kept once, its newest copy. */
@@ -22,6 +24,14 @@ export function addPending(list: readonly PendingApproval[], p: PendingApproval)
 
 export function dropPending(list: readonly PendingApproval[], requestId: string): PendingApproval[] {
   return list.some((x) => x.requestId === requestId) ? list.filter((x) => x.requestId !== requestId) : (list as PendingApproval[]);
+}
+
+/** The parked sends of one expert, as its list was just read: they replace the ones known before. */
+export function replaceHeld(list: readonly PendingApproval[], agentId: string, profile: string | null, held: readonly PendingApproval[]): PendingApproval[] {
+  const mine = (x: PendingApproval): boolean => !!x.sendId && x.agentId === agentId && x.profile === profile;
+  const before = list.filter(mine);
+  if (before.length === held.length && before.every((x, i) => x.requestId === held[i].requestId && x.expiresAt === held[i].expiresAt)) return list as PendingApproval[];
+  return [...held, ...list.filter((x) => !mine(x))];
 }
 
 /** Those still open, newest first. */
@@ -42,11 +52,12 @@ export function chipLine(message: string, max = 44): string {
   return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
 }
 
-/** The time left in a chip, in two words: « reste 48 min », « reste 1 h 05 », « moins d’une minute ». */
+/** The time left in a chip, in two words: « reste 48 min », « reste 1 h 05 », « reste 6 j », « moins d’une minute ». */
 export function shortLeft(expiresAt: number, now: number): { text: string; soon: boolean } | null {
   const ms = expiresAt - now;
   if (!Number.isFinite(ms) || ms <= 0) return null;
   const min = Math.ceil(ms / 60_000);
+  if (min >= 24 * 60) return { text: `reste ${Math.floor(min / (24 * 60))} j`, soon: false };
   const text = ms < 60_000 ? "moins d’une minute" : min < 60 ? `reste ${min} min` : `reste ${Math.floor(min / 60)} h${min % 60 ? ` ${String(min % 60).padStart(2, "0")}` : ""}`;
   return { text, soon: ms < 5 * 60_000 };
 }

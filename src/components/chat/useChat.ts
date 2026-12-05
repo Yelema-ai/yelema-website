@@ -983,6 +983,15 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
     [agentId, patchRun, turns]
   );
 
+  // Reads the open thread again once something outside a turn wrote into it (a parked send's outcome).
+  const reload = useCallback(() => {
+    const sid = activeSessionRef.current;
+    const run = sid ? runsRef.current.get(sid) : null;
+    if (!sid || (run && !run.done)) return;
+    if (run) forgetRun(run);
+    void refreshHistory(sid);
+  }, [forgetRun, refreshHistory]);
+
   // Stop the current turn: abort the local stream and cancel it upstream so the agent stops work.
   const stop = useCallback(() => {
     const run = activeSessionRef.current ? runsRef.current.get(activeSessionRef.current) : newChatRunRef.current;
@@ -1026,7 +1035,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
     };
   }, []);
 
-  return { messages, isStreaming, loadingHistory, refreshing, error, send, stop, killRun, unqueue, answerApproval, sessionModel };
+  return { messages, isStreaming, loadingHistory, refreshing, error, send, stop, killRun, unqueue, answerApproval, reload, sessionModel };
 }
 
 // The turn's times go to the host's logs (one line, see /api/metrics/chat) and stay in this

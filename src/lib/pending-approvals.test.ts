@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { addPending, chipLine, dropPending, openPending, pendingLine, shortLeft, stripShown, type PendingApproval } from "./pending-approvals.ts";
+import { addPending, chipLine, dropPending, openPending, pendingLine, replaceHeld, shortLeft, stripShown, type PendingApproval } from "./pending-approvals.ts";
 
 const p = (requestId: string, askedAt: number, expiresAt = 10_000): PendingApproval => ({
   requestId, agentId: "a", profile: "unifood__fatima", sessionId: "s", responseId: "r", message: "m", expiresAt, askedAt,
@@ -36,6 +36,7 @@ describe("pending-approvals", () => {
     assert.deepEqual(shortLeft(65 * 60_000, 0), { text: "reste 1 h 05", soon: false });
     assert.deepEqual(shortLeft(30_000, 0), { text: "moins d’une minute", soon: true });
     assert.equal(shortLeft(0, 1), null);
+    assert.deepEqual(shortLeft(7 * 86_400_000 - 120_000, 0), { text: "reste 6 j", soon: false });
   });
 
   it("le bandeau fermé revient à la première nouvelle demande", () => {
@@ -44,5 +45,15 @@ describe("pending-approvals", () => {
     assert.equal(stripShown(open, new Set(["a", "b"])), false);
     assert.equal(stripShown([...open, p("c", 3)], new Set(["a", "b"])), true);
     assert.equal(stripShown([], new Set()), false);
+  });
+
+  it("les envois rangés d'un expert remplacent ceux connus avant, sans toucher au reste", () => {
+    const held = (id: string, profile = "unifood__fatima"): PendingApproval => ({ ...p(`envoi-${id}`, 1), profile, sendId: id, responseId: "" });
+    const l = [held("a"), held("b"), p("tour", 2), held("c", "unifood__awa")];
+    assert.deepEqual(replaceHeld(l, "a", "unifood__fatima", [held("b"), held("d")]).map((x) => x.requestId), ["envoi-b", "envoi-d", "tour", "envoi-c"]);
+    assert.deepEqual(replaceHeld(l, "a", "unifood__fatima", []).map((x) => x.requestId), ["tour", "envoi-c"]);
+    // Nothing changed: the same list, so the provider's state does not move.
+    assert.equal(replaceHeld(l, "a", "unifood__fatima", [held("a"), held("b")]), l);
+    assert.equal(replaceHeld(l, "autre", null, []), l);
   });
 });

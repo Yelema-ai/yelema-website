@@ -114,6 +114,11 @@ export function timeLeft(expiresAt: number, now: number, timeZone?: string): { t
   if (!Number.isFinite(ms) || ms <= 0) return null;
   const at = new Date(expiresAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone });
   const min = Math.ceil(ms / 60_000);
+  // A parked send waits for days: the day says more than a count of hours.
+  if (min >= 24 * 60) {
+    const day = new Date(expiresAt).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone });
+    return { text: `Répondez avant le ${day} à ${at}`, soon: false };
+  }
   const left = ms < 60_000 ? "moins d’une minute" : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${String(min % 60).padStart(2, "0")}` : ""}`;
   return { text: `Répondez avant ${at}, il reste ${left}`, soon: ms < 5 * 60_000 };
 }

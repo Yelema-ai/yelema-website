@@ -32,6 +32,7 @@ import { useDashboard } from "@/components/experts/DashboardProvider";
 import { useComputer } from "@/components/experts/ComputerProvider";
 import { useChatContext } from "./ChatProvider";
 import { useChat } from "./useChat";
+import { usePendingSends } from "./usePendingSends";
 import { MODIFY_PREFIX } from "@/lib/approval";
 import { wakeInstance } from "@/components/app/wake";
 import { useChatAttachments } from "./useChatAttachments";
@@ -88,7 +89,7 @@ export function ChatView({
     bumpSession,
     threadVersion,
   } = useChatContext();
-  const { messages, isStreaming, loadingHistory, refreshing, error, send, stop, killRun, unqueue, answerApproval, sessionModel } = useChat({
+  const { messages, isStreaming, loadingHistory, refreshing, error, send, stop, killRun, unqueue, answerApproval, reload, sessionModel } = useChat({
     agentId,
     profile,
     sessionId: activeSessionId,
@@ -96,6 +97,8 @@ export function ChatView({
     onSessionCreated,
     onActivity: bumpSession,
   });
+
+  const sends = usePendingSends({ agentId, profile, sessionId: activeSessionId, isStreaming, messages, onThreadChanged: reload });
 
   // The instance may be asleep: woken as the chat opens, not when the first message is sent.
   useEffect(() => wakeInstance(agentId), [agentId]);
@@ -382,7 +385,7 @@ export function ChatView({
             </div>
           )}
           <div ref={contentRef}>
-            <ChatMessages messages={messages} isStreaming={isStreaming} face={face} driveFolder={driveFolder} onReply={(text) => void send(text)} onShowEarlier={showEarlier} onUnqueue={unqueue} onApproval={(id, rid, c) => void answerApproval(id, rid, c)} onModifyApproval={modifyApproval} onDocs={setDocs} onGoogle={setGoogle} routine={sessions.find((s) => s.session_id === activeSessionId)?.routine ?? null} pronoun={pronoun} />
+            <ChatMessages messages={messages} isStreaming={isStreaming} sends={sends} face={face} driveFolder={driveFolder} onReply={(text) => void send(text)} onShowEarlier={showEarlier} onUnqueue={unqueue} onApproval={(id, rid, c) => void answerApproval(id, rid, c)} onModifyApproval={modifyApproval} onDocs={setDocs} onGoogle={setGoogle} routine={sessions.find((s) => s.session_id === activeSessionId)?.routine ?? null} pronoun={pronoun} />
           </div>
           </>
         ) : (

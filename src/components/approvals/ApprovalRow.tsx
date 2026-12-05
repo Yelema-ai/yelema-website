@@ -52,18 +52,23 @@ export function ApprovalRow({ p, large = false }: { p: PendingApproval; large?: 
         <span className={cn("mt-0.5 block leading-snug [overflow-wrap:anywhere]", large ? "text-[14px] text-ink-2" : "line-clamp-2 text-[12.5px] text-ink-3")}>{pendingLine(p.message)}</span>
         {left && <span className={cn("mt-1 block text-[12px]", left.soon ? "font-semibold text-amber-700 dark:text-amber-300" : "text-ink-3")}>{left.text}</span>}
         <span className="mt-2 flex flex-wrap gap-1.5">
-          <button type="button" disabled={busy} onClick={() => void answer("once")} className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-brand px-3.5 text-[13px] font-semibold text-on-brand disabled:opacity-60 pointer-coarse:min-h-11">
-            {busy && <Loader2 className="size-3.5 animate-spin" />}
-            Accepter
-          </button>
+          {/* A parked send leaves for real: answered on its card, where the whole e-mail shows. */}
+          {!p.sendId && (
+            <button type="button" disabled={busy} onClick={() => void answer("once")} className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-brand px-3.5 text-[13px] font-semibold text-on-brand disabled:opacity-60 pointer-coarse:min-h-11">
+              {busy && <Loader2 className="size-3.5 animate-spin" />}
+              Accepter
+            </button>
+          )}
           {p.sessionId && (
             <button type="button" onClick={() => approvals.open(p)} className="inline-flex min-h-9 items-center rounded-full border border-line bg-surface px-3.5 text-[13px] font-semibold text-ink hover:bg-soft pointer-coarse:min-h-11">
               Voir
             </button>
           )}
-          <button type="button" disabled={busy} onClick={() => void answer("deny")} className="inline-flex min-h-9 items-center rounded-full px-3 text-[13px] font-semibold text-ink-3 hover:text-ink disabled:opacity-60 pointer-coarse:min-h-11">
-            Refuser
-          </button>
+          {!p.sendId && (
+            <button type="button" disabled={busy} onClick={() => void answer("deny")} className="inline-flex min-h-9 items-center rounded-full px-3 text-[13px] font-semibold text-ink-3 hover:text-ink disabled:opacity-60 pointer-coarse:min-h-11">
+              Refuser
+            </button>
+          )}
         </span>
       </span>
     </div>
