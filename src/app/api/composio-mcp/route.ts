@@ -24,7 +24,7 @@ import {
 } from "@/lib/livrables-bridge";
 import { stagePathArguments } from "@/lib/livrables-paths";
 import { memo } from "@/lib/memo";
-import { backofficeUrl, directToolsFlag, directToolsInstances } from "@/lib/runtime-config";
+import { backofficeUrl, directToolsFlag } from "@/lib/runtime-config";
 import { pinnedWorkspaceId } from "@/lib/tenant";
 import { TenantError } from "@/lib/tenant-resolver";
 
@@ -171,7 +171,7 @@ function bridgeDeps(agentId: string): BridgeDeps {
 }
 
 // Direct app tools (src/lib/direct-tools.ts): the member's connected apps listed under their real slug and run
-// here, for the instances whose image guards a direct call. Off unless both switches say so.
+// here. Off unless COMPOSIO_DIRECT_TOOLS says "on".
 const ACCOUNTS_TIMEOUT_MS = 8_000;
 const DIRECT_TIMEOUT_MS = 120_000;
 
@@ -288,8 +288,8 @@ async function handle(request: Request): Promise<Response> {
       : bridgeAnswer(bridge.id, { ok: false, message: "Cet outil n'est pas disponible dans le chat d'entreprise." });
     return Response.json(answer, { headers: { "cache-control": "no-store" } });
   }
-  // Direct tools and path arguments go together: an expert's instance named by both switches, nothing else.
-  const wanted = !!found && !!text && directToolsEnabled(directToolsFlag(), directToolsInstances(), row.agent37_id);
+  // Direct tools and path arguments go together: an expert's instance, nothing else.
+  const wanted = !!found && !!text && directToolsEnabled(directToolsFlag());
   // A Livrables path given as a file argument is staged first; a file that cannot be: nothing is sent.
   const staged = text ? await stagePathArguments(text, wanted, bridgeDeps(row.agent37_id)) : null;
   if (staged && !staged.ok) return Response.json(staged.answer, { headers: { "cache-control": "no-store" } });

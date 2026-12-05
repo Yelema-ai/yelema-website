@@ -49,14 +49,11 @@ const rpc = (name: string, args: unknown) => JSON.stringify({ jsonrpc: "2.0", id
 const textOf = (answer: Record<string, unknown>) => JSON.parse((answer.result as { content: { text: string }[] }).content[0].text);
 
 test("both switches are needed, and the instance must be named exactly", () => {
-  assert.equal(directToolsEnabled("on", "a1, b2", "b2"), true);
-  assert.equal(directToolsEnabled(" ON ", "b2", "b2"), true);
-  assert.equal(directToolsEnabled(undefined, "b2", "b2"), false);
-  assert.equal(directToolsEnabled("off", "b2", "b2"), false);
-  assert.equal(directToolsEnabled("on", undefined, "b2"), false);
-  assert.equal(directToolsEnabled("on", "", ""), false);
-  assert.equal(directToolsEnabled("on", "*", "b2"), false);
-  assert.equal(directToolsEnabled("on", "b22", "b2"), false);
+  assert.equal(directToolsEnabled("on"), true);
+  assert.equal(directToolsEnabled(" ON "), true);
+  assert.equal(directToolsEnabled(undefined), false);
+  assert.equal(directToolsEnabled("off"), false);
+  assert.equal(directToolsEnabled(""), false);
 });
 
 test("a read slug is marked, a write or a mixed one is not", () => {

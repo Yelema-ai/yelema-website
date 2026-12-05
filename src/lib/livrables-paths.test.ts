@@ -78,11 +78,11 @@ test("an enterprise seat is never served: the request is left byte for byte, the
 test("an instance without direct tools is not served either: both switches, as for the tool list", async () => {
   const { deps, seen } = drive();
   const body = rpc("GMAIL_SEND_EMAIL", { recipient_email: "k@x.ci", attachment: PDF });
-  for (const [flag, instances] of [[undefined, "b2"], ["off", "b2"], ["on", undefined], ["on", "a1"], ["on", "*"]] as const) {
-    assert.deepEqual(await stagePathArguments(body, directToolsEnabled(flag, instances, "b2"), deps), { ok: true, text: body }, `${flag} ${instances}`);
+  for (const flag of [undefined, "off", ""] as const) {
+    assert.deepEqual(await stagePathArguments(body, directToolsEnabled(flag), deps), { ok: true, text: body }, `${flag}`);
   }
   assert.deepEqual(seen.opened, []);
-  const on = await stagePathArguments(body, directToolsEnabled("on", "a1, b2", "b2"), deps);
+  const on = await stagePathArguments(body, directToolsEnabled("on"), deps);
   assert.ok(on.ok);
   assert.deepEqual(argsOf(on.text).attachment, descriptor("devis.pdf"));
 });
