@@ -7,25 +7,24 @@ import { callerProfile, instanceBearer } from "@/lib/profile-token";
 import { profileTokenAccounts } from "@/lib/profile-token-server";
 import { asService } from "@/lib/service-call";
 import { backoffice, BackofficeError, type ComposioCallsDeclaration } from "@/lib/backoffice";
-import { composioUserId, hashAppsToken, mintMcpSession, stageFile, type McpSession } from "@/lib/composio";
-import { pinnedAccounts } from "@/lib/connection-accounts";
+import { composioUserId, hashAppsToken, listConnections, mintMcpSession, rawTools, stageFile, type McpSession } from "@/lib/composio";
+import { accountState, pinnedAccounts } from "@/lib/connection-accounts";
+import { addDirectTools, directCall, directTools, directToolsEnabled, runDirectCall, type DirectAccount, type DirectCall, type DirectOutcome, type DirectTool } from "@/lib/direct-tools";
 import { extractComposioCalls } from "@/lib/composio-usage";
 import { formatEmailCalls } from "@/lib/composio-email";
-import { fetchUntilHeaders } from "@/lib/fetch-timeout";
+import { beforeDeadline, fetchUntilHeaders } from "@/lib/fetch-timeout";
 import {
   addBridgeTool,
   bridgeAnswer,
   bridgeCall,
-  bridgePath,
-  bridgeToolSlug,
-  fileNameOf,
   isToolsList,
-  MAX_BRIDGE_BYTES,
-  mimeOf,
+  runBridgeCall,
   toolkitOf,
+  type BridgeDeps,
 } from "@/lib/livrables-bridge";
+import { stagePathArguments } from "@/lib/livrables-paths";
 import { memo } from "@/lib/memo";
-import { backofficeUrl } from "@/lib/runtime-config";
+import { backofficeUrl, directToolsFlag, directToolsInstances } from "@/lib/runtime-config";
 import { pinnedWorkspaceId } from "@/lib/tenant";
 import { TenantError } from "@/lib/tenant-resolver";
 
@@ -152,37 +151,57 @@ function declareCalls(token: string, row: { agent37_id: string; workspace_id: st
   }
 }
 
-// The Livrables bridge (src/lib/livrables-bridge.ts): a file of the instance's drive staged in Composio's
-// storage for the tool the expert names, answered as the { name, mimetype, s3key } that tool takes.
-// Answered here, never forwarded: Composio does not know the tool. The path is checked before it
-// reaches the instance (the files API reads anything there, keys included).
+// The Livrables bridge (src/lib/livrables-bridge.ts): files of the instance's drive staged in Composio's
+// storage, for the bridge tool or for a tool given a path (src/lib/livrables-paths.ts). Answered here,
+// never forwarded: Composio does not know the tool. Every path is checked before it reaches the
+// instance (the files API reads anything there, keys included).
 const BRIDGE_READ_TIMEOUT_MS = 60_000;
 
-async function runBridge(agentId: string, args: Record<string, unknown>, id: unknown) {
-  const path = bridgePath(args.chemin);
-  if (!path) return bridgeAnswer(id, { ok: false, message: "Chemin refusé : donne le chemin d'un fichier de tes Livrables, par exemple ~/Livrables/<ton prénom>/devis.pdf." });
-  const tool = bridgeToolSlug(args.outil);
-  if (!tool) return bridgeAnswer(id, { ok: false, message: "Donne le nom exact de l'outil qui recevra le fichier, par exemple GOOGLEDRIVE_UPLOAD_FILE ou GMAIL_SEND_EMAIL." });
-  const tooBig = bridgeAnswer(id, { ok: false, message: "Ce fichier dépasse 25 Mo : trop lourd pour être joint. Dépose un lien vers un document Google à la place." });
-  try {
-    const qs = new URLSearchParams({ path, disposition: "attachment" });
-    const res = await asService("composio-mcp", () => instanceFetch(agentId, `/v1/files/content?${qs}`, { signal: AbortSignal.timeout(BRIDGE_READ_TIMEOUT_MS) }));
-    if (res.status === 404) return bridgeAnswer(id, { ok: false, message: `Fichier introuvable : ${path}. Liste le dossier pour avoir le nom exact, puis réessaie.` });
-    if (!res.ok) {
-      console.warn(`[composio-mcp] ${agentId}: bridge read ${res.status}`);
-      return bridgeAnswer(id, { ok: false, message: "Le fichier n'a pas pu être lu dans tes Livrables. Réessaie dans un instant." });
+function bridgeDeps(agentId: string): BridgeDeps {
+  return {
+    open: async (path) => {
+      const qs = new URLSearchParams({ path, disposition: "attachment" });
+      const res = await asService("composio-mcp", () => instanceFetch(agentId, `/v1/files/content?${qs}`, { signal: AbortSignal.timeout(BRIDGE_READ_TIMEOUT_MS) }));
+      const length = Number(res.headers.get("content-length") ?? NaN);
+      return { status: res.status, size: Number.isFinite(length) ? length : null, type: res.headers.get("content-type"), bytes: async () => new Uint8Array(await res.arrayBuffer()) };
+    },
+    stage: (bytes, name, mimetype, tool) => stageFile(bytes, name, mimetype, tool, toolkitOf(tool)),
+    warn: (what) => console.warn(`[composio-mcp] ${agentId}: ${what}`),
+  };
+}
+
+// Direct app tools (src/lib/direct-tools.ts): the member's connected apps listed under their real slug and run
+// here, for the instances whose image guards a direct call. Off unless both switches say so.
+const ACCOUNTS_TIMEOUT_MS = 8_000;
+const DIRECT_TIMEOUT_MS = 120_000;
+
+async function activeAccounts(userId: string): Promise<DirectAccount[]> {
+  const { connections } = await beforeDeadline(listConnections(userId), ACCOUNTS_TIMEOUT_MS, "composio connections");
+  return connections
+    .filter((c) => accountState(c) === "active" && !!c.toolkitSlug)
+    .map((c) => ({ id: c.id, toolkit: (c.toolkitSlug as string).toLowerCase(), alias: c.alias ?? null }));
+}
+
+const direct = directTools({ loadTools: rawTools, listAccounts: activeAccounts });
+
+function runDirect(userId: string, pins: Record<string, string[]>, call: DirectCall, tool: DirectTool, accounts: DirectAccount[]): Promise<DirectOutcome> {
+  const once = async (slug: string, args: Record<string, unknown>, account: string | undefined) => {
+    try {
+      return await (await getSession(userId, pins)).execute(slug, args, account);
+    } catch (e) {
+      // A session Composio no longer knows ran nothing: minted again, the call is made once more.
+      const status = (e as { status?: unknown } | null)?.status;
+      if (status !== 404 && status !== 401) throw e;
+      sessions.drop(sessionKey(userId, pins));
+      return (await getSession(userId, pins)).execute(slug, args, account);
     }
-    if (Number(res.headers.get("content-length")) > MAX_BRIDGE_BYTES) return tooBig;
-    const bytes = new Uint8Array(await res.arrayBuffer());
-    if (bytes.byteLength > MAX_BRIDGE_BYTES) return tooBig;
-    if (bytes.byteLength === 0) return bridgeAnswer(id, { ok: false, message: `Le fichier ${path} est vide.` });
-    const name = fileNameOf(path);
-    const file = await stageFile(bytes, name, mimeOf(name, res.headers.get("content-type")), tool, toolkitOf(tool));
-    return bridgeAnswer(id, { ok: true, file });
-  } catch (e) {
-    console.warn(`[composio-mcp] ${agentId}: bridge failed:`, e instanceof Error ? e.message : e);
-    return bridgeAnswer(id, { ok: false, message: "Le fichier n'a pas pu être préparé pour l'outil. Réessaie dans un instant." });
-  }
+  };
+  return runDirectCall(call, tool, accounts, (slug, args, account) => {
+    // The session's execute takes no signal: the expert gets its answer at the deadline all the same.
+    const deadline = AbortSignal.timeout(DIRECT_TIMEOUT_MS);
+    const late = new Promise<never>((_, reject) => deadline.addEventListener("abort", () => reject(deadline.reason), { once: true }));
+    return Promise.race([once(slug, args, account), late]);
+  });
 }
 
 // Chat d'entreprise: the enterprise instance has no agents row; its agent (`u-…`, header X-Yelema-Profile)
@@ -261,16 +280,33 @@ async function handle(request: Request): Promise<Response> {
   if (read === null) return errorJson(413, "request too large");
   const raw = read?.buffer;
   const text = raw ? new TextDecoder().decode(raw) : "";
-  // An e-mail sent through the client's Gmail or Outlook leaves formatted, never as raw text.
-  const formatted = text ? formatEmailCalls(text) : null;
-  const body = formatted ? (new TextEncoder().encode(formatted).buffer as ArrayBuffer) : raw;
   // The bridge reads the expert's own instance: an enterprise seat has no instance of its own here.
   const bridge = text ? bridgeCall(text) : null;
   if (bridge) {
     const answer = found
-      ? await runBridge(row.agent37_id, bridge.args, bridge.id)
+      ? await runBridgeCall(bridge.args, bridge.id, bridgeDeps(row.agent37_id))
       : bridgeAnswer(bridge.id, { ok: false, message: "Cet outil n'est pas disponible dans le chat d'entreprise." });
     return Response.json(answer, { headers: { "cache-control": "no-store" } });
+  }
+  // Direct tools and path arguments go together: an expert's instance named by both switches, nothing else.
+  const wanted = !!found && !!text && directToolsEnabled(directToolsFlag(), directToolsInstances(), row.agent37_id);
+  // A Livrables path given as a file argument is staged first; a file that cannot be: nothing is sent.
+  const staged = text ? await stagePathArguments(text, wanted, bridgeDeps(row.agent37_id)) : null;
+  if (staged && !staged.ok) return Response.json(staged.answer, { headers: { "cache-control": "no-store" } });
+  const sent = staged?.text ?? text;
+  // An e-mail sent through the client's Gmail or Outlook leaves formatted, never as raw text.
+  const formatted = sent ? formatEmailCalls(sent) : null;
+  const rewritten = formatted ?? (sent !== text ? sent : null);
+  const body = rewritten ? (new TextEncoder().encode(rewritten).buffer as ArrayBuffer) : raw;
+  // Asked only when this request can use them; never rejects (no direct tools then).
+  const call = wanted ? directCall(rewritten ?? text) : null;
+  const own = wanted && (call || isToolsList(text)) ? direct.of(userId) : null;
+  const tool = call && own ? (await own).tools.find((t) => t.name === call.name) : undefined;
+  if (call && own && tool) {
+    const outcome = await runDirect(userId, pins, call, tool, (await own).accounts);
+    if (outcome.executed) declareCalls(token, row, body, outcome.httpStatus);
+    else console.warn(`[composio-mcp] ${row.agent37_id}: direct ${call.name} refused before execution`);
+    return Response.json(outcome.answer, { headers: { "cache-control": "no-store" } });
   }
   try {
     let upstream = await forward(await getSession(userId, pins), request, body);
@@ -291,7 +327,9 @@ async function handle(request: Request): Promise<Response> {
     if (headers.get("content-type")?.includes("text/event-stream")) headers.set("cache-control", "no-cache, no-transform");
     // The tool list gets the bridge (an expert's instance only): read whole, it is a short answer.
     if (found && upstream.ok && isToolsList(text)) {
-      return new Response(addBridgeTool(await upstream.text(), upstream.headers.get("content-type")), { status: upstream.status, headers });
+      const contentType = upstream.headers.get("content-type");
+      const listed = addBridgeTool(await upstream.text(), contentType, wanted);
+      return new Response(own ? addDirectTools(listed, contentType, (await own).tools) : listed, { status: upstream.status, headers });
     }
     return new Response(upstream.body, { status: upstream.status, headers });
   } catch (e) {
