@@ -29,8 +29,16 @@ const useHydrated = () => useSyncExternalStore(noop, () => true, () => false);
 // rond ; elle part au clic (sur elle ou sur Yélé), avec la croix, ou seule au bout de 12 s, et ne revient plus.
 const HINT_KEY = "yelema:yele-vue";
 const HINT_MS = 12_000;
+// The guided tour (driver.js marks the body) dims and locks the rest of the page: the hint waits until it ends.
+const watchBody = (cb: () => void) => {
+  const o = new MutationObserver(cb);
+  o.observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  return () => o.disconnect();
+};
+const useTouring = () => useSyncExternalStore(watchBody, () => document.body.classList.contains("driver-active"), () => false);
 function useFirstHint(ready: boolean): [boolean, () => void] {
   const [shown, setShown] = useState(false);
+  const touring = useTouring();
   useEffect(() => {
     if (!ready) return;
     try {
@@ -48,11 +56,11 @@ function useFirstHint(ready: boolean): [boolean, () => void] {
     } catch {}
   }, []);
   useEffect(() => {
-    if (!shown) return;
+    if (!shown || touring) return;
     const t = setTimeout(done, HINT_MS);
     return () => clearTimeout(t);
-  }, [shown, done]);
-  return [shown, done];
+  }, [shown, touring, done]);
+  return [shown && !touring, done];
 }
 
 function YeleHint({ onOpen, onClose, className }: { onOpen: () => void; onClose: () => void; className?: string }) {
