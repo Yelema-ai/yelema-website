@@ -5,7 +5,7 @@ import { apiFetch, readApiError } from "@/lib/api";
 import { addApproval, answerOutcome, autoApproves, expireOpen, isApprovalChoice, parseApproval, settleApproval, type ApprovalChoice, type ApprovalState } from "@/lib/approval";
 import { cached, cachedFetch, forget, remember, whenKept } from "@/lib/client-cache";
 import { finishTiming, keepLast, mark, startTiming, type TurnTiming } from "@/lib/chat-timing";
-import { chatFailureMessage, OFFLINE } from "@/lib/chat-errors";
+import { chatFailureMessage, OFFLINE, SPACE_RESTARTING, TURN_FAILED } from "@/lib/chat-errors";
 import { failureFallback, parseTurnStatus, type TurnStatus } from "@/lib/turn-status";
 import { batchQueued, insertBefore, isSteer, steerText, unreadSteerCount } from "@/lib/chat-queue";
 import { profileQuery } from "@/lib/profile-id";
@@ -521,7 +521,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
                 // The instance's own reason is technical and in English: it stays in the browser console.
                 if (err?.message) console.error("[chat] response.failed:", err.message);
                 patchRun(run, (m) => ({ ...m, compacting: false, status: undefined }));
-                streamError = chatFailureMessage(err?.message, failureFallback(lastStatus, "Votre expert n’a pas pu répondre. Réessayez dans un instant."), isOnline());
+                streamError = chatFailureMessage(err?.message, failureFallback(lastStatus, TURN_FAILED), isOnline());
                 break;
               }
             }
@@ -911,6 +911,8 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
           if (res.status === 409) {
             throw new Error("Votre expert termine sa réponse précédente. Patientez un instant, puis réessayez.");
           }
+          // The space restarts or boots (the gateway or this app's route): said so, whoever answered.
+          if ([502, 503, 504].includes(res.status)) throw new Error(SPACE_RESTARTING);
           throw new Error(await readApiError(res, "Le message n’a pas pu être envoyé"));
         }
 
@@ -931,7 +933,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
         const current = run.sessionId ? runsRef.current.get(run.sessionId) : newChatRunRef.current;
         if (viewed && !(current && current !== run && !current.done)) {
           if (!next.length) setIsStreaming(false);
-          if (!aborted) setError(chatFailureMessage((e as Error).message, (e as Error).message || "Une erreur est survenue. Réessayez dans un instant.", isOnline()));
+          if (!aborted) setError(chatFailureMessage((e as Error).message, (e as Error).message || TURN_FAILED, isOnline()));
         }
         if (next.length) void startTurnRef.current(run.sessionId, next);
       }
