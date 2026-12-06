@@ -2,6 +2,7 @@
 
 import { isProposal, proposalLabel } from "@/lib/proposals";
 import { AiNotice } from "@/components/chat/AiNotice";
+import { ApprovalAllowances } from "@/components/chat/ApprovalAllowances";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRight, Loader2, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
@@ -439,6 +440,12 @@ export function ChatView({
               <ArrowRight className="size-[18px]" />
             </span>
           </button>
+        )}
+        {!centered && (
+          <ApprovalAllowances
+            messages={messages}
+            onRevoke={(line) => void send(`Ne fais plus sans me demander : ${line}`)}
+          />
         )}
         <ChatComposer
           agentId={agentId}
