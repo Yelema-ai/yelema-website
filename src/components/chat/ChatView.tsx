@@ -344,7 +344,7 @@ export function ChatView({
                   <span className="grid size-4 shrink-0 place-items-center rounded-[5px] text-white" style={{ background: activeProject.color }} aria-hidden>
                     <Folder className="size-2.5" />
                   </span>
-                  <span className="max-w-[40%] shrink-0 truncate font-medium text-ink-3">{activeProject.name}</span>
+                  <span className="max-w-[14rem] shrink-0 truncate font-medium text-ink-3">{activeProject.name}</span>
                   <ChevronRight className="size-3 shrink-0 text-ink-3" aria-hidden />
                 </>
               )}

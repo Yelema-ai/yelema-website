@@ -247,9 +247,24 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   const [naming, setNaming] = useState<{ kind: "new"; forKey: string | null } | { kind: "rename"; id: string } | null>(null);
   const [projectDraft, setProjectDraft] = useState("");
   const [pendingProject, setPendingProject] = useState<ChatProject | null>(null);
+  // A menu gives the focus back to its « … » as it closes: the name field opened from it keeps it instead.
+  const keepFocus = useRef(false);
   const startNaming = (n: NonNullable<typeof naming>, current = "") => {
+    keepFocus.current = true;
     setProjectDraft(current);
     setNaming(n);
+  };
+  // Focused once the menu is gone (a phone's panel keeps its focus while the menu closes).
+  const nameInput = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (!naming) return;
+    const t = setTimeout(() => nameInput.current?.focus(), 50);
+    return () => clearTimeout(t);
+  }, [naming]);
+  const onMenuClosed = (e: Event) => {
+    if (!keepFocus.current) return;
+    keepFocus.current = false;
+    e.preventDefault();
   };
   function commitNaming() {
     const n = naming;
@@ -265,6 +280,7 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   }
   const projectInput = (label: string) => (
     <input
+      ref={nameInput}
       autoFocus
       value={projectDraft}
       maxLength={PROJECT_NAME_MAX}
@@ -314,7 +330,7 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
             >
               <MoreHorizontal className="h-4 w-4" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56 p-1.5">
+            <DropdownMenuContent align="end" className="w-60 p-1.5" onCloseAutoFocus={onMenuClosed}>
               <DropdownMenuItem onSelect={() => startNaming({ kind: "rename", id: project.id }, project.name)} className="gap-2.5 rounded-[10px] px-2.5 py-2 text-sm">
                 <Pencil className="size-4" /> Renommer
               </DropdownMenuItem>
@@ -350,6 +366,24 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
       </div>
     );
   }
+
+  const projectChoices = (s: ChatSession) => (
+    <>
+      {projects.map((p) => (
+        <DropdownMenuItem key={p.id} onSelect={() => update((m) => placeIn(m, keyOf(s), p.id))} className="gap-2.5 rounded-[10px] px-2.5 py-2 text-sm">
+          <span className="grid size-[18px] shrink-0 place-items-center rounded-md text-white" style={{ background: p.color }} aria-hidden>
+            <Folder className="!size-3" />
+          </span>
+          <span className="min-w-0 flex-1 truncate">{p.name}</span>
+          {projectOf(s) === p.id && <Check className="size-4 text-brand-ink" aria-label="Déjà dans ce projet" />}
+        </DropdownMenuItem>
+      ))}
+      {projects.length > 0 && <DropdownMenuSeparator />}
+      <DropdownMenuItem onSelect={() => startNaming({ kind: "new", forKey: keyOf(s) })} className="gap-2.5 rounded-[10px] px-2.5 py-2 text-sm">
+        <FolderPlus className="size-4" /> Nouveau projet
+      </DropdownMenuItem>
+    </>
+  );
 
   function renderRow(s: ChatSession) {
     // A proposal is named after its subject (else its routine) and carries the sparkle and « Proposition ».
@@ -411,7 +445,7 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
           >
             <MoreHorizontal className="h-4 w-4" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56 p-1.5">
+          <DropdownMenuContent align="end" className="w-60 p-1.5" onCloseAutoFocus={onMenuClosed}>
             <DropdownMenuItem onSelect={() => startRename(s.session_id, s.title)} className="gap-2.5 rounded-[10px] px-2.5 py-2 text-sm">
               <Pencil className="size-4" /> Renommer
             </DropdownMenuItem>
@@ -426,26 +460,19 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
                 </>
               )}
             </DropdownMenuItem>
+            {/* A computer opens the projects beside the menu; a phone, where a side menu leaves the screen, lists them in it. */}
             <DropdownMenuSub>
-              <DropdownMenuSubTrigger className="gap-2.5 rounded-[10px] px-2.5 py-2 text-sm">
+              <DropdownMenuSubTrigger className="gap-2.5 rounded-[10px] px-2.5 py-2 text-sm max-sm:hidden">
                 <Folder className="size-4" /> Ranger dans un projet
               </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent className="w-56 p-1.5">
-                {projects.map((p) => (
-                  <DropdownMenuItem key={p.id} onSelect={() => update((m) => placeIn(m, keyOf(s), p.id))} className="gap-2.5 rounded-[10px] px-2.5 py-2 text-sm">
-                    <span className="grid size-[18px] shrink-0 place-items-center rounded-md text-white" style={{ background: p.color }} aria-hidden>
-                      <Folder className="!size-3" />
-                    </span>
-                    <span className="min-w-0 flex-1 truncate">{p.name}</span>
-                    {projectOf(s) === p.id && <Check className="size-4 text-brand-ink" aria-label="Déjà dans ce projet" />}
-                  </DropdownMenuItem>
-                ))}
-                {projects.length > 0 && <DropdownMenuSeparator />}
-                <DropdownMenuItem onSelect={() => startNaming({ kind: "new", forKey: keyOf(s) })} className="gap-2.5 rounded-[10px] px-2.5 py-2 text-sm">
-                  <FolderPlus className="size-4" /> Nouveau projet
-                </DropdownMenuItem>
-              </DropdownMenuSubContent>
+              <DropdownMenuSubContent className="w-56 p-1.5">{projectChoices(s)}</DropdownMenuSubContent>
             </DropdownMenuSub>
+            <div className="sm:hidden">
+              <DropdownMenuSeparator />
+              <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">Ranger dans un projet</p>
+              {projectChoices(s)}
+              <DropdownMenuSeparator />
+            </div>
             {projectOf(s) && (
               <DropdownMenuItem onSelect={() => update((m) => placeIn(m, keyOf(s), null))} className="gap-2.5 rounded-[10px] px-2.5 py-2 text-sm">
                 <FolderMinus className="size-4" /> Sortir du projet
