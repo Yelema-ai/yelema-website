@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { apiFetch, readApiError } from "@/lib/api";
+import { apiFetch, ApiFetchError, readApiError } from "@/lib/api";
 import { runPool } from "@/lib/bulk";
 import { optimistic } from "@/lib/optimistic";
 import { DRIVE_ABS, DRIVE_ROOT, fileLabel, isDriveRoot, withoutAccents } from "@/lib/drive-paths";
@@ -97,13 +97,16 @@ export function useFileBrowser(agentId: string, initialPath?: string, inbox?: st
         show(res);
       } catch (e) {
         if (seq !== loadSeq.current) return;
-        if (orRoot === "home" && target) {
+        // Only a folder that does not exist (404) is « not made yet »: a network cut, a stopped instance or any other
+        // failure says so, with Réessayer (Sélim, revue #225).
+        if (orRoot === "home" && target && missingFolder(e)) {
           // An Expert's own folder written without its accents (« Djeneba » for « Djénéba »), as older packs did.
           const plain = withoutAccents(target);
           if (plain !== target) {
-            const res = await fetchList(plain).catch(() => null);
+            const res = await fetchList(plain).catch((err: unknown) => (missingFolder(err) ? null : err));
             if (seq !== loadSeq.current) return;
-            if (res) return show(res);
+            if (res instanceof Error) return setError(res.message || "Ce dossier n’a pas pu être ouvert.");
+            if (res) return show(res as FileListResponse);
           }
           // Still none: the Expert has made nothing yet. Its own empty folder, never the whole drive with the other
           // Experts' folders (Leslie 01/12, Livrables de Djénéba).
@@ -179,6 +182,8 @@ export function useFileBrowser(agentId: string, initialPath?: string, inbox?: st
     if (path) cache.current.delete(path);
     return load(path ?? undefined);
   }, [load, path]);
+  // After a failed reading: the same folder again (the Expert's own on first open, never the whole drive).
+  const retry = useCallback(() => load(path ?? initialPathRef.current, "home", true), [load, path]);
   // The drive's root has nothing above it that a member may open.
   const atRoot = path === null || isDriveRoot(path);
   const goUp = useCallback(() => {
@@ -393,6 +398,7 @@ export function useFileBrowser(agentId: string, initialPath?: string, inbox?: st
     truncated,
     loading,
     error,
+    retry,
     showHidden,
     setShowHidden,
     sortBy,
@@ -418,3 +424,8 @@ export function useFileBrowser(agentId: string, initialPath?: string, inbox?: st
 }
 
 export type FileBrowser = ReturnType<typeof useFileBrowser>;
+
+/** The drive answered that the folder does not exist: the only failure that reads as an empty folder. */
+export function missingFolder(e: unknown): boolean {
+  return e instanceof ApiFetchError && e.status === 404;
+}
