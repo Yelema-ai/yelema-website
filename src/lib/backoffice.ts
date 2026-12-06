@@ -1,4 +1,5 @@
 import type { AccountDraft, LayoutDraft, LlmAccount } from "@/lib/llm-accounts";
+import type { CheckWrite } from "@/lib/answer-check";
 import type { ModelGroup } from "@/lib/model-options";
 import "server-only";
 import type { CompanyProfile } from "@/lib/company";
@@ -74,6 +75,12 @@ export interface BoSession {
   refreshToken: string;
   /** When the access token expires, in epoch seconds. */
   expiresAt: number;
+}
+
+/** `plannedMaintenance`: from 48 h before its start to its end (ISO 8601); absent from older back offices. */
+export interface BoPlatform {
+  maintenance?: boolean;
+  plannedMaintenance?: { startsAt: string; endsAt: string } | null;
 }
 
 /** `voices`: per expert key or `*`, per language, a voice key or `null` back to the default. */
@@ -454,11 +461,12 @@ export const backoffice = {
   mfaRemove: (token: string, factorId: string) => call<{ ok: boolean }>(`/app/me/mfa/${mfaFactorId(factorId)}`, { method: "DELETE", token }),
 
   // Whether Yelema's team is shipping an update right now (switched on before a push, off after).
-  // Public and per workspace; a short timeout: it is asked every minute by every open page.
-  platformStatus: () => call<{ maintenance?: boolean }>("/app/platform-status", { timeoutMs: 4_000 }),
+  // Public and per workspace; with a member's token it adds their client's own maintenances (an older
+  // back office ignores it). A short timeout: it is asked every minute by every open page.
+  platformStatus: (token?: string) => call<BoPlatform>("/app/platform-status", { token, timeoutMs: 4_000 }),
   // The tab's first read in one call (contract §3): each block has the shape of its own route. A back
   // office without it answers 404, and the app asks the routes one by one.
-  bootstrap: (token: string) => call<{ me?: unknown; preferences?: MemberPrefs; platform?: { maintenance?: boolean }; instance?: unknown }>("/app/bootstrap", { token, timeoutMs: 4_000 }),
+  bootstrap: (token: string) => call<{ me?: unknown; preferences?: MemberPrefs; platform?: BoPlatform; instance?: unknown }>("/app/bootstrap", { token, timeoutMs: 4_000 }),
   me: (token: string) => call<BoMe>("/app/me", { token }),
   updateMe: (token: string, patch: MePatch) => call<BoMe>("/app/me", { method: "PATCH", token, body: patch }),
   // The member's own photo (multipart, field `file`): the back office checks the type and the size,
@@ -598,9 +606,9 @@ export const backoffice = {
     call<LlmWritten>("/app/llm/own/model", { method: "PUT", token, body: choice, timeoutMs: SETTING_WRITE_TIMEOUT_MS }),
   setLlmSettings: (token: string, settings: { membersMayBringKey: boolean }) =>
     call<{ membersMayBringKey: boolean }>("/app/llm/settings", { method: "PUT", token, body: settings }),
-  // Answer check of the caller's own instance: provider and model only, the mode is set at Yelema.
+  // Answer check of the caller's own instance: on/off, provider and model; the mode is set at Yelema.
   answerCheck: (token: string) => call<unknown>("/app/judge", { token }),
-  setAnswerCheck: (token: string, choice: { provider: string; model: string }) =>
+  setAnswerCheck: (token: string, choice: CheckWrite) =>
     call<LlmWritten>("/app/judge", { method: "PUT", token, body: choice, timeoutMs: SETTING_WRITE_TIMEOUT_MS }),
   resetAnswerCheck: (token: string) => call<LlmWritten>("/app/judge", { method: "DELETE", token, timeoutMs: SETTING_WRITE_TIMEOUT_MS }),
   // Several accounts per provider and their order (backup accounts and models). `scope` is checked

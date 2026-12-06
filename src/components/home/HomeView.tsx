@@ -1,5 +1,6 @@
 "use client";
 
+import { AiNotice } from "@/components/chat/AiNotice";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { CalendarDays, Check, ChevronDown, FileText, ListChecks, Loader2, Lock, Mail, Mic, ReceiptText, Send, Sheet, Sparkles, Sun } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -312,6 +313,7 @@ function ExpertsHome() {
               </div>
             )}
           </section>
+          <AiNotice name={to?.displayName} />
 
           <div className="mt-3 flex flex-wrap justify-center gap-2 [scrollbar-width:none] max-sm:-mx-4 max-sm:flex-nowrap max-sm:justify-start max-sm:overflow-x-auto max-sm:px-4 [&::-webkit-scrollbar]:hidden">
             {shortcuts.map(({ label, icon: Icon, prompt }) => (
