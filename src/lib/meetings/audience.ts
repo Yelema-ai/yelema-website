@@ -138,3 +138,27 @@ export function recipientsOf(audience: AudienceChoice, sources: AudienceSources)
   if (to.length > MAX_RECIPIENTS) return { ok: false, reason: "too_many" };
   return { ok: true, to };
 }
+
+/** The send dialog ticks people one by one; a whole group ticked is sent as that group, the rest as addresses. */
+export function audienceFromPicks(
+  picked: ReadonlySet<string>,
+  sources: { me: string | null; company: readonly string[]; participants: readonly string[] },
+  typed: readonly string[] = []
+): AudienceChoice {
+  const key = (e: string) => e.toLowerCase();
+  const has = (e: string) => picked.has(key(e));
+  const all = (list: readonly string[]) => list.length > 0 && list.every(has);
+  const me = sources.me !== null && has(sources.me);
+  const company = all(sources.company);
+  const participants = all(sources.participants);
+  const covered = new Set<string>([...(me && sources.me ? [sources.me] : []), ...(company ? sources.company : []), ...(participants ? sources.participants : [])].map(key));
+  const loose = [...sources.company, ...sources.participants].filter((e) => has(e) && !covered.has(key(e)));
+  const seen = new Set<string>();
+  const emails = [...loose, ...typed].filter((e) => {
+    const k = key(e);
+    if (covered.has(k) || seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  return { me, company, participants, emails };
+}

@@ -14,7 +14,7 @@ import { useChatContext } from "./ChatProvider";
 import { findModel, prettyModelLabel, type ChatSettings } from "./types";
 import type { SendSettings } from "./useChat";
 import { useDictation } from "./useDictation";
-import { rememberSettings, rememberedSettings } from "./rememberedSettings";
+import { conversationSettings, rememberSettings, rememberedSettings } from "./rememberedSettings";
 import { useCallState } from "@/components/voice/CallProvider";
 import { useVoices } from "@/components/voice/useVoices";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
@@ -40,9 +40,12 @@ interface Props {
   focusToken?: number;
   /** Text put in the composer (an approval « Modifier »); a new token puts it again. */
   draft?: { text: string; token: number } | null;
+  /** The open conversation and its own model (null: a new conversation, or an instance that does not say). */
+  sessionId?: string | null;
+  sessionModel?: string | null;
 }
 
-export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large = false, focusToken = 0, draft = null }: Props) {
+export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large = false, focusToken = 0, draft = null, sessionId = null, sessionModel = null }: Props) {
   const [text, setText] = useState("");
   // model + provider are always chosen together (one selection); effort is independent. Group
   // them as the composer's outgoing ChatSettings so send is just `{ ...settings, files }`.
@@ -66,6 +69,13 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
     const known = findModel(groups, r.model, r.provider);
     setSettingsState({ model: known ? r.model : null, provider: known ? r.provider : null, reasoningEffort: r.reasoningEffort });
   }, [loading, groups]);
+  const [chosenHere, setChosenHere] = useState(false);
+  useEffect(() => setChosenHere(false), [sessionId]);
+  const turn = conversationSettings(
+    settings,
+    sessionModel ? { model: sessionModel, provider: findModel(groups, sessionModel)?.provider ?? null } : null,
+    chosenHere
+  );
 
   useEffect(() => {
     if (focusToken === 0) return;
@@ -127,6 +137,21 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
   const shown = useMemo(() => (menuOpen ? filterCommands(commands, text.slice(1)) : []), [menuOpen, commands, text]);
   useEffect(() => setActive(0), [text]);
   const pick = (c: ExpertCommand) => {
+    // A command that needs no detail starts on the click; the chip only stays when the Expert
+    // really needs something more (Leslie, 04/12: « il faut tjr écrire quelque chose avant de lancer »).
+    if (!c.need && !att.blocksSend && !dictating) {
+      setText("");
+      setChosen(null);
+      setDismissed(false);
+      if (c.cmd === "envoi") {
+        window.dispatchEvent(new Event(ENVOI_EVENT));
+        return;
+      }
+      const attachments = att.takeAttachments();
+      onSend(`/${c.cmd}`, { ...turn, files: attachments.map((a) => a.path), attachments });
+      if (textareaRef.current) textareaRef.current.style.height = "auto";
+      return;
+    }
     setChosen(c);
     setText("");
     requestAnimationFrame(() => textareaRef.current?.focus());
@@ -167,7 +192,7 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
     if (att.blocksSend) return;
     const trimmed = chosen ? `/${chosen.cmd}${typed ? ` ${typed}` : ""}` : typed;
     const attachments = att.takeAttachments();
-    onSend(trimmed, { ...settings, files: attachments.map((a) => a.path), attachments });
+    onSend(trimmed, { ...turn, files: attachments.map((a) => a.path), attachments });
     setText("");
     setChosen(null);
     setDismissed(false);
@@ -176,7 +201,7 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
 
   const askCreation = (message: string) => {
     if (att.blocksSend) return;
-    onSend(message, { ...settings, files: [], attachments: [] });
+    onSend(message, { ...turn, files: [], attachments: [] });
   };
   const describeCreation = () => {
     setChosen(null);
@@ -232,10 +257,13 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
   const modelMenu = groups.length > 0 && (
     <ModelMenu
       groups={groups}
-      model={settings.model}
+      model={turn.model}
       defaultModel={defaultModel}
       defaultLabel={defaultLabel}
-      onChange={(model, provider) => setSettings((s) => ({ ...s, model, provider }))}
+      onChange={(model, provider) => {
+        setChosenHere(true);
+        setSettings((s) => ({ ...s, model, provider }));
+      }}
     />
   );
   const effortMenu = (

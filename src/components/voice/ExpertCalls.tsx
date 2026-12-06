@@ -1,5 +1,6 @@
 "use client";
 
+import { worthListing } from "@/lib/call-filter";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Copy, Download, Loader2, Mail, MessageCircle, PhoneCall, RefreshCw, Search, Share2, X } from "lucide-react";
@@ -44,7 +45,7 @@ export function ExpertCalls({ expert }: { expert: Expert }) {
   // list and a call's page can be reloaded or shared. « Voir le résumé » at the end of a call lands
   // with ?appel=dernier: the newest call.
   const wanted = useSearchParams().get("appel");
-  const openId = wanted === "dernier" ? (calls?.[0]?.id ?? null) : wanted;
+  const openId = wanted === "dernier" ? (calls?.find(worthListing)?.id ?? null) : wanted;
   const setOpenId = (id: string | null) => {
     const url = new URL(window.location.href);
     if (id) url.searchParams.set("appel", id);
@@ -71,6 +72,8 @@ export function ExpertCalls({ expert }: { expert: Expert }) {
   usePoll(load, { everyMs: PENDING_POLL_MS, immediate: false, enabled: pending, live: true, wake: { types: ["job.done"], kind: "voice" } });
 
   const shown = calls?.find((c) => c.id === openId) ?? null;
+  // The list leaves out a call of a few seconds that left nothing (Leslie, 30/11); opened by its link, it still shows.
+  const listed = calls?.filter(worthListing) ?? null;
   if (shown) return <CallPage call={shown} expert={expert} onBack={() => setOpenId(null)} />;
 
   return (
@@ -78,7 +81,7 @@ export function ExpertCalls({ expert }: { expert: Expert }) {
       <div className="flex flex-wrap items-center gap-2">
         {/* « Appeler » heads the page already: one button, not two. */}
         <h2 className="sr-only">Appels avec {expert.name}</h2>
-        {calls?.length !== 0 && (
+        {listed?.length !== 0 && (
           <>
             <p className="mr-auto text-sm text-ink-3">Le résumé et la transcription de chaque appel avec {expert.name}.</p>
             <Button variant="ghost" size="sm" onClick={() => void load()} aria-label="Actualiser">
@@ -95,16 +98,16 @@ export function ExpertCalls({ expert }: { expert: Expert }) {
         </p>
       )}
       {/* No call yet: the call itself, in the middle, not only at the top of the page (Leslie, 27/10). */}
-      {calls?.length === 0 && (
+      {listed?.length === 0 && (
         <div className="flex flex-col items-center gap-1 rounded-2xl border border-line bg-surface px-6 py-9 text-center">
           <p className="text-[15px] font-semibold text-ink">Parlez à {expert.name} de vive voix</p>
           <p className="mb-4 text-sm text-ink-3">Le résumé de l’appel arrive ici.</p>
           <CallButton expert={expert} label={`Appeler ${expert.name}`} primary />
         </div>
       )}
-      {calls && calls.length > 0 && (
+      {listed && listed.length > 0 && (
         <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface" aria-label="Appels">
-          {calls.map((c) => (
+          {listed.map((c) => (
             <li key={c.id}>
               <button type="button" onClick={() => setOpenId(c.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-soft">
                 <PhoneCall className="h-4 w-4 shrink-0 text-ink-3" />
