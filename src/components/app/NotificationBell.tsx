@@ -1,7 +1,9 @@
 "use client";
 
+import { proposalBody, proposalTitle } from "@/lib/proposals";
+import Link from "next/link";
 import { AlertTriangle, Bell, CheckCheck, MessageSquare, Repeat, SquarePen, type LucideIcon } from "lucide-react";
-import { useNotifications } from "@/components/activity/ActivityProvider";
+import { useNotifications, usePendingApprovals } from "@/components/activity/ActivityProvider";
 import { ExpertAvatar } from "@/components/experts/ExpertAvatar";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -10,6 +12,8 @@ import { isAccountToTopUp } from "@/lib/chat-errors";
 import { expertDisplayName } from "@/lib/experts";
 import { relativeFr } from "@/lib/fr-dates";
 import { cn } from "@/lib/utils";
+import type { PendingApproval } from "@/lib/pending-approvals";
+import { ApprovalRow } from "@/components/approvals/ApprovalRow";
 
 // One sign per kind of notification, the same as elsewhere in the app (Repeat for routines).
 const KINDS: Record<NotificationItem["kind"], { icon: LucideIcon; label: string; badge: string }> = {
@@ -22,10 +26,13 @@ const KINDS: Record<NotificationItem["kind"], { icon: LucideIcon; label: string;
 // provider already announces (toasts), kept in a list. A line opens its conversation and reads it.
 export function NotificationBell() {
   const { items, open, markAllRead } = useNotifications();
+  const approvals = usePendingApprovals();
   const { experts } = useExpertsContext();
-  const unread = items.filter((i) => i.unread).length;
+  // An agreement waiting counts like an unread line: the badge says something waits for the member.
+  const unreadLines = items.filter((i) => i.unread).length;
+  const unread = unreadLines + approvals.items.length;
 
-  const face = (i: NotificationItem) => {
+  const face = (i: Pick<NotificationItem, "agentId" | "profile">) => {
     const e = experts.find((x) => expertKey(x.agentId, x.profileId) === expertKey(i.agentId, i.profile));
     return { displayName: e?.displayName ?? (i.profile ? expertDisplayName(i.profile) : "Expert"), photoUrl: e?.photoUrl ?? null, gateway: null };
   };
@@ -47,7 +54,7 @@ export function NotificationBell() {
       <DropdownMenuContent align="end" className="w-[min(380px,calc(100vw-24px))] p-0">
         <div className="flex items-center justify-between gap-2 border-b border-line px-4 py-3">
           <span className="text-sm font-bold text-ink">Notifications</span>
-          {unread > 0 && (
+          {unreadLines > 0 && (
             <button
               type="button"
               onClick={markAllRead}
@@ -58,8 +65,25 @@ export function NotificationBell() {
             </button>
           )}
         </div>
+        {approvals.items.length > 0 && (
+          // What waits for a yes comes first (Leslie, 26/11), answered here wherever the member is.
+          <div className="border-b border-line p-1.5">
+            <div className="flex items-center justify-between gap-2 px-2.5 pb-1 pt-1.5">
+              <p className="text-[11.5px] font-semibold uppercase tracking-wide text-ink-3">À approuver</p>
+              {/* Every request on one page, reached from here and from the banner only: no menu line (Leslie, 02/12). */}
+              <DropdownMenuItem asChild className="h-auto p-0 focus:bg-transparent">
+                <Link href="/a-valider" className="text-xs font-semibold text-brand-ink hover:underline pointer-coarse:-my-3 pointer-coarse:min-h-11 pointer-coarse:items-center">
+                  Tout voir
+                </Link>
+              </DropdownMenuItem>
+            </div>
+            {approvals.items.map((p: PendingApproval) => (
+              <ApprovalRow key={p.requestId} p={p} />
+            ))}
+          </div>
+        )}
         {items.length === 0 ? (
-          <p className="px-4 py-10 text-center text-sm text-ink-3">Aucune notification</p>
+          approvals.items.length === 0 && <p className="px-4 py-10 text-center text-sm text-ink-3">Aucune notification</p>
         ) : (
           <div className="max-h-[min(460px,70vh)] overflow-y-auto p-1.5">
             {items.map((i) => {
@@ -69,7 +93,7 @@ export function NotificationBell() {
               const name = company ? "Chat d’entreprise" : who.displayName;
               const title =
                 i.kind === "routine"
-                  ? routineDoneTitle(i.routine, i.silent)
+                  ? i.silent ? routineDoneTitle(i.routine, true) : proposalTitle(name, i.routine)
                   : i.kind === "failed"
                     ? isAccountToTopUp(i.text)
                       ? "Votre compte d’IA est à recharger"
@@ -77,7 +101,8 @@ export function NotificationBell() {
                     : company
                       ? "Le chat d’entreprise a répondu"
                       : `${who.displayName} a répondu`;
-              const detail = i.kind === "routine" ? name : i.text;
+              // A proposal says what it brings up, else the routine it comes from.
+              const detail = i.kind === "routine" ? (i.silent ? name : proposalBody(name, i.text, i.routine) || name) : i.text;
               const kind = KINDS[i.kind];
               return (
                 <DropdownMenuItem

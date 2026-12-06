@@ -352,6 +352,19 @@ html [data-sonner-toast] .toast-face {
   object-position: 50% 15%;
   background: #8e6fb0;
 }
+/* A proposal's toast on a phone: its two buttons under the text, not squeezing it. */
+@media (max-width: 640px) {
+  html [data-sonner-toast].toast-proposal {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+  html [data-sonner-toast].toast-proposal [data-content] {
+    flex: 1 1 calc(100% - 48px);
+  }
+  html [data-sonner-toast].toast-proposal [data-cancel] {
+    margin-left: 44px;
+  }
+}
 html [data-sonner-toast][data-styled="true"] [data-button] {
   height: 32px;
   padding: 0 14px;
@@ -396,4 +409,10 @@ html [data-sonner-toast]:hover [data-close-button]:hover {
   background: var(--soft);
   border-color: var(--line);
   color: var(--ink);
+}
+
+/* « Son ordinateur » qui démarre : une barre qui avance sans pourcentage (ComputerScreen). */
+@keyframes computer-start {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
 }

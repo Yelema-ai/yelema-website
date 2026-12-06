@@ -300,8 +300,12 @@ export function AllDeliverables({ initial = null }: { initial?: ServerReading<Re
                     {rows.map((d) => (
                       <li key={`${d.agentId}:${d.path}`}>
                         <button type="button" onClick={() => open(d)} className="flex w-full flex-col overflow-hidden rounded-card border border-line bg-surface text-left hover:border-brand/40">
-                          <span className="relative block aspect-[4/3] overflow-hidden bg-soft">
-                            <Cover d={d} />
+                          {/* The cover sits in a box of its own: a spreadsheet or a long document never stretches the card
+                              (Leslie, 04/12: « ça respecte plus les cartes »), and its page counter stays out of the tile. */}
+                          <span className="relative block aspect-[4/3] overflow-hidden bg-soft [&_[data-page-count]]:hidden">
+                            <span className="absolute inset-0 overflow-hidden">
+                              <Cover d={d} />
+                            </span>
                             {isNew(d) && <NewBadge className="absolute left-2.5 top-2.5" />}
                           </span>
                           <span className="flex flex-col gap-1 p-3">

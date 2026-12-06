@@ -99,8 +99,81 @@ export function expireOpen(list: ApprovalRequest[] | undefined): ApprovalRequest
 
 export const isOpen = (a: ApprovalRequest, now = Date.now()): boolean => a.state === "pending" && now < a.expiresAt;
 
+/** What a card is about, for its buttons and its closing line: a sending, a routine's right to send, or another action. */
+export type ApprovalKind = "send" | "routine" | "action";
+
+const ROUTINE = /^(?:Laisser la routine|Ne plus laisser la routine|Changer les routines)\b/;
+const SENDING = /^(?:Envoyer|Écrire|Répondre|Transférer|Réagir)\b/;
+
+export function approvalKind(message: string): ApprovalKind {
+  const head = message.trim().split("\n")[0].trim();
+  if (ROUTINE.test(head)) return "routine";
+  return SENDING.test(head) ? "send" : "action";
+}
+
+/**
+ * The cards of one reply, those asking the same thing made one (Leslie, 02/12: « une demande 2 fois sur la même
+ * chose ! »): two tool calls of one turn may each wait for the same agreement. The card shown is the first one
+ * still open, else the first; an answer goes to every open request of the group.
+ */
+export function groupApprovals(list: readonly ApprovalRequest[] | undefined, now = Date.now()): { lead: ApprovalRequest; ids: string[] }[] {
+  const groups = new Map<string, ApprovalRequest[]>();
+  for (const a of list ?? []) {
+    const k = a.message.trim();
+    groups.set(k, [...(groups.get(k) ?? []), a]);
+  }
+  return [...groups.values()].map((g) => ({
+    lead: g.find((a) => isOpen(a, now)) ?? g.find((a) => a.state === "sending") ?? g[0],
+    ids: g.filter((a) => isOpen(a, now)).map((a) => a.requestId),
+  }));
+}
+
 /** The member's answer, once the instance replied: 409 means the request no longer waits. */
 export function answerOutcome(status: number): ApprovalState | "error" {
   if (status >= 200 && status < 300) return "answered";
   return status === 409 ? "expired" : "error";
+}
+
+/**
+ * What the member let the expert do without asking again (« Toujours… » on a card), once per action, latest first:
+ * shown above the bar so a standing yes is never forgotten (idea taken from OpenBot, Leslie 03/12, A).
+ */
+export function standingApprovals(messages: readonly { approvals?: readonly ApprovalRequest[] }[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (let i = messages.length - 1; i >= 0; i--) {
+    for (const a of messages[i].approvals ?? []) {
+      if (a.state !== "answered" || a.choice !== "always") continue;
+      const line = a.message.trim().split("\n")[0].trim();
+      if (line && !seen.has(line)) seen.add(line), out.push(line);
+    }
+  }
+  return out;
+}
+
+/** The short name of a standing yes: « Mails à aicha@unifood.ci » rather than the guard's whole sentence. */
+export function standingLabel(line: string): string {
+  const mail = /^Envoyer un (?:message avec (?:Gmail|Outlook)|e-mail depuis la boîte de votre expert)(?: à| :) (.+)$/.exec(line);
+  if (mail) return `Mails à ${mail[1]}`;
+  const chat = /^(?:Écrire à quelqu'un sur WhatsApp ou LinkedIn|Envoyer un message WhatsApp ou LinkedIn dans une discussion existante) : (.+)$/.exec(line);
+  if (chat) return `Messages à ${chat[1]}`;
+  return line;
+}
+
+/**
+ * How long the member still has to answer (Erium, 01/12: the agreement expired 48 min after the request and
+ * nobody had seen a deadline). The hour stays put; the minutes left count down; « soon » under 5 minutes.
+ */
+export function timeLeft(expiresAt: number, now: number, timeZone?: string): { text: string; soon: boolean } | null {
+  const ms = expiresAt - now;
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  const at = new Date(expiresAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone });
+  const min = Math.ceil(ms / 60_000);
+  // A parked send waits for days: the day says more than a count of hours.
+  if (min >= 24 * 60) {
+    const day = new Date(expiresAt).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone });
+    return { text: `Répondez avant le ${day} à ${at}`, soon: false };
+  }
+  const left = ms < 60_000 ? "moins d’une minute" : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${String(min % 60).padStart(2, "0")}` : ""}`;
+  return { text: `Répondez avant ${at}, il reste ${left}`, soon: ms < 5 * 60_000 };
 }

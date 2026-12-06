@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 import { ExpertTriggers } from "./ExpertTriggers";
 import { RoutineDialog, type RoutineExpert } from "./RoutineDialog";
 import { RoutineHistoryDialog } from "./RoutineHistoryDialog";
-import { RoutineKindDialog } from "./RoutineKindDialog";
+import { EVENT_TRIGGERS, RoutineKindDialog } from "./RoutineKindDialog";
 import { RoutinesList } from "./RoutinesList";
 import { SendDialog } from "./SendDialog";
 import { useRouter } from "next/navigation";
@@ -21,11 +21,14 @@ import { routinePath } from "@/lib/api-paths";
 
 // One screen, two tabs: what runs at a time, what an event sets off. Objectives are gone (Leslie, 16/11:
 // nothing the back office does not serve yet); an automatic sending is written to the expert in its chat.
-const VIEWS = [
+const ALL_VIEWS = [
   { id: "schedule", label: "À une heure" },
   { id: "event", label: "Quand un événement arrive" },
 ] as const;
-type View = (typeof VIEWS)[number]["id"];
+type View = (typeof ALL_VIEWS)[number]["id"];
+// « Quand un événement arrive » is taken out of the app (Leslie, 01/12: « on supprime ça »); the code stays,
+// behind this switch, for the day it comes back.
+const VIEWS = ALL_VIEWS.filter((v) => EVENT_TRIGGERS || v.id !== "event");
 
 export function ExpertRoutines({ agentId, expert, active: shown = true }: { agentId: string; expert: RoutineExpert; active?: boolean }) {
   const expertKey = expert.profileId;
@@ -152,22 +155,24 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
         </Button>
       </div>
 
-      <div className="mt-4 flex w-fit max-w-full overflow-x-auto rounded-xl bg-soft p-1" role="tablist" aria-label="Routines">
-        {VIEWS.map((v) => (
-          <button
-            key={v.id}
-            type="button"
-            role="tab"
-            aria-selected={view === v.id}
-            onClick={() => setView(v.id)}
-            className={cn("shrink-0 rounded-[10px] px-3 py-1.5 text-[13px] font-semibold", view === v.id ? "bg-card text-ink shadow-sm" : "text-ink-2")}
-          >
-            {v.label}
-          </button>
-        ))}
-      </div>
+      {VIEWS.length > 1 && (
+        <div className="mt-4 flex w-fit max-w-full overflow-x-auto rounded-xl bg-soft p-1" role="tablist" aria-label="Routines">
+          {VIEWS.map((v) => (
+            <button
+              key={v.id}
+              type="button"
+              role="tab"
+              aria-selected={view === v.id}
+              onClick={() => setView(v.id)}
+              className={cn("shrink-0 rounded-[10px] px-3 py-1.5 text-[13px] font-semibold", view === v.id ? "bg-card text-ink shadow-sm" : "text-ink-2")}
+            >
+              {v.label}
+            </button>
+          ))}
+        </div>
+      )}
 
-      {view === "event" ? (
+      {EVENT_TRIGGERS && view === "event" ? (
         <ExpertTriggers agentId={agentId} expert={{ profileId: expertKey, name: expert.name }} createKey={newTrigger} />
       ) : !routines ? (
         <div className={cn(panel, "flex flex-col items-center gap-3 py-12 text-center text-sm text-ink-3")}>

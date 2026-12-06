@@ -5,13 +5,13 @@ import { apiFetch, readApiError } from "@/lib/api";
 import { addApproval, answerOutcome, autoApproves, expireOpen, isApprovalChoice, parseApproval, settleApproval, type ApprovalChoice, type ApprovalState } from "@/lib/approval";
 import { cached, cachedFetch, forget, remember, whenKept } from "@/lib/client-cache";
 import { finishTiming, keepLast, mark, startTiming, type TurnTiming } from "@/lib/chat-timing";
-import { chatFailureMessage, OFFLINE } from "@/lib/chat-errors";
+import { chatFailureMessage, OFFLINE, restartingOr, TURN_FAILED } from "@/lib/chat-errors";
 import { failureFallback, parseTurnStatus, type TurnStatus } from "@/lib/turn-status";
 import { batchQueued, insertBefore, isSteer, steerText, unreadSteerCount } from "@/lib/chat-queue";
 import { profileQuery } from "@/lib/profile-id";
 import { toolPhrase } from "@/lib/tool-steps";
 import { isNetworkError, newMessageKey, withoutRunningTurn } from "@/lib/turn-idempotency";
-import { finalReply } from "@/lib/turn-reply";
+import { maskLive, finalReply } from "@/lib/turn-reply";
 import { visibleHistory } from "@/lib/compaction";
 import { attachedFiles, cleanUserMessage } from "@/lib/chat-errors";
 import { useTurnReporter } from "@/components/activity/hooks";
@@ -23,6 +23,8 @@ import { uid, type ChatMessage, type ChatSettings, type MessageAttachment, type 
 import { toMs } from "@/lib/activity";
 import { frameBatch } from "@/lib/frame-batch";
 import { responsePath, sessionPath } from "@/lib/api-paths";
+import { directStream } from "@/lib/direct-stream";
+import { busyResponseId, joinMode } from "@/lib/turn-busy";
 
 export interface SendSettings extends Partial<ChatSettings> {
   files?: string[];
@@ -147,6 +149,10 @@ interface LiveRun {
   /** Where this turn's wait went (absent for a reattached run): see lib/chat-timing. */
   timing?: TurnTiming;
   model?: string | null;
+  /** The reply as written since the last tool, unmasked: what is shown is always maskLive of all of it. */
+  live?: string;
+  /** Reattaches in a row after a stream cut without its end: bounded, so a stream that keeps dropping stops. */
+  resumes?: number;
 }
 
 interface Queued {
@@ -154,9 +160,12 @@ interface Queued {
   settings: SendSettings;
 }
 
-// A turn that just ended can still hold the session for a moment (409 session_busy): wait it out.
+// A 409 that names no running turn (an older gateway): waited out, as a fallback only.
 const BUSY_RETRIES = 20;
 const BUSY_WAIT_MS = 3000;
+// A stream cut without its end (a proxy's limit, a network drop): reattached after this, this many times in a row.
+const RESUME_WAIT_MS = 1_000;
+const MAX_RESUMES = 10;
 
 // --- Transcript merging ------------------------------------------------------------------------
 
@@ -219,6 +228,9 @@ function keepThread(key: string, startedAt: number, history: ChatMessage[]): Cha
   readAt.set(key, startedAt);
   return remember(key, history);
 }
+// Each thread's own model (`sessions.model`): a reopened conversation sends it back, never the menu's last choice.
+const modelOf = new Map<string, string>();
+const noteModel = (key: string, model: string | null | undefined): void => void (model && modelOf.set(key, model));
 type Read = SessionDetail & { startedAt: number };
 const fetchThread = (agentId: string, q: string, sessionId: string): Promise<Read> => {
   const startedAt = Date.now();
@@ -245,6 +257,7 @@ export function prefetchThread(agentId: string, profile: string | null, sessionI
   cachedFetch(k, () => fetchThread(agentId, q, sessionId), AHEAD_MS).then((res) => {
     // A send in the thread since this read started: its copy predates the turn.
     if (aheadKey(key) === k) keepThread(key, res.startedAt, mapHistory(res.history));
+    noteModel(key, res.model);
     // Past AHEAD_MS it serves nothing: the whole thread is not kept in the tab for it.
     setTimeout(() => cached(k) === res && forget(k), AHEAD_MS);
   }, () => undefined);
@@ -259,6 +272,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
   // A kept copy of the thread is on screen while its fresh read is out.
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sessionModel, setSessionModel] = useState<string | null>(null);
   // The connection back: the « no Internet » line goes, the member writes again.
   useEffect(() => {
     const back = () => setError((e) => (e === OFFLINE ? null : e));
@@ -280,6 +294,8 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
   const skipLoadRef = useRef<string | null>(null);
   // Starts a turn; behind a ref because consume() (defined first) dispatches the queue with it.
   const startTurnRef = useRef<(sessionId: string | null, batch: Queued[]) => void>(() => {});
+  // Follows a turn whose stream was cut; behind a ref because consume() is defined before startReattach.
+  const resumeRef = useRef<(cut: LiveRun, waiting: Queued[]) => void>(() => {});
 
   // Latest provider callbacks behind stable refs, so the long-lived stream consumers and the
   // load effect don't churn identity when the provider re-renders (e.g. on tab flips).
@@ -345,6 +361,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
     async (sid: string) => {
       try {
         const res = await fetchThread(agentId, q, sid);
+        noteModel(historyKey(agentId, q, sid), res.model);
         const history = keepThread(historyKey(agentId, q, sid), res.startedAt, mapHistory(res.history));
         if (activeSessionRef.current !== sid || runsRef.current.get(sid)) return;
         setMessages(history);
@@ -371,6 +388,9 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
       let pendingSteer = "";
       // The state standing when the turn fails: a spent quota says why, rather than the generic sentence.
       let lastStatus: TurnStatus | null = null;
+      // A read that broke mid-turn (a proxy killed the connection): followed again below when it can be.
+      let cut: unknown = null;
+      let resumed = false;
       try {
         await readSSE(
           body,
@@ -385,6 +405,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
                   // the open thread if the user is still on the New Chat view it started from.
                   run.sessionId = sid;
                   runsRef.current.set(sid, run);
+                  noteModel(historyKey(agentId, q, sid), run.model);
                   const promote = newChatRunRef.current === run;
                   if (promote) {
                     newChatRunRef.current = null;
@@ -407,7 +428,9 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
                 const t = str(data.text);
                 if (t) {
                   lastStatus = null;
-                  patchRun(run, (m) => ({ ...m, compacting: false, status: undefined, content: m.content + t }));
+                  run.live = (run.live ?? "") + t;
+                  const shown = maskLive(run.live);
+                  patchRun(run, (m) => ({ ...m, compacting: false, status: undefined, content: shown }));
                 }
                 break;
               }
@@ -422,6 +445,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
                 }
                 const said = run.assistant.content.trim();
                 if (said) run.narration.push(said);
+                run.live = "";
                 lastStatus = null;
                 patchRun(run, (m) => ({ ...m, compacting: false, status: undefined, content: "", said: said ? [...(m.said ?? []), said] : m.said, tools: openTool(m.tools, { tool, status: "running", phrase: toolPhrase(tool, args), generating }) }));
                 break;
@@ -468,8 +492,11 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
                   break;
                 }
                 patchRun(run, (m) => ({ ...m, approvals: addApproval(m.approvals, a) }));
+                // In the bell too, and a pop-up when this thread is not the one on screen (Leslie, 26/11).
+                turns.asked(run, a, isViewed(run));
                 // The expert waits a few minutes only: said outside the page too (Leslie, 17/11: the e-mail never left).
-                if (document.visibilityState === "hidden") {
+                // Off screen, the activity provider says it.
+                if (document.visibilityState === "hidden" && isViewed(run)) {
                   alertInTab(1);
                   systemNotify("Votre accord est attendu", a.message.slice(0, 180), `accord-${a.requestId}`, () => {});
                 }
@@ -478,6 +505,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
               case "response.approval_resolved": {
                 const rid = str(data.request_id);
                 if (rid) patchRun(run, (m) => ({ ...m, approvals: settleApproval(m.approvals, rid, "answered", isApprovalChoice(data.choice) ? data.choice : undefined) }));
+                if (rid) turns.settled(rid);
                 break;
               }
               case "response.completed": {
@@ -493,13 +521,16 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
                 // The instance's own reason is technical and in English: it stays in the browser console.
                 if (err?.message) console.error("[chat] response.failed:", err.message);
                 patchRun(run, (m) => ({ ...m, compacting: false, status: undefined }));
-                streamError = chatFailureMessage(err?.message, failureFallback(lastStatus, "Votre expert n’a pas pu répondre. Réessayez dans un instant."), isOnline());
+                streamError = chatFailureMessage(err?.message, failureFallback(lastStatus, TURN_FAILED), isOnline());
                 break;
               }
             }
           },
           run.abort.signal
         );
+      } catch (e) {
+        if (run.abort.signal.aborted) throw e;
+        cut = e;
       } finally {
         // A steer answered "not accepted" joins the queue: wait for the answers before reading it.
         while (run.steers.size) await Promise.allSettled([...run.steers]);
@@ -529,12 +560,16 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
         const unread = pendingSteer ? takeUnread(run, pendingSteer) : [];
         const next = !run.abort.signal.aborted && run.sessionId ? [...unread, ...run.queue.splice(0)] : [];
         if (!sawTerminal && !run.abort.signal.aborted) {
-          // The stream died without a terminal event — the turn may still be running server-side.
-          // Drop the in-memory run: the next visit to the thread reads the session's
-          // active_response_id and reattaches if the turn is still going.
+          // The stream died without a terminal event: the turn still runs upstream. Follow it again at once
+          // (the gateway replays it from the start), its waiting messages with it; past the bound, the next
+          // visit reads the session's active_response_id.
           forgetRun(run);
+          if (run.sessionId && run.responseId && (run.resumes ?? 0) < MAX_RESUMES) {
+            resumeRef.current(run, next.splice(0));
+            resumed = true;
+          }
         }
-        if (isViewed(run)) {
+        if (isViewed(run) && !resumed) {
           if (!next.length) setIsStreaming(false);
           if (streamError) setError(streamError);
           if (sawTerminal && run.users.length === 0 && run.sessionId) {
@@ -546,6 +581,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
         }
         if (next.length) startTurnRef.current(run.sessionId, next);
       }
+      if (cut && !resumed) throw cut;
     },
     [patchRun, isViewed, forgetRun, refreshHistory, turns, profile, frames, agentId]
   );
@@ -572,9 +608,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
       void (async () => {
         let attached = false;
         try {
-          const res = await fetch(responsePath(agentId, responseId, "stream"), {
-            signal: run.abort.signal,
-          });
+          const res = await directStream.reattach(agentId, profile, sid, responseId, run.abort.signal);
           if (!res.ok || !res.body) {
             // Gone (expired or a gateway restart) or transient — either way the transcript is
             // the best available view; a turn that is still running is rediscovered from
@@ -599,8 +633,22 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
       })();
       return run;
     },
-    [agentId, consume, refreshHistory, forgetRun, turns]
+    [agentId, profile, consume, refreshHistory, forgetRun, turns]
   );
+
+  // A cut stream's turn, followed again: a reattached run takes its bubble's place and its waiting messages.
+  resumeRef.current = (cut, waiting) => {
+    const sid = cut.sessionId as string;
+    setTimeout(() => {
+      const followed = runsRef.current.get(sid);
+      // Already followed (a thread reload reattached it): the waiting messages go to that run.
+      if (followed) return void followed.queue.push(...waiting);
+      const next = startReattach(sid, cut.responseId as string);
+      next.resumes = (cut.resumes ?? 0) + 1;
+      next.queue.push(...waiting);
+      if (isViewed(next)) setMessages((prev) => prev.map((m) => (m.id === cut.assistant.id ? next.assistant : m)));
+    }, RESUME_WAIT_MS);
+  };
 
   // Stop any turn on a thread, locally and upstream — used when the thread itself is deleted.
   // With no in-memory run (e.g. after a reload), the session's active_response_id names the
@@ -628,6 +676,9 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
   // land; only the explicit Stop button (or deleting the thread) cancels upstream.
   useEffect(() => {
     activeSessionRef.current = sessionId;
+    setSessionModel(sessionId ? (modelOf.get(historyKey(agentId, q, sessionId)) ?? null) : null);
+    // Opening a conversation wakes its expert (cold after 2 h idle) and fetches the ticket of its first send.
+    void directStream.ticket(agentId, profile, sessionId, true);
 
     // `null` is both skipLoadRef's "unset" sentinel AND the New Chat sessionId; guard against
     // null so the New Chat transition (sessionId -> null) is NOT swallowed here and falls
@@ -675,7 +726,9 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
     readThread(agentId, q, sessionId)
       .then((res) => {
         answered = true;
+        noteModel(historyKey(agentId, q, sessionId), res.model);
         if (cancelled) return;
+        if (res.model) setSessionModel(res.model);
         const history = keepThread(historyKey(agentId, q, sessionId), res.startedAt, mapHistory(res.history));
 
         let run = runsRef.current.get(sessionId) ?? null;
@@ -726,93 +779,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
       clearTimeout(hint);
       offKept();
     };
-  }, [agentId, q, sessionId, startReattach, forgetRun, refreshHistory]);
-
-  // One turn on a session: its bubbles (queued ones lose their "en attente" mark), then the stream.
-  // Several queued messages make one turn, their texts joined and their files merged.
-  const startTurn = useCallback(
-    async (sessionId: string | null, batch: Queued[]) => {
-      const settings = batch[batch.length - 1].settings;
-      const { text, files } = batchQueued(batch.map((q) => ({ text: q.user.content, files: q.settings.files ?? [] })));
-      const startedAt = Date.now();
-      const users = batch.map((q): ChatMessage => ({ ...q.user, at: startedAt, queued: undefined, steered: undefined }));
-      const assistant: ChatMessage = { id: uid("a"), role: "assistant", content: "", tools: [] };
-      const run: LiveRun = { sessionId, responseId: null, abort: new AbortController(), users, assistant, done: false, steered: [], steers: new Set(), queue: [], sent: { role: "user", content: text, at: startedAt }, narration: [], timing: startTiming(performance.now()), model: settings.model ?? null };
-      turns.start(run);
-      if (sessionId) {
-        runsRef.current.set(sessionId, run);
-        const key = historyKey(agentId, q, sessionId);
-        sends.set(key, (sends.get(key) ?? 0) + 1);
-        // Bubble an existing thread to the top of the rail as soon as it gets a new turn.
-        onActivityRef.current?.(sessionId);
-      } else {
-        newChatRunRef.current = run;
-      }
-      if (isViewed(run)) {
-        const ids = new Set(users.map((m) => m.id));
-        setMessages((prev) => [...prev.filter((m) => !ids.has(m.id)), ...users, assistant]);
-        setIsStreaming(true);
-      }
-
-      try {
-        const body = JSON.stringify({
-          input: text,
-          profile: profile ?? undefined,
-          session_id: sessionId ?? undefined,
-          model: settings.model ?? undefined,
-          provider: settings.provider ?? undefined,
-          reasoning_effort: settings.reasoningEffort ?? undefined,
-          files: files.length ? files : undefined,
-          client_message_id: newMessageKey(),
-        });
-        let res: Response;
-        for (let attempt = 0, resend = 0; ; attempt++) {
-          try {
-            res = await fetch(`/api/agents/${agentId}/chat/responses`, { method: "POST", headers: { "Content-Type": "application/json" }, body, signal: run.abort.signal });
-          } catch (e) {
-            if (!isNetworkError(e) || resend >= RESEND_WAITS_MS.length) throw e;
-            await new Promise((r) => setTimeout(r, RESEND_WAITS_MS[resend++]));
-            if (run.abort.signal.aborted) throw new DOMException("Arrêté", "AbortError");
-            continue;
-          }
-          if (res.status !== 409 || attempt >= BUSY_RETRIES) break;
-          await new Promise((r) => setTimeout(r, BUSY_WAIT_MS));
-          if (run.abort.signal.aborted) throw new DOMException("Arrêté", "AbortError");
-        }
-
-        if (run.timing) mark(run.timing, "accepted", performance.now());
-        if (!res.ok || !res.body) {
-          if (res.status === 409) {
-            throw new Error("Votre expert termine sa réponse précédente. Patientez un instant, puis réessayez.");
-          }
-          throw new Error(await readApiError(res, "Le message n’a pas pu être envoyé"));
-        }
-
-        await consume(run, res.body);
-      } catch (e) {
-        run.done = true;
-        const viewed = isViewed(run);
-        // Drop the in-memory run: if only the local stream died (not the turn), revisiting the
-        // thread rediscovers it from the session's active_response_id and reattaches.
-        forgetRun(run);
-        const aborted = (e as Error).name === "AbortError";
-        if (!aborted) {
-          turns.end(run, "failed", chatFailureMessage((e as Error).message, "", isOnline()));
-          reportTiming(run, profile, "failed");
-        }
-        const next = !aborted && run.sessionId ? run.queue.splice(0) : [];
-        // consume() may already have handed the queue to a newer turn: leave its state alone.
-        const current = run.sessionId ? runsRef.current.get(run.sessionId) : newChatRunRef.current;
-        if (viewed && !(current && current !== run && !current.done)) {
-          if (!next.length) setIsStreaming(false);
-          if (!aborted) setError(chatFailureMessage((e as Error).message, (e as Error).message || "Une erreur est survenue. Réessayez dans un instant.", isOnline()));
-        }
-        if (next.length) void startTurnRef.current(run.sessionId, next);
-      }
-    },
-    [agentId, profile, consume, isViewed, forgetRun, turns]
-  );
-  startTurnRef.current = startTurn;
+  }, [agentId, profile, q, sessionId, startReattach, forgetRun, refreshHistory]);
 
   // Like Telegram: a message sent while the expert answers shows at once and joins its turn (steer).
   // Files, an older image or a turn that just ended: it waits and goes out as the next turn instead.
@@ -841,6 +808,141 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
     [agentId, isViewed]
   );
 
+  // A message for a turn already running: into it as text (steer), else waiting after it (queue).
+  const handOff = useCallback(
+    (live: LiveRun, user: ChatMessage, settings: SendSettings) => {
+      const shown = isViewed(live);
+      if (joinMode(!!live.responseId, (settings.files ?? []).length, live.queue.length) === "steer") {
+        const added = { ...user, queued: undefined, steered: true };
+        if (shown) setMessages((prev) => insertBefore(prev, live.assistant.id, added));
+        steer(live, { user: added, settings });
+        return;
+      }
+      const queued = { ...user, queued: true, steered: undefined };
+      live.queue.push({ user: queued, settings });
+      if (shown) setMessages((prev) => [...prev, queued]);
+    },
+    [isViewed, steer]
+  );
+
+  // A send refused because a turn still runs on the session (409 session_busy): that turn is followed, and the
+  // messages join it as `send` would have, instead of waiting a minute and failing.
+  const joinRunning = useCallback(
+    (run: LiveRun, sid: string, responseId: string, batch: Queued[]) => {
+      run.done = true;
+      forgetRun(run);
+      turns.cancel(run);
+      const current = runsRef.current.get(sid);
+      const live = current && !current.done ? current : startReattach(sid, responseId);
+      const ids = new Set(batch.map((q) => q.user.id));
+      if (isViewed(live)) setMessages((prev) => [...prev.filter((m) => !ids.has(m.id) && m.id !== run.assistant.id && m.id !== live.assistant.id), live.assistant]);
+      for (const q of batch) handOff(live, q.user, q.settings);
+    },
+    [forgetRun, turns, startReattach, isViewed, handOff]
+  );
+
+  // One turn on a session: its bubbles (queued ones lose their "en attente" mark), then the stream.
+  // Several queued messages make one turn, their texts joined and their files merged.
+  const startTurn = useCallback(
+    async (sessionId: string | null, batch: Queued[]) => {
+      const settings = batch[batch.length - 1].settings;
+      const { text, files } = batchQueued(batch.map((q) => ({ text: q.user.content, files: q.settings.files ?? [] })));
+      const startedAt = Date.now();
+      const users = batch.map((q): ChatMessage => ({ ...q.user, at: startedAt, queued: undefined, steered: undefined }));
+      const assistant: ChatMessage = { id: uid("a"), role: "assistant", content: "", tools: [] };
+      const run: LiveRun = { sessionId, responseId: null, abort: new AbortController(), users, assistant, done: false, steered: [], steers: new Set(), queue: [], sent: { role: "user", content: text, at: startedAt }, narration: [], timing: startTiming(performance.now()), model: settings.model ?? null };
+      turns.start(run);
+      if (sessionId) {
+        runsRef.current.set(sessionId, run);
+        const key = historyKey(agentId, q, sessionId);
+        sends.set(key, (sends.get(key) ?? 0) + 1);
+        noteModel(key, run.model);
+        if (run.model && activeSessionRef.current === sessionId) setSessionModel(run.model);
+        // Bubble an existing thread to the top of the rail as soon as it gets a new turn.
+        onActivityRef.current?.(sessionId);
+      } else {
+        newChatRunRef.current = run;
+      }
+      if (isViewed(run)) {
+        const ids = new Set(users.map((m) => m.id));
+        setMessages((prev) => [...prev.filter((m) => !ids.has(m.id)), ...users, assistant]);
+        setIsStreaming(true);
+      }
+
+      try {
+        const body = JSON.stringify({
+          // The gateway takes no empty input: a files-only turn says so, as this app's route always did.
+          input: text || FILES_ONLY_PROMPT,
+          profile: profile ?? undefined,
+          session_id: sessionId ?? undefined,
+          model: settings.model ?? undefined,
+          provider: settings.provider ?? undefined,
+          reasoning_effort: settings.reasoningEffort ?? undefined,
+          files: files.length ? files : undefined,
+          client_message_id: newMessageKey(),
+          // `yelema_stream` (image I28): the text word by word, also when the browser talks to the gateway directly;
+          // the instance's final answer (French, masked) replaces it on `response.completed`.
+          metadata: { yelema_stream: true },
+        });
+        let res: Response;
+        for (let attempt = 0, resend = 0; ; attempt++) {
+          try {
+            res = await directStream.turn(agentId, profile, sessionId, body, run.abort.signal);
+          } catch (e) {
+            if (!isNetworkError(e) || resend >= RESEND_WAITS_MS.length) throw e;
+            await new Promise((r) => setTimeout(r, RESEND_WAITS_MS[resend++]));
+            if (run.abort.signal.aborted) throw new DOMException("Arrêté", "AbortError");
+            continue;
+          }
+          if (res.status !== 409 || attempt >= BUSY_RETRIES) break;
+          // Another turn runs on the session (a cut stream's, another device's): join it, as `send` does for a live one.
+          const running = sessionId ? busyResponseId(409, await res.clone().json().catch(() => null)) : null;
+          if (running && sessionId) {
+            void res.body?.cancel().catch(() => undefined);
+            joinRunning(run, sessionId, running, batch);
+            return;
+          }
+          await new Promise((r) => setTimeout(r, BUSY_WAIT_MS));
+          if (run.abort.signal.aborted) throw new DOMException("Arrêté", "AbortError");
+        }
+
+        if (run.timing) mark(run.timing, "accepted", performance.now());
+        if (!res.ok || !res.body) {
+          if (res.status === 409) {
+            throw new Error("Votre expert termine sa réponse précédente. Patientez un instant, puis réessayez.");
+          }
+          // The space restarts or boots (the gateway or this app's route): said so, whoever answered,
+          // unless our route named a precise cause (an outdated space answers 502 profile_unsupported).
+          if ([502, 503, 504].includes(res.status)) throw new Error(await restartingOr(res));
+          throw new Error(await readApiError(res, "Le message n’a pas pu être envoyé"));
+        }
+
+        await consume(run, res.body);
+      } catch (e) {
+        run.done = true;
+        const viewed = isViewed(run);
+        // Drop the in-memory run: if only the local stream died (not the turn), revisiting the
+        // thread rediscovers it from the session's active_response_id and reattaches.
+        forgetRun(run);
+        const aborted = (e as Error).name === "AbortError";
+        if (!aborted) {
+          turns.end(run, "failed", chatFailureMessage((e as Error).message, "", isOnline()));
+          reportTiming(run, profile, "failed");
+        }
+        const next = !aborted && run.sessionId ? run.queue.splice(0) : [];
+        // consume() may already have handed the queue to a newer turn: leave its state alone.
+        const current = run.sessionId ? runsRef.current.get(run.sessionId) : newChatRunRef.current;
+        if (viewed && !(current && current !== run && !current.done)) {
+          if (!next.length) setIsStreaming(false);
+          if (!aborted) setError(chatFailureMessage((e as Error).message, (e as Error).message || TURN_FAILED, isOnline()));
+        }
+        if (next.length) void startTurnRef.current(run.sessionId, next);
+      }
+    },
+    [agentId, profile, consume, isViewed, forgetRun, turns, joinRunning]
+  );
+  startTurnRef.current = startTurn;
+
   const send = useCallback(
     (text: string, settings: SendSettings = {}) => {
       const trimmed = text.trim();
@@ -852,22 +954,11 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
         attachments: settings.attachments?.length ? settings.attachments : undefined,
       };
       const live = activeSessionRef.current ? runsRef.current.get(activeSessionRef.current) : newChatRunRef.current;
-      if (live && !live.done) {
-        if (live.responseId && !(settings.files ?? []).length && !live.queue.length) {
-          const added = { ...user, steered: true };
-          setMessages((prev) => insertBefore(prev, live.assistant.id, added));
-          steer(live, { user: added, settings });
-          return;
-        }
-        const queued = { ...user, queued: true };
-        live.queue.push({ user: queued, settings });
-        setMessages((prev) => [...prev, queued]);
-        return;
-      }
+      if (live && !live.done) return handOff(live, user, settings);
       setError(null);
       void startTurn(activeSessionRef.current, [{ user, settings }]);
     },
-    [startTurn, steer]
+    [startTurn, handOff]
   );
 
   // The member's answer to an approval card. 409: it no longer waits (past its deadline, or answered elsewhere).
@@ -885,12 +976,24 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ request_id: requestId, choice }),
       }).then((res) => answerOutcome(res.status), () => "error" as const);
-      if (outcome !== "error") return settle(outcome, choice);
+      if (outcome !== "error") {
+        turns.settled(requestId);
+        return settle(outcome, choice);
+      }
       settle("pending");
       setError("Votre réponse n’a pas pu être transmise. Réessayez.");
     },
-    [agentId, patchRun]
+    [agentId, patchRun, turns]
   );
+
+  // Reads the open thread again once something outside a turn wrote into it (a parked send's outcome).
+  const reload = useCallback(() => {
+    const sid = activeSessionRef.current;
+    const run = sid ? runsRef.current.get(sid) : null;
+    if (!sid || (run && !run.done)) return;
+    if (run) forgetRun(run);
+    void refreshHistory(sid);
+  }, [forgetRun, refreshHistory]);
 
   // Stop the current turn: abort the local stream and cancel it upstream so the agent stops work.
   const stop = useCallback(() => {
@@ -935,7 +1038,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
     };
   }, []);
 
-  return { messages, isStreaming, loadingHistory, refreshing, error, send, stop, killRun, unqueue, answerApproval };
+  return { messages, isStreaming, loadingHistory, refreshing, error, send, stop, killRun, unqueue, answerApproval, reload, sessionModel };
 }
 
 // The turn's times go to the host's logs (one line, see /api/metrics/chat) and stay in this
