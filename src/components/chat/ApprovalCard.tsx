@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { AlertTriangle, Loader2, Paperclip, RotateCcw, ShieldCheck } from "lucide-react";
-import { isOpen, type ApprovalChoice, type ApprovalRequest } from "@/lib/approval";
+import { useEffect, useState, type ReactNode } from "react";
+import { AlertTriangle, Clock, Loader2, Paperclip, RotateCcw, ShieldCheck } from "lucide-react";
+import { isOpen, timeLeft, type ApprovalChoice, type ApprovalRequest } from "@/lib/approval";
 import { mailPreview } from "@/lib/mail-preview";
 import { cn } from "@/lib/utils";
 
@@ -12,36 +12,16 @@ const DONE: Record<ApprovalChoice, string> = {
   deny: "Annulé : l’Expert n’a rien envoyé.",
 };
 
-const button = "inline-flex min-h-11 items-center justify-center rounded-xl border px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 disabled:opacity-50";
+export const approvalButton = "inline-flex min-h-11 items-center justify-center rounded-xl border px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 disabled:opacity-50";
 
-// An action the expert holds until the member says yes. The message is the model's text: rendered as text only.
-export function ApprovalCard({
-  approval,
-  onAnswer,
-  onModify,
-  onRetry,
-}: {
-  approval: ApprovalRequest;
-  onAnswer: (choice: ApprovalChoice) => void;
-  onModify: () => void;
-  /** Sends the same request again, once this one has expired. */
-  onRetry?: () => void;
-}) {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    if (approval.state !== "pending") return;
-    const t = setTimeout(() => tick((n) => n + 1), Math.max(0, approval.expiresAt - Date.now()) + 50);
-    return () => clearTimeout(t);
-  }, [approval.state, approval.expiresAt]);
-  const open = isOpen(approval);
-  const mail = mailPreview(approval.message);
-  const sending = approval.state === "sending";
-  const expired = approval.state === "expired" || (approval.state === "pending" && !open);
-
+// What both cards show: the title and the request, the e-mail laid out as it will leave. The message is the
+// model's text: rendered as text only.
+export function ApprovalFrame({ label, title, message, children }: { label: string; title: string; message: string; children: ReactNode }) {
+  const mail = mailPreview(message);
   return (
-    <div role="group" aria-label="Accord demandé" className="my-3 rounded-2xl border border-brand/30 bg-tint p-4">
+    <div role="group" aria-label={label} className="my-3 rounded-2xl border border-brand/30 bg-tint p-4">
       <p className="flex items-center gap-2 text-sm font-semibold text-brand">
-        <ShieldCheck className="h-4 w-4 shrink-0" /> Votre accord avant d’agir
+        <ShieldCheck className="h-4 w-4 shrink-0" /> {title}
       </p>
       {mail ? (
         // The e-mail as it will leave (Leslie, 19/11), so the member checks it before saying yes.
@@ -80,8 +60,40 @@ export function ApprovalCard({
           )}
         </div>
       ) : (
-        <p className="mt-2 whitespace-pre-wrap text-[15px] text-ink [overflow-wrap:anywhere]">{approval.message}</p>
+        <p className="mt-2 whitespace-pre-wrap text-[15px] text-ink [overflow-wrap:anywhere]">{message}</p>
       )}
+      {children}
+    </div>
+  );
+}
+
+// An action the expert holds until the member says yes.
+export function ApprovalCard({
+  approval,
+  onAnswer,
+  onModify,
+  onRetry,
+}: {
+  approval: ApprovalRequest;
+  onAnswer: (choice: ApprovalChoice) => void;
+  onModify: () => void;
+  /** Sends the same request again, once this one has expired. */
+  onRetry?: () => void;
+}) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (approval.state !== "pending") return;
+    // Every 15 s for the minutes left, and once more right at the deadline.
+    const t = setTimeout(() => tick((n) => n + 1), Math.min(15_000, Math.max(0, approval.expiresAt - Date.now()) + 50));
+    return () => clearTimeout(t);
+  }, [approval.state, approval.expiresAt]);
+  const open = isOpen(approval);
+  const sending = approval.state === "sending";
+  const expired = approval.state === "expired" || (approval.state === "pending" && !open);
+  const left = open && !approval.auto ? timeLeft(approval.expiresAt, Date.now()) : null;
+
+  return (
+    <ApprovalFrame label="Accord demandé" title="Votre accord avant d’agir" message={approval.message}>
       {approval.auto && approval.state !== "pending" ? (
         <p className="mt-3 flex items-center gap-2 text-sm text-ink-2">
           {approval.state === "sending" && <Loader2 className="h-4 w-4 animate-spin" />}
@@ -93,7 +105,7 @@ export function ApprovalCard({
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <p className="text-sm text-ink-3">Demande expirée : l’Expert n’a rien envoyé.</p>
           {onRetry && (
-            <button type="button" onClick={onRetry} className={cn(button, "border-brand bg-brand text-on-brand hover:bg-brand/90")}>
+            <button type="button" onClick={onRetry} className={cn(approvalButton, "border-brand bg-brand text-on-brand hover:bg-brand/90")}>
               <RotateCcw className="mr-2 h-4 w-4" />
               Redemander
             </button>
@@ -101,23 +113,29 @@ export function ApprovalCard({
         </div>
       ) : (
         <div className="mt-3 flex flex-wrap gap-2">
-          <button type="button" disabled={sending} onClick={() => onAnswer("once")} className={cn(button, "border-brand bg-brand text-on-brand hover:bg-brand/90")}>
+          <button type="button" disabled={sending} onClick={() => onAnswer("once")} className={cn(approvalButton, "border-brand bg-brand text-on-brand hover:bg-brand/90")}>
             {sending && approval.choice === "once" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
             Envoyer
           </button>
           {approval.choices.includes("always") && (
-            <button type="button" disabled={sending} onClick={() => onAnswer("always")} className={cn(button, "border-line bg-surface text-ink hover:bg-soft")}>
+            <button type="button" disabled={sending} onClick={() => onAnswer("always")} className={cn(approvalButton, "border-line bg-surface text-ink hover:bg-soft")}>
               Toujours pour ce destinataire
             </button>
           )}
-          <button type="button" disabled={sending} onClick={onModify} className={cn(button, "border-line bg-surface text-ink hover:bg-soft")}>
+          <button type="button" disabled={sending} onClick={onModify} className={cn(approvalButton, "border-line bg-surface text-ink hover:bg-soft")}>
             Modifier
           </button>
-          <button type="button" disabled={sending} onClick={() => onAnswer("deny")} className={cn(button, "border-transparent text-ink-2 hover:bg-soft")}>
+          <button type="button" disabled={sending} onClick={() => onAnswer("deny")} className={cn(approvalButton, "border-transparent text-ink-2 hover:bg-soft")}>
             Annuler
           </button>
         </div>
       )}
-    </div>
+      {left && !sending && (
+        <p role="timer" className={cn("mt-2.5 flex items-center gap-1.5 text-[13px]", left.soon ? "font-semibold text-amber-700 dark:text-amber-300" : "text-ink-3")}>
+          <Clock className="size-3.5 shrink-0" />
+          {left.text}
+        </p>
+      )}
+    </ApprovalFrame>
   );
 }

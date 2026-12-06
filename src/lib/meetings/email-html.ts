@@ -1,7 +1,7 @@
 import { iconUrl, yelemaMarkUrl, type EmailIcon } from "./email-icons.ts";
 import { PLATFORM_LABELS, durationLabel, initials } from "./labels.ts";
 import type { MeetingMinutes, MeetingTask } from "./minutes.ts";
-import { GREETING, attendees, esc, meetingDate, meetingTime, plural, roleLine, type FrameMeeting } from "./minutes-parts.ts";
+import { GREETING, attendees, esc, mailImage, meetingDate, meetingTime, plural, roleLine, type FrameMeeting } from "./minutes-parts.ts";
 import { paletteOf, type MinutesPalette } from "./minutes-palette.ts";
 import type { Byline } from "./record.ts";
 
@@ -33,7 +33,7 @@ function renderer(origin: string, C: MinutesPalette) {
 function face(byline: Byline, size: number, C: MinutesPalette): string {
   const radius = size / 2;
   if (byline.photo) {
-    return `<img src="${esc(byline.photo)}" alt="${esc(byline.expert)}" width="${size}" height="${size}" style="display:block;width:${size}px;height:${size}px;border-radius:${radius}px;border:0;">`;
+    return `<img src="${esc(mailImage(byline.photo))}" alt="${esc(byline.expert)}" width="${size}" height="${size}" style="display:block;width:${size}px;height:${size}px;border-radius:${radius}px;border:0;">`;
   }
   return `<div style="width:${size}px;height:${size}px;line-height:${size}px;border-radius:${radius}px;background:${C.pale};color:${C.main};text-align:center;${F}font-size:${Math.round(size * 0.36)}px;font-weight:700;">${esc(initials(byline.expert))}</div>`;
 }

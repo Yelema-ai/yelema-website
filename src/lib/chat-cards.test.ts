@@ -34,3 +34,15 @@ test("an evolution card holds the request's id", () => {
   assert.deepEqual(s[1], { kind: "card", card: { kind: "evolution", id: "commandes-filtres" } });
   assert.deepEqual(replySegments("```yelema-evolution\n../secret\n```"), []);
 });
+
+test("the advised option, written as the packs write it (its words) or as an index", () => {
+  const block = (conseil: string) => `\`\`\`yelema-choix\n{"questions":[{"question":"Comment ?","options":["Par lots","Tout d’un coup"],"conseil":${conseil}}]}\n\`\`\``;
+  const advised = (conseil: string) => {
+    const [c] = replySegments(block(conseil));
+    if (c.kind !== "card" || c.card.kind !== "choice") throw new Error("pas de carte");
+    return c.card.questions[0].advised;
+  };
+  assert.equal(advised('"Tout d’un coup"'), 1);
+  assert.equal(advised("1"), 1);
+  assert.equal(advised('"Autre chose"'), 0);
+});

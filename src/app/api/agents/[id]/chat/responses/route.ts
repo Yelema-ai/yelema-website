@@ -1,13 +1,22 @@
 import { instanceFetch } from "@/lib/agent37";
 import { requireAgentAccess } from "@/lib/auth";
 import { assertInDrive } from "@/lib/drive";
-import { ApiError, handleError, readJson } from "@/lib/http";
+import { ApiError, apiError, handleError, readJson } from "@/lib/http";
 import { DEFAULT_PROFILE, resolveProfile } from "@/lib/profiles";
+import { busyResponseId, BUSY_CODE } from "@/lib/turn-busy";
 import { messageKeyOf } from "@/lib/turn-idempotency";
 import { FILES_ONLY_PROMPT } from "@/lib/types";
 import { upstreamErrorMessage } from "../../_helpers";
 
 type Ctx = { params: Promise<{ id: string }> };
+
+const parsed = (raw: string): unknown => {
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return null;
+  }
+};
 
 const MAX_FILES = 20;
 
@@ -52,7 +61,9 @@ export async function POST(request: Request, { params }: Ctx) {
 
     // Forward only what the Agents API expects; omit null/empty so the agent's own defaults
     // apply (model/provider/effort). provider only rides along when a model is chosen.
-    const payload: Record<string, unknown> = { input: finalInput, stream: true };
+    // `yelema_stream` (image I28): the text as it is written, word by word like ChatGPT and Claude (Leslie, 30/11);
+    // the instance's final answer (French, masked) replaces it on `response.completed`.
+    const payload: Record<string, unknown> = { input: finalInput, stream: true, metadata: { yelema_stream: true } };
     // The profile is per request on the instance, not remembered by the session: send it every turn.
     if (profile !== DEFAULT_PROFILE) payload.profile = profile;
     if (body.session_id) payload.session_id = body.session_id;
@@ -76,13 +87,18 @@ export async function POST(request: Request, { params }: Ctx) {
         await upstream.body?.cancel().catch(() => undefined);
         throw new ApiError(404, "profile_not_found", "Cet expert n’est pas installé sur cet espace.");
       }
+      // Another turn runs on the session: its id goes back with the refusal, the app joins that turn.
+      if (upstream.status === 409) {
+        const raw = await upstream.text().catch(() => "");
+        const rid = busyResponseId(409, parsed(raw));
+        if (rid) return Response.json({ error: { code: BUSY_CODE, message: "Votre expert termine sa réponse précédente.", response_id: rid } }, { status: 409 });
+        return apiError("Votre expert termine sa réponse précédente. Patientez un instant, puis réessayez.", 409, "upstream_error");
+      }
       const message = await upstreamErrorMessage(upstream, "chat/responses", "Votre expert n’a pas pu répondre. Réessayez dans un instant.");
       // An instance too old for profiles refuses the field instead of silently using the default home.
       if (profile !== DEFAULT_PROFILE && upstream.status === 400) {
         throw new ApiError(502, "profile_unsupported", "Cet espace doit être mis à jour pour parler à cet expert. Contactez Yelema.");
       }
-      // The client softens the "busy" case by matching the message, not a code, and the 409 is
-      // preserved in the status — so one code suffices.
       throw new ApiError(upstream.status || 502, "upstream_error", message);
     }
 

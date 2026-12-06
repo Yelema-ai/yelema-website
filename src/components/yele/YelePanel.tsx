@@ -1,5 +1,6 @@
 "use client";
 
+import { AiNotice } from "@/components/chat/AiNotice";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -413,6 +414,7 @@ export function YelePanel({ companion, folded, onClose }: { companion: Companion
             </div>
           )}
         </div>
+        <AiNotice name="Yélé" />
       </form>
     </div>
   );
