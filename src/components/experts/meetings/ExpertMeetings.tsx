@@ -52,6 +52,7 @@ export function ExpertMeetings({ agentId, profile, expertName }: { agentId: stri
           more={meetings.more}
           search={meetings.search}
           headerAction={<SendRule agentId={agentId} profile={profile} expertName={expertName} />}
+          pageOf={(id) => `/api/agents/${encodeURIComponent(agentId)}/meetings/${encodeURIComponent(id)}/page?profile=${encodeURIComponent(profile)}`}
           onSend={setSending}
           onRewrite={meetings.rewrite}
         />

@@ -7,7 +7,7 @@ import type { SendRule } from "./send-rule.ts";
 const NOW = Date.parse("2026-12-06T10:00:00Z");
 const rule = { auto: true, updatedAt: "2026-12-01T08:00:00Z", updatedBy: "aicha@unifood.ci" } as SendRule;
 const meeting = (over: Partial<MeetingRecord> = {}) =>
-  ({ frame: { url: "https://x" }, pending: null, deliveries: [], lastFailure: null, endedAt: "2026-12-06T09:00:00Z", createdAt: "2026-12-06T08:00:00Z", ...over }) as unknown as MeetingRecord;
+  ({ pending: null, deliveries: [], lastFailure: null, endedAt: "2026-12-06T09:00:00Z", createdAt: "2026-12-06T08:00:00Z", ...over }) as unknown as MeetingRecord;
 
 test("un échec d'envoi automatique est retenté après 15 min, 3 fois en tout (revue de Sélim, #233)", () => {
   assert.equal(sendsByItself(meeting(), rule, NOW), true);

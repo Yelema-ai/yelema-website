@@ -73,11 +73,9 @@ export async function sendMinutes(scope: MeetingScope, id: string, request: Send
       : new ApiError(400, "too_many", "Cinquante destinataires au plus par envoi.");
   }
 
-  if (!stored.frame) throw new ApiError(409, "not_published", "La page du compte rendu n’est pas encore publiée.");
   const email: MinutesEmail = {
-    ...minutesEmail(minutes, stored.byline, stored.frame.url),
+    ...minutesEmail(minutes, stored.byline),
     html: minutesEmailHtml(minutes, stored, {
-      link: stored.frame.url,
       origin: ports.origin,
       timeZone: request.timeZone,
       appName: branding.appName,

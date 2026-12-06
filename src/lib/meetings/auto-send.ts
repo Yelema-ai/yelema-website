@@ -11,7 +11,7 @@ export const RETRY_AFTER_MS = 15 * 60_000;
 export const MAX_TRIES = 3;
 
 export function sendsByItself(record: MeetingRecord, rule: SendRule, now = Date.now()): boolean {
-  if (!record.frame || record.pending || record.deliveries.length || !rule.updatedAt) return false;
+  if (record.pending || record.deliveries.length || !rule.updatedAt) return false;
   const f = record.lastFailure;
   if (f && (f.reason === INTERRUPTED || (f.tries ?? 1) >= MAX_TRIES || now - Date.parse(f.at) < RETRY_AFTER_MS)) return false;
   const ended = Date.parse(record.endedAt ?? record.createdAt);
