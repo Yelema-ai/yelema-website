@@ -133,3 +133,21 @@ export function answerOutcome(status: number): ApprovalState | "error" {
   if (status >= 200 && status < 300) return "answered";
   return status === 409 ? "expired" : "error";
 }
+
+/**
+ * How long the member still has to answer (Erium, 01/12: the agreement expired 48 min after the request and
+ * nobody had seen a deadline). The hour stays put; the minutes left count down; « soon » under 5 minutes.
+ */
+export function timeLeft(expiresAt: number, now: number, timeZone?: string): { text: string; soon: boolean } | null {
+  const ms = expiresAt - now;
+  if (!Number.isFinite(ms) || ms <= 0) return null;
+  const at = new Date(expiresAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone });
+  const min = Math.ceil(ms / 60_000);
+  // A parked send waits for days: the day says more than a count of hours.
+  if (min >= 24 * 60) {
+    const day = new Date(expiresAt).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone });
+    return { text: `Répondez avant le ${day} à ${at}`, soon: false };
+  }
+  const left = ms < 60_000 ? "moins d’une minute" : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h${min % 60 ? ` ${String(min % 60).padStart(2, "0")}` : ""}`;
+  return { text: `Répondez avant ${at}, il reste ${left}`, soon: ms < 5 * 60_000 };
+}
