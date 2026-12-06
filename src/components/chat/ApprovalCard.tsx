@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { AlertTriangle, Clock, Loader2, Paperclip, RotateCcw, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Ban, Check, Clock, Loader2, Paperclip, RotateCcw, ShieldCheck } from "lucide-react";
 import { approvalKind, isOpen, timeLeft, type ApprovalChoice, type ApprovalKind, type ApprovalRequest } from "@/lib/approval";
 import { boldRuns, mailPreview } from "@/lib/mail-preview";
 import { cn } from "@/lib/utils";
@@ -39,6 +39,13 @@ const WORDS: Record<ApprovalKind, { yes: string; always: string | null; done: Re
     expired: "Demande expirée : l’Expert n’a rien fait.",
   },
 };
+
+// The request in one line: an e-mail by its subject, anything else by its first line.
+function firstLine(message: string): string {
+  const mail = mailPreview(message);
+  if (mail?.subject) return `E-mail « ${mail.subject} »`;
+  return message.split("\n").find((l) => l.trim())?.trim() ?? message;
+}
 
 export const approvalButton = "inline-flex min-h-11 items-center justify-center rounded-xl border px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 disabled:opacity-50";
 
@@ -121,6 +128,18 @@ export function ApprovalCard({
   const left = open && !approval.auto ? timeLeft(approval.expiresAt, Date.now()) : null;
   const words = WORDS[approvalKind(approval.message)];
 
+  // Once answered, the card folds to one line (Leslie, 06/12, « trop ! » : three full cards stacked in a turn).
+  if (approval.state === "answered") {
+    const denied = approval.choice === "deny";
+    return (
+      <p role="status" title={words.done[approval.choice ?? "once"]} className="my-1.5 flex min-w-0 items-center gap-2 text-[13px] text-ink-3">
+        {denied ? <Ban className="size-3.5 shrink-0" aria-hidden /> : <Check className="size-3.5 shrink-0 text-ok" aria-hidden />}
+        <span className="shrink-0 font-semibold">{denied ? "Refusé" : approval.choice === "always" ? "Toujours autorisé" : "Accordé"}</span>
+        <span className="min-w-0 truncate">{firstLine(approval.message)}</span>
+      </p>
+    );
+  }
+
   return (
     <ApprovalFrame label="Accord demandé" title="Votre accord avant d’agir" message={approval.message}>
       {approval.auto && approval.state !== "pending" ? (
@@ -128,8 +147,6 @@ export function ApprovalCard({
           {approval.state === "sending" && <Loader2 className="h-4 w-4 animate-spin" />}
           {approval.state === "expired" ? words.expired : "Accord donné depuis Envoyer."}
         </p>
-      ) : approval.state === "answered" ? (
-        <p className="mt-3 text-sm text-ink-2">{words.done[approval.choice ?? "once"]}</p>
       ) : expired ? (
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <p className="text-sm text-ink-3">{words.expired}</p>
