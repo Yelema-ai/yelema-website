@@ -332,7 +332,7 @@ export function ChatMessages({
           {stableFace && <ExpertAvatar expert={stableFace} size="xs" className="mt-0.5" />}
           <div className="min-w-0 max-w-full flex-1">
             {sends.cards.map((c) => (
-              <PendingSendCard key={c.send.id} send={c.send} local={c.local} onAnswer={answerSend} onRecheck={recheckSends} />
+              <PendingSendCard key={c.send.id} send={c.send} local={c.local} agentId={agentId} onAnswer={answerSend} onRecheck={recheckSends} />
             ))}
           </div>
         </div>
@@ -508,6 +508,7 @@ const MessageRow = memo(function MessageRow({
             <ApprovalCard
               key={a.requestId}
               approval={a}
+              agentId={agentId}
               onAnswer={(c) => (ids.length ? ids : [a.requestId]).forEach((rid) => onApproval(m.id, rid, c))}
               onModify={() => (ids.length ? ids : [a.requestId]).forEach((rid) => onModifyApproval(m.id, rid))}
               onRetry={request && onReply ? () => onReply(request) : undefined}

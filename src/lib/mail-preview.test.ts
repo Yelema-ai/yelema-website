@@ -18,6 +18,14 @@ test("an e-mail approval reads as an e-mail; anything else does not", () => {
   assert.equal(mailPreview("Supprimer 3 e-mails"), null);
 });
 
+test("the engine's HTML copy of the e-mail (image I138) is kept, any other path is not", () => {
+  const card = (p: string) => mailPreview(`Envoyer un message avec Gmail : a@b.ci\nObjet : Briefing\nAperçu : ${p}\n\nBonjour`);
+  assert.equal(card("~/Livrables/.apercus/0123456789abcdef0123.html")?.html, "~/Livrables/.apercus/0123456789abcdef0123.html");
+  assert.equal(card("~/Livrables/.apercus/0123456789abcdef0123.html")?.body, "Bonjour");
+  assert.equal(card("~/.hermes/config.yaml")?.html, null);
+  assert.equal(card("~/Livrables/.apercus/../secret.html")?.html, null);
+});
+
 test("the body keeps its bold, bullets and paragraphs (30/11)", () => {
   const p = mailPreview("Envoyer un message avec Gmail : a@b.ci\nObjet : Poste\n\nBonjour,\n\n**Déjà fait**\n\n• **Fiche** validée ;\n• Annonce publiée");
   assert.equal(p?.body, "Bonjour,\n\n**Déjà fait**\n\n• **Fiche** validée ;\n• Annonce publiée");

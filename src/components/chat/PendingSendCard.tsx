@@ -22,8 +22,11 @@ export function PendingSendCard({
   local,
   onAnswer,
   onRecheck,
+  agentId,
 }: {
   send: PendingSend;
+  /** The instance whose drive holds the e-mail's HTML copy. */
+  agentId?: string;
   local?: SendLocal;
   onAnswer: (send: PendingSend, choice: SendChoice) => void;
   /** Reads the list again, after an answer that could not be confirmed. */
@@ -42,7 +45,7 @@ export function PendingSendCard({
   const left = state === "pending" ? timeLeft(send.expiresAt, now) : null;
 
   return (
-    <ApprovalFrame label="Envoi en attente de votre accord" title={waiting ? "Envoi en attente de votre accord" : "Envoi soumis à votre accord"} message={send.message}>
+    <ApprovalFrame label="Envoi en attente de votre accord" title={waiting ? "Envoi en attente de votre accord" : "Envoi soumis à votre accord"} message={send.message} agentId={agentId}>
       {waiting ? (
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" disabled={!clickable} onClick={() => onAnswer(send, "once")} className={cn(approvalButton, "border-brand bg-brand text-on-brand hover:bg-brand/90")}>
