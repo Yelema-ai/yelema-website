@@ -18,7 +18,6 @@ const view = (id: string, status: MeetingStatus, extra: Partial<MeetingView> = {
   event: null,
   deliveries: [],
   lastFailure: null,
-  pageUrl: null,
   ...extra,
 });
 

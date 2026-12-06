@@ -8,12 +8,14 @@ import type { MeetingRequester } from "./expert-turns";
 import { createLifecycle } from "./meeting-lifecycle";
 import { createListing } from "./meeting-list";
 import { sendMinutes, sendOptions } from "./minutes-delivery";
+import { minutesPage } from "./minutes-page";
 
 export type { AgendaPorts } from "./agenda-sync";
 export type { Defer } from "./defer";
 export type { MeetingRequester } from "./expert-turns";
 export { parsePageRequest, type PageRequest } from "./meeting-list";
 export type { SendPorts } from "./minutes-delivery";
+export { MINUTES_PAGE_CSP } from "./minutes-page";
 
 export function createMeetings(bots: MeetingBots) {
   const lifecycle = createLifecycle(bots);
@@ -28,6 +30,7 @@ export function createMeetings(bots: MeetingBots) {
     start,
     send: sendMinutes,
     sendOptions,
+    page: minutesPage,
     rewrite: lifecycle.rewrite,
     onBotEvent: lifecycle.onBotEvent,
     ...agendaSync,
