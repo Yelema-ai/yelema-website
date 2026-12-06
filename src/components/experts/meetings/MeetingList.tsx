@@ -1,6 +1,5 @@
 "use client";
 
-import { safeHref } from "@/lib/markdown-safety";
 import { useState } from "react";
 import { Eye, Loader2, RotateCcw, Send } from "lucide-react";
 import { toast } from "sonner";
@@ -11,6 +10,8 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 
 export interface RowActions {
+  /** Where the member reads the minutes of a meeting, in the app. */
+  pageOf: (id: string) => string;
   onSend: (meeting: MeetingView) => void;
   onRewrite: (id: string) => Promise<unknown>;
 }
@@ -66,9 +67,8 @@ function RewriteButton({ id, onRewrite }: { id: string; onRewrite: (id: string) 
   );
 }
 
-export function MeetingRow({ meeting, now, onSend, onRewrite }: { meeting: MeetingView; now: Date } & RowActions) {
+export function MeetingRow({ meeting, now, pageOf, onSend, onRewrite }: { meeting: MeetingView; now: Date } & RowActions) {
   const title = meetingTitle(meeting);
-  const page = meeting.pageUrl ? safeHref(meeting.pageUrl) : null;
   return (
     <li className="flex items-center gap-3 border-t border-line px-4 py-3.5 first:border-t-0 max-sm:flex-wrap max-sm:gap-2.5 max-sm:px-3.5">
       <div className="flex min-w-0 flex-1 items-center gap-3 max-sm:basis-full">
@@ -81,9 +81,9 @@ export function MeetingRow({ meeting, now, onSend, onRewrite }: { meeting: Meeti
           </Button>
         )}
         {meeting.status === "stalled" && <RewriteButton id={meeting.id} onRewrite={onRewrite} />}
-        {meeting.status === "sent" && page && (
+        {(meeting.status === "to_send" || meeting.status === "sent") && (
           <Button size="sm" variant="outline" asChild className="rounded-full">
-            <a href={page} target="_blank" rel="noopener noreferrer" aria-label={`Ouvrir le compte rendu ${title}`}>
+            <a href={pageOf(meeting.id)} target="_blank" rel="noopener noreferrer" aria-label={`Ouvrir le compte rendu ${title}`}>
               <Eye /> Voir
             </a>
           </Button>

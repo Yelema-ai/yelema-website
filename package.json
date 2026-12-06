@@ -32,6 +32,7 @@
     "jszip": "3.10.2",
     "lucide-react": "^0.469.0",
     "mammoth": "1.13.0",
+    "markmap-view": "0.18.13",
     "next": "16.4.6",
     "nostr-tools": "2.25.2",
     "pdfjs-dist": "6.4.299",
