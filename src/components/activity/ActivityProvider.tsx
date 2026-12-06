@@ -43,7 +43,7 @@ import { useTurnWatch } from "./useTurnWatch";
 import { alertInTab } from "./DeliverableWatcher";
 import { responsePath } from "@/lib/api-paths";
 import { answerOutcome } from "@/lib/approval";
-import { addPending, dropPending, openPending, pendingLine, type PendingApproval } from "@/lib/pending-approvals";
+import { addPending, dropPending, openPending, pendingLine, replaceHeld, type PendingApproval } from "@/lib/pending-approvals";
 import { systemNotify } from "./system-notify";
 
 const STORAGE_PREFIX = "yelema.activity.";
@@ -72,6 +72,8 @@ export interface ActivityActions {
   asked: (p: PendingApproval, shown: boolean) => void;
   /** Answered, refused or past its time, wherever it was. */
   settled: (requestId: string) => void;
+  /** The sends one expert parked and that still wait, as just read: said in the bell and the rail, no pop-up. */
+  held: (agentId: string, profile: string | null, items: PendingApproval[]) => void;
 }
 
 /** The agreements waiting, for the bell: answered from it, wherever the member is (Leslie, 26/11). */
@@ -253,6 +255,11 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
     [openConversation]
   );
 
+  // A turn that ended or was stopped waits for nothing any more: its requests leave the bell with it.
+  const unask = useCallback((responseId: string | null | undefined) => {
+    if (responseId) setPending((l) => (l.some((p) => p.responseId === responseId) ? l.filter((p) => p.responseId !== responseId) : l));
+  }, []);
+
   const actions = useMemo<ActivityActions>(
     () => ({
       start: (t) => {
@@ -264,9 +271,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         // A turn that ended may have written deliverables (unless the stream says so itself).
         const agentId = stateRef.current.turns[id]?.agentId;
         if (agentId && !instanceEvents.heard(agentId, "files.changed")) driveChanged(agentId);
-        // A turn that ended waits for nothing any more.
-        const responseId = stateRef.current.turns[id]?.responseId;
-        if (responseId) setPending((l) => (l.some((p) => p.responseId === responseId) ? l.filter((p) => p.responseId !== responseId) : l));
+        unask(stateRef.current.turns[id]?.responseId);
         const text = cleanReply(raw);
         const now = Date.now();
         const r = finishTurn(stateRef.current, id, outcome, source, visible(), now);
@@ -274,7 +279,10 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         if (r.notice) announce(r.notice, text);
       },
       detach: (id) => commit(detachTurn(stateRef.current, id)),
-      drop: (id) => commit(dropTurn(stateRef.current, id)),
+      drop: (id) => {
+        unask(stateRef.current.turns[id]?.responseId);
+        commit(dropTurn(stateRef.current, id));
+      },
       view: (key, previous) => {
         // An unmounting chat clears the view only if a newer one has not claimed it already.
         if (key === null && previous !== undefined && stateRef.current.viewing !== previous) return;
@@ -308,6 +316,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         setPending((l) => dropPending(l, requestId));
         toast.dismiss(`accord-${requestId}`);
       },
+      held: (agentId, profile, items) => setPending((l) => replaceHeld(l, agentId, profile, items)),
       routineDone: (key, routine, sessionId, at, loud, silent = false) => {
         const ref = parseConvKey(key);
         // Nothing to report: a line in the bell, no conversation and no pop-up (Leslie, 28/10: « juste une notif »).
@@ -331,7 +340,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         );
       },
     }),
-    [announce, commit, load, openConversation]
+    [announce, commit, load, openConversation, unask]
   );
 
   // Past their time, they leave the bell on their own.

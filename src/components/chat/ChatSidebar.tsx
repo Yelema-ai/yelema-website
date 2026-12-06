@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { useConversationStatus } from "@/components/activity/hooks";
 import { Archive, ChevronRight, Layers, Link2, Loader2, MoreHorizontal, Pencil, Pin, PinOff, Plus, RotateCw, Search, Sparkles, Trash2, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { useNotifications } from "@/components/activity/ActivityProvider";
+import { useNotifications, usePendingApprovals } from "@/components/activity/ActivityProvider";
 import { convKey } from "@/lib/activity";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useChatMarks } from "@/components/conversations/useChatMarks";
@@ -85,6 +85,7 @@ const BADGES = {
   running: { text: "En cours…", className: "text-ink-3" },
   unread: { text: "Nouvelle réponse", className: "text-brand-ink" },
   failed: { text: "La réponse a échoué", className: "text-ko" },
+  waiting: { text: "Accord attendu", className: "text-orange-700 dark:text-orange-300" },
 } as const;
 
 function ConversationBadge({ status, proposal = false }: { status: keyof typeof BADGES; proposal?: boolean }) {
@@ -110,6 +111,8 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   const { agentId, profile, sessions, activeSessionId, onChatTab, loadingSessions, reloadSessions, refreshingSessions, sessionsError, selectSession, startNewChat, deleteSession, renameSession } =
     useChatContext();
   const statusOf = useConversationStatus(agentId, profile);
+  const { items: asked } = usePendingApprovals();
+  const waitingIds = useMemo(() => new Set(asked.filter((p) => p.agentId === agentId && p.profile === profile && p.sessionId).map((p) => p.sessionId)), [asked, agentId, profile]);
   // The open thread stays "active" even when you're on another tab (so its stream isn't cancelled),
   // but it should only look selected in the rail while the Chat tab is actually showing.
   const highlightedSessionId = onChatTab ? activeSessionId : null;
@@ -236,7 +239,9 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     // A proposal is named after its subject (else its routine) and carries the sparkle and « Proposition ».
     const label = labelOf(s);
     const proposal = isProposal(s);
-    const status = statusOf(s.session_id);
+    // An agreement waits in this conversation: said unless a turn runs there.
+    const read = statusOf(s.session_id);
+    const status = read !== "running" && waitingIds.has(s.session_id) ? "waiting" : read;
     const pinned = pinnedIds.has(keyOf(s));
     if (editingId === s.session_id)
       return (

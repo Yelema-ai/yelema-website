@@ -35,6 +35,9 @@ import { ReplyChoices } from "./ReplyActions";
 import { NextAction } from "./NextAction";
 import { citedPerson, isSendRequest } from "@/lib/next-action";
 import { ApprovalCard } from "./ApprovalCard";
+import { PendingSendCard } from "./PendingSendCard";
+import { replacedBySend, type PendingSend, type SendChoice } from "@/lib/pending-sends";
+import type { PendingSends } from "./usePendingSends";
 import type { ApprovalChoice } from "@/lib/approval";
 import { replyParts } from "@/lib/reply-parts";
 import { hasCards } from "@/lib/chat-cards";
@@ -165,9 +168,12 @@ export function ChatMessages({
   onReply,
   onApproval,
   onModifyApproval,
+  sends,
 }: {
   messages: ChatMessage[];
   isStreaming: boolean;
+  /** The sends parked in this conversation: their cards close the thread, and replace the expired card of the turn. */
+  sends?: PendingSends;
   face?: Pick<Expert, "displayName" | "photoUrl" | "gateway"> | null;
   /** The expert's folder in the drive: the files written there during a turn get a card. */
   driveFolder?: string | null;
@@ -230,6 +236,10 @@ export function ChatMessages({
   const approve = useCallback((id: string, rid: string, c: ApprovalChoice) => handlers.current.onApproval?.(id, rid, c), []);
   const modify = useCallback((id: string, rid: string) => handlers.current.onModifyApproval?.(id, rid), []);
   const reply = useCallback((text: string) => handlers.current.onReply?.(text), []);
+  const sendsRef = useRef(sends);
+  sendsRef.current = sends;
+  const answerSend = useCallback((s: PendingSend, c: SendChoice) => sendsRef.current?.answer(s, c), []);
+  const recheckSends = useCallback(() => sendsRef.current?.recheck(), []);
   const unqueue = useCallback((id: string) => handlers.current.onUnqueue?.(id), []);
       const dashboard = useSafeDashboard();
 
@@ -312,9 +322,20 @@ export function ChatMessages({
             onUnqueue={onUnqueue ? unqueue : undefined}
             onApproval={onApproval ? approve : undefined}
             onModifyApproval={onModifyApproval ? modify : undefined}
+            parked={sends?.known}
           />
         );
       })}
+      {sends && sends.cards.length > 0 && (
+        <div className="flex items-start gap-3">
+          {stableFace && <ExpertAvatar expert={stableFace} size="xs" className="mt-0.5" />}
+          <div className="min-w-0 max-w-full flex-1">
+            {sends.cards.map((c) => (
+              <PendingSendCard key={c.send.id} send={c.send} local={c.local} onAnswer={answerSend} onRecheck={recheckSends} />
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -344,6 +365,7 @@ const MessageRow = memo(function MessageRow({
   onUnqueue,
   onApproval,
   onModifyApproval,
+  parked,
 }: {
   m: ChatMessage;
   live: boolean;
@@ -368,6 +390,8 @@ const MessageRow = memo(function MessageRow({
   onUnqueue?: (id: string) => void;
   onApproval?: (messageId: string, requestId: string, choice: ApprovalChoice) => void;
   onModifyApproval?: (messageId: string, requestId: string) => void;
+  /** The conversation's parked sends: an expired card of the turn one of them replaces is not shown. */
+  parked?: readonly PendingSend[];
 }) {
     // The call's conversation opens on its transcript: the call, its summary and its files instead
     // (Leslie, 20/11). A later part of the same transcript stays one quiet line.
@@ -478,7 +502,7 @@ const MessageRow = memo(function MessageRow({
           {m.thinking && <ThinkingBlock content={m.thinking} live={live && !m.content} />}
           {said.length > 0 && <Markdown content={cleanReply(said.join("\n\n"))} agentId={agentId} profileId={profile} />}
           {waitShown && <LiveWait tools={tools} name={face?.displayName ?? null} since={since} compacting={m.compacting} status={m.status?.message} />}
-          {onApproval && onModifyApproval && m.approvals?.map((a) => (
+          {onApproval && onModifyApproval && m.approvals?.filter((a) => !parked || !replacedBySend(a, parked, Date.now())).map((a) => (
             <ApprovalCard
               key={a.requestId}
               approval={a}
