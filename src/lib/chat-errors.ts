@@ -1,4 +1,5 @@
 import { mediaTags } from "./media-tags.ts";
+import { withoutTaskSheet } from "./kanban-notice.ts";
 
 // The instance's own failure text is technical and in English: the member reads a French sentence.
 // A known cause gets its own; anything else keeps the caller's generic one.
@@ -117,7 +118,8 @@ export function attachedFiles(text: string): { text: string; files: { name: stri
 export function cleanReply(text: string): string {
   const kept: string[] = [];
   let stopped = false;
-  for (const line of mediaTags(text).text.replace(HANDOFF_MARK, "").split("\n")) {
+  // A pasted task sheet is the engine's, never the member's reading: the task card shows it (ChatMessages).
+  for (const line of mediaTags(withoutTaskSheet(text)).text.replace(HANDOFF_MARK, "").split("\n")) {
     const stop = engineStop(line);
     if (stop) kept.push(stop);
     else if (!(stopped && STOP_DETAILS.test(line)) && !RUNTIME_LINES.some((re) => re.test(line))) kept.push(line);
