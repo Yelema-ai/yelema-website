@@ -16,8 +16,14 @@ export const CREDIT_EXHAUSTED = "Le compte d’IA de vos Experts n’a plus de c
 // « Failed to fetch », Firefox « NetworkError… » (Leslie, 28/10: Wi-Fi cut, « Load failed » on top of the chat).
 const NETWORK = /^(load failed|failed to fetch|networkerror when attempting to fetch resource\.?|network ?error|the network connection was lost\.?|the internet connection appears to be offline\.?)$/i;
 
-export const OFFLINE = "Pas de connexion Internet. Vérifiez votre Wi-Fi ou vos données mobiles, puis réessayez.";
-export const UNREACHABLE = "Yelema ne répond pas pour le moment. Réessayez dans un instant.";
+// Each failure says its cause in calm words and what to do (Leslie, 05/12: « plus précise : pas d'internet, pas de
+// quota de modèle IA, ou autre souci de la plateforme, sans inquiéter le client »).
+export const OFFLINE = "Pas de connexion Internet sur cet appareil. Reconnectez le Wi-Fi ou les données mobiles, puis renvoyez votre message.";
+export const UNREACHABLE = "La connexion a été coupée en route, souvent à cause d’un réseau faible. Réessayez dans un instant.";
+// The instance answers 502/503/504: it restarts (an update) or boots; a minute, then it answers again.
+export const SPACE_RESTARTING = "Votre espace redémarre, en général après une mise à jour. Il sera prêt d’ici une minute : renvoyez votre message à ce moment-là.";
+// Anything else on our side: said as ours, with what to do, never « Yelema ne répond pas ».
+export const TURN_FAILED = "Votre Expert n’a pas pu terminer sa réponse à cause d’un souci technique de notre côté. Renvoyez votre message ; si cela se répète, prévenez votre administrateur.";
 
 /**
  * The sentence for a failed answer whose raw reason is `raw`. `online` is the browser's word on the
@@ -120,4 +126,10 @@ export function cleanReply(text: string): string {
   const paragraphs = kept.join("\n").split(/\n{2,}/);
   const out = paragraphs.filter((p, i) => !p.trim() || i === 0 || p.trim() !== paragraphs[i - 1].trim());
   return out.join("\n\n").replace(/^\s+|\s+$/g, "");
+}
+
+/** 502/503/504: « Votre espace redémarre », except a cause our own route names (profile_unsupported). */
+export async function restartingOr(res: Response): Promise<string> {
+  const body = (await res.json().catch(() => null)) as { error?: { message?: string; code?: unknown } } | null;
+  return body?.error?.code === "profile_unsupported" && body.error.message ? body.error.message : SPACE_RESTARTING;
 }
