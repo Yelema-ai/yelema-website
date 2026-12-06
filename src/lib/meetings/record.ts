@@ -46,6 +46,8 @@ export interface Delivery {
 export interface DeliveryFailure {
   at: string;
   reason: string;
+  /** Failed sends in a row for this meeting (automatic retries stop at 3). */
+  tries?: number;
 }
 
 export interface MeetingRecord {
@@ -167,7 +169,8 @@ function eventOf(v: unknown): ScheduledEvent | null {
 
 function failure(v: unknown): DeliveryFailure | null {
   if (!isObject(v) || !date(v.at) || typeof v.reason !== "string" || !v.reason.trim()) return null;
-  return { at: v.at as string, reason: v.reason.slice(0, 500) };
+  const tries = typeof v.tries === "number" && Number.isInteger(v.tries) && v.tries > 0 ? Math.min(v.tries, 99) : undefined;
+  return { at: v.at as string, reason: v.reason.slice(0, 500), ...(tries ? { tries } : {}) };
 }
 
 export function parseMeetingRecord(body: string): MeetingRecord | null {
