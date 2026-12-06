@@ -36,10 +36,10 @@ import { ReplyChoices } from "./ReplyActions";
 import { NextAction } from "./NextAction";
 import { citedPerson, isSendRequest } from "@/lib/next-action";
 import { ApprovalCard } from "./ApprovalCard";
+import { groupApprovals, type ApprovalChoice } from "@/lib/approval";
 import { PendingSendCard } from "./PendingSendCard";
 import { replacedBySend, type PendingSend, type SendChoice } from "@/lib/pending-sends";
 import type { PendingSends } from "./usePendingSends";
-import type { ApprovalChoice } from "@/lib/approval";
 import { replyParts } from "@/lib/reply-parts";
 import { hasCards } from "@/lib/chat-cards";
 import type { ChatMessage, MessageAttachment } from "./types";
@@ -504,12 +504,12 @@ const MessageRow = memo(function MessageRow({
           {m.thinking && <ThinkingBlock content={m.thinking} live={live && !m.content} />}
           {said.length > 0 && <Markdown content={cleanReply(said.join("\n\n"))} agentId={agentId} profileId={profile} />}
           {waitShown && <LiveWait tools={tools} name={face?.displayName ?? null} since={since} compacting={m.compacting} status={m.status?.message} />}
-          {onApproval && onModifyApproval && m.approvals?.filter((a) => !parked || !replacedBySend(a, parked, Date.now())).map((a) => (
+          {onApproval && onModifyApproval && groupApprovals(m.approvals?.filter((a) => !parked || !replacedBySend(a, parked, Date.now()))).map(({ lead: a, ids }) => (
             <ApprovalCard
               key={a.requestId}
               approval={a}
-              onAnswer={(c) => onApproval(m.id, a.requestId, c)}
-              onModify={() => onModifyApproval(m.id, a.requestId)}
+              onAnswer={(c) => (ids.length ? ids : [a.requestId]).forEach((rid) => onApproval(m.id, rid, c))}
+              onModify={() => (ids.length ? ids : [a.requestId]).forEach((rid) => onModifyApproval(m.id, rid))}
               onRetry={request && onReply ? () => onReply(request) : undefined}
             />
           ))}

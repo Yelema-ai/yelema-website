@@ -2,14 +2,42 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { AlertTriangle, Clock, Loader2, Paperclip, RotateCcw, ShieldCheck } from "lucide-react";
-import { isOpen, timeLeft, type ApprovalChoice, type ApprovalRequest } from "@/lib/approval";
+import { approvalKind, isOpen, timeLeft, type ApprovalChoice, type ApprovalKind, type ApprovalRequest } from "@/lib/approval";
 import { boldRuns, mailPreview } from "@/lib/mail-preview";
 import { cn } from "@/lib/utils";
 
-const DONE: Record<ApprovalChoice, string> = {
-  once: "Envoyé : l’Expert poursuit.",
-  always: "Autorisé pour ce destinataire : l’Expert ne redemandera plus.",
-  deny: "Annulé : l’Expert n’a rien envoyé.",
+// Buttons and closing line by what the card asks: « Envoyer » means nothing for a routine (Leslie, 02/12).
+const WORDS: Record<ApprovalKind, { yes: string; always: string | null; done: Record<ApprovalChoice, string>; expired: string }> = {
+  send: {
+    yes: "Envoyer",
+    always: "Toujours pour ce destinataire",
+    done: {
+      once: "Envoyé : l’Expert poursuit.",
+      always: "Autorisé pour ce destinataire : l’Expert ne redemandera plus.",
+      deny: "Annulé : l’Expert n’a rien envoyé.",
+    },
+    expired: "Demande expirée : l’Expert n’a rien envoyé.",
+  },
+  routine: {
+    yes: "Autoriser",
+    always: null,
+    done: {
+      once: "Autorisé : la routine enverra seule, sans vous redemander.",
+      always: "Autorisé : la routine enverra seule, sans vous redemander.",
+      deny: "Refusé : rien n’a changé.",
+    },
+    expired: "Demande expirée : rien n’a changé.",
+  },
+  action: {
+    yes: "Autoriser",
+    always: "Toujours autoriser",
+    done: {
+      once: "Autorisé : l’Expert poursuit.",
+      always: "Autorisé : l’Expert ne redemandera plus pour cette action.",
+      deny: "Annulé : l’Expert n’a rien fait.",
+    },
+    expired: "Demande expirée : l’Expert n’a rien fait.",
+  },
 };
 
 export const approvalButton = "inline-flex min-h-11 items-center justify-center rounded-xl border px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30 disabled:opacity-50";
@@ -91,19 +119,20 @@ export function ApprovalCard({
   const sending = approval.state === "sending";
   const expired = approval.state === "expired" || (approval.state === "pending" && !open);
   const left = open && !approval.auto ? timeLeft(approval.expiresAt, Date.now()) : null;
+  const words = WORDS[approvalKind(approval.message)];
 
   return (
     <ApprovalFrame label="Accord demandé" title="Votre accord avant d’agir" message={approval.message}>
       {approval.auto && approval.state !== "pending" ? (
         <p className="mt-3 flex items-center gap-2 text-sm text-ink-2">
           {approval.state === "sending" && <Loader2 className="h-4 w-4 animate-spin" />}
-          {approval.state === "expired" ? "Demande expirée : l’Expert n’a rien envoyé." : "Accord donné depuis Envoyer."}
+          {approval.state === "expired" ? words.expired : "Accord donné depuis Envoyer."}
         </p>
       ) : approval.state === "answered" ? (
-        <p className="mt-3 text-sm text-ink-2">{DONE[approval.choice ?? "once"]}</p>
+        <p className="mt-3 text-sm text-ink-2">{words.done[approval.choice ?? "once"]}</p>
       ) : expired ? (
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <p className="text-sm text-ink-3">Demande expirée : l’Expert n’a rien envoyé.</p>
+          <p className="text-sm text-ink-3">{words.expired}</p>
           {onRetry && (
             <button type="button" onClick={onRetry} className={cn(approvalButton, "border-brand bg-brand text-on-brand hover:bg-brand/90")}>
               <RotateCcw className="mr-2 h-4 w-4" />
@@ -115,11 +144,11 @@ export function ApprovalCard({
         <div className="mt-3 flex flex-wrap gap-2">
           <button type="button" disabled={sending} onClick={() => onAnswer("once")} className={cn(approvalButton, "border-brand bg-brand text-on-brand hover:bg-brand/90")}>
             {sending && approval.choice === "once" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-            Envoyer
+            {words.yes}
           </button>
-          {approval.choices.includes("always") && (
+          {words.always && approval.choices.includes("always") && (
             <button type="button" disabled={sending} onClick={() => onAnswer("always")} className={cn(approvalButton, "border-line bg-surface text-ink hover:bg-soft")}>
-              Toujours pour ce destinataire
+              {words.always}
             </button>
           )}
           <button type="button" disabled={sending} onClick={onModify} className={cn(approvalButton, "border-line bg-surface text-ink hover:bg-soft")}>

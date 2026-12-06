@@ -99,6 +99,35 @@ export function expireOpen(list: ApprovalRequest[] | undefined): ApprovalRequest
 
 export const isOpen = (a: ApprovalRequest, now = Date.now()): boolean => a.state === "pending" && now < a.expiresAt;
 
+/** What a card is about, for its buttons and its closing line: a sending, a routine's right to send, or another action. */
+export type ApprovalKind = "send" | "routine" | "action";
+
+const ROUTINE = /^(?:Laisser la routine|Ne plus laisser la routine|Changer les routines)\b/;
+const SENDING = /^(?:Envoyer|Écrire|Répondre|Transférer|Réagir)\b/;
+
+export function approvalKind(message: string): ApprovalKind {
+  const head = message.trim().split("\n")[0].trim();
+  if (ROUTINE.test(head)) return "routine";
+  return SENDING.test(head) ? "send" : "action";
+}
+
+/**
+ * The cards of one reply, those asking the same thing made one (Leslie, 02/12: « une demande 2 fois sur la même
+ * chose ! »): two tool calls of one turn may each wait for the same agreement. The card shown is the first one
+ * still open, else the first; an answer goes to every open request of the group.
+ */
+export function groupApprovals(list: readonly ApprovalRequest[] | undefined, now = Date.now()): { lead: ApprovalRequest; ids: string[] }[] {
+  const groups = new Map<string, ApprovalRequest[]>();
+  for (const a of list ?? []) {
+    const k = a.message.trim();
+    groups.set(k, [...(groups.get(k) ?? []), a]);
+  }
+  return [...groups.values()].map((g) => ({
+    lead: g.find((a) => isOpen(a, now)) ?? g.find((a) => a.state === "sending") ?? g[0],
+    ids: g.filter((a) => isOpen(a, now)).map((a) => a.requestId),
+  }));
+}
+
 /** The member's answer, once the instance replied: 409 means the request no longer waits. */
 export function answerOutcome(status: number): ApprovalState | "error" {
   if (status >= 200 && status < 300) return "answered";
