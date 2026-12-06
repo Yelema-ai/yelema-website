@@ -1,5 +1,6 @@
 import { mediaTags } from "./media-tags.ts";
 import { withoutTaskSheet } from "./kanban-notice.ts";
+import { withoutSalonContext } from "./salon-runs.ts";
 
 // The instance's own failure text is technical and in English: the member reads a French sentence.
 // A known cause gets its own; anything else keeps the caller's generic one.
@@ -87,7 +88,8 @@ const STOP_DETAILS = /^\s*details:/i;
  * order to it (« [System: Your previous response was truncated…] », Leslie 26/10), never theirs.
  */
 export function cleanUserMessage(text: string): string {
-  const kept = text.split("\n").filter((line) => !RUNTIME_LINES.some((re) => re.test(line)));
+  // A salon's request carries the salon's last messages for the Expert (salon-runs): the member wrote the rest.
+  const kept = withoutSalonContext(text).split("\n").filter((line) => !RUNTIME_LINES.some((re) => re.test(line)));
   return kept.join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 

@@ -8,7 +8,12 @@ import { apiFetch, ApiFetchError } from "@/lib/api";
 import { salonPath } from "@/lib/api-paths";
 import { remember, whenKept } from "@/lib/client-cache";
 import { optimistic } from "@/lib/optimistic";
-import { conversationName, facesOf, isSalonName, labelsOf, myExpertsIn, myMember, participants, working, type BuzzOverview } from "@/lib/buzz";
+import { conversationName, facesOf, isSalonName, labelsOf, myExpertsIn, myMember, participants, shortName, silent, working, type BuzzEntry, type BuzzOverview } from "@/lib/buzz";
+import { ANSWER_WAIT_MS, EXPERT_TAG, RUN_TAG, readRuns, salonPrompt, writeRuns, type SalonRun } from "@/lib/salon-runs";
+import { urlProfile } from "@/lib/expert-tabs";
+import { useExpertsContext } from "@/components/experts/ExpertsProvider";
+import { SalonExpertRun } from "@/components/messaging/SalonExpertRun";
+import type { Expert } from "@/lib/types";
 import { deviceKey, rememberedRelay, storedKey } from "@/lib/buzz-keys";
 import { reconnectDelay } from "@/lib/instance-events";
 import { BuzzConnection, conversations, follow, openDirect, refusalText, sendMessage, watchLast, watchRosters, withMessage, type Conversation, type Message } from "@/lib/buzz-relay";
@@ -88,6 +93,21 @@ export function Messaging() {
   const dialer = useRef<{ url: string; secret: Uint8Array; dialing: boolean; stopped: boolean } | null>(null);
   const shown = useRef<string | null>(null);
   const { marks, mark } = useChatMarks();
+  // My requests to my Experts in salons, run in their chat (salon-runs) until their answer is posted.
+  const { experts } = useExpertsContext();
+  const [runs, setRunsState] = useState<SalonRun[]>([]);
+  useEffect(() => setRunsState(readRuns()), []);
+  const setRuns = useCallback((next: (r: SalonRun[]) => SalonRun[]) => setRunsState((r) => {
+    const all = next(r);
+    writeRuns(all);
+    return all;
+  }), []);
+  // The clock of « n'a pas répondu »: read again every 30 s.
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setClock(Date.now()), 30_000);
+    return () => clearInterval(t);
+  }, []);
 
   const labels = useMemo(() => labelsOf(overview?.annuaire ?? []), [overview]);
   const mine = useMemo(() => [...(overview?.appareils.map((d) => d.cle) ?? []), ...(me ? [me] : [])], [overview, me]);
@@ -244,9 +264,12 @@ export function Messaging() {
     for (const c of list ?? []) {
       const m = lasts[c.id];
       if (!m) continue;
-      const who = mine.includes(m.author) ? "Vous" : (labels.get(m.author) ?? "").replace(/ \((?:de |d’|d')[^)]*\)$/, "");
+      // An answer relayed for my Expert (salon-runs) reads from the Expert, not « Vous ».
+      const by = m.expert ?? m.author;
+      const own = !m.expert && mine.includes(m.author);
+      const who = own ? "Vous" : (labels.get(by) ?? "").replace(/ \((?:de |d’|d')[^)]*\)$/, "");
       const text = excerpt(m.text.replace(/[`*_>#]/g, ""), 90);
-      out.set(c.id, { at: m.at, text: who && isSalon(c) ? `${who} : ${text}` : mine.includes(m.author) ? `Vous : ${text}` : text, unread: Boolean(seen) && !mine.includes(m.author) && m.at > (seen?.[c.id] ?? seen?.__since ?? 0) && c.id !== open });
+      out.set(c.id, { at: m.at, text: who && isSalon(c) ? `${who} : ${text}` : own ? `Vous : ${text}` : text, unread: Boolean(seen) && !mine.includes(m.author) && m.at > (seen?.[c.id] ?? seen?.__since ?? 0) && c.id !== open });
     }
     return out;
   }, [list, lasts, mine, labels, isSalon, seen, open]);
@@ -312,7 +335,16 @@ export function Messaging() {
   }, [salonOpen]);
   const directory = useMemo(() => overview?.annuaire ?? [], [overview]);
   const askable = useMemo(() => (current && isSalon(current) ? myExpertsIn(directory, mine, current.members) : []), [current, isSalon, directory, mine]);
-  const busy = useMemo(() => working(thread ?? [], mine, askable), [thread, mine, askable]);
+  // An Expert of the directory as this member's own installed Expert (its profile, or the member's copy of it).
+  const expertOf = useCallback((e: BuzzEntry): Expert | null => {
+    if (!e.profil) return null;
+    const key = urlProfile(e.profil);
+    return experts.find((x) => x.profileId === e.profil || urlProfile(x.profileId) === key || x.catalogueKey === key) ?? null;
+  }, [experts]);
+  const salonRuns = useMemo(() => runs.filter((r) => r.salon === open && !r.posted), [runs, open]);
+  const running = useCallback((e: BuzzEntry) => salonRuns.some((r) => e.cles.includes(r.key)), [salonRuns]);
+  const busy = useMemo(() => working(thread ?? [], mine, askable, clock, ANSWER_WAIT_MS).filter((e) => !running(e)), [thread, mine, askable, clock, running]);
+  const quiet = useMemo(() => silent(thread ?? [], mine, askable, clock, ANSWER_WAIT_MS).filter((e) => !running(e) && expertOf(e)), [thread, mine, askable, clock, running, expertOf]);
   const candidates = useMemo(() => {
     if (!current) return [];
     const all = candidatesOf(directory, current.members, myMember(directory, mine), mine);
@@ -321,13 +353,44 @@ export function Messaging() {
     return isSalon(current) ? [...groupCandidates(directory, current.members, myMember(directory, mine), mine), ...all] : all.map((c) => ({ ...c, mine: false }));
   }, [current, directory, mine, isSalon]);
 
+  // A request to my Experts in a salon runs in their chat, like a conversation; the salon gets the final answer.
+  function startRun(e: BuzzEntry, asked: { id: string; at: number; text: string }) {
+    const x = expertOf(e);
+    const key = e.cles.find((k) => current?.members.includes(k)) ?? e.cles[0];
+    if (!x || !current || !key) return false;
+    const self = directory.find((d) => d.type === "personne" && d.cles.length > 0 && d.cles.every((k) => mine.includes(k)));
+    const who = (k: string) => (mine.includes(k) ? (self?.nom ?? "Moi") : (labels.get(k) ?? "Quelqu'un"));
+    const prompt = salonPrompt({
+      salon: nameOf(current),
+      people: [...(self ? [self.nom] : []), ...participants(current.members, mine, labels).filter((n) => n !== "vous" && n !== self?.nom)],
+      recent: (thread ?? []).filter((m) => m.id !== asked.id).map((m) => ({ who: m.expert ? who(m.expert) : who(m.author), at: m.at, text: m.text })).concat({ who: self?.nom ?? "Moi", at: asked.at, text: asked.text }),
+      request: asked.text,
+      handles: [e.nom, shortName(e.nom)],
+    });
+    const run: SalonRun = { salon: current.id, agentId: x.agentId, profileId: x.profileId, key, asked: asked.id, askedAt: asked.at, prompt, sent: false, posted: false };
+    setRuns((r) => [...r.filter((o) => !(o.salon === run.salon && o.key === run.key)), run]);
+    return true;
+  }
+
+  async function postAnswer(run: SalonRun, text: string): Promise<boolean> {
+    const c = relay.current;
+    if (!c) return false;
+    const asked = (open === run.salon ? thread : null)?.find((m) => m.id === run.asked);
+    const target = asked ?? { id: run.asked, root: null, replyTo: null };
+    const r = await sendMessage(c, run.salon, text, target, [], open === run.salon ? (thread ?? []) : [], [[EXPERT_TAG, run.key]]).catch((e: Error) => ({ ok: false, message: e.message }));
+    if (!r.ok) toast.error(refusalText(r.message));
+    return r.ok;
+  }
+
   async function send(text: string, mentions: string[], replyTo: Message | null): Promise<boolean> {
     const c = relay.current;
     if (!c || !open) return false;
     setSending(true);
     try {
-      const r = await sendMessage(c, open, text, replyTo, mentions, thread ?? []);
+      const asked = askable.filter((e) => mentions.some((k) => e.cles.includes(k)) && expertOf(e));
+      const r = await sendMessage(c, open, text, replyTo, mentions, thread ?? [], asked.length ? [RUN_TAG] : []);
       if (!r.ok) throw new Error(refusalText(r.message));
+      for (const e of asked) startRun(e, { id: r.id, at: Math.floor(Date.now() / 1000), text });
       const recipients = (current?.members ?? []).filter((k) => !mine.includes(k));
       void apiFetch("/api/buzz/sent", { method: "POST", body: JSON.stringify({ kind: replyTo ? "reply" : current && isSalon(current) ? "salon" : "dm", recipients }) }).catch(() => undefined);
       return true;
@@ -467,6 +530,15 @@ export function Messaging() {
           failed={threadFailed}
           onRetry={() => void reload()}
           busy={busy}
+          silent={quiet}
+          onAskAgain={(e) => {
+            const asked = [...(thread ?? [])].reverse().find((m) => mine.includes(m.author) && !m.expert && m.mentions.some((k) => e.cles.includes(k)));
+            if (asked) startRun(e, asked);
+          }}
+          runs={salonRuns.flatMap((run) => {
+            const x = experts.find((y) => y.profileId === run.profileId);
+            return x ? [<SalonExpertRun key={`${run.salon}:${run.key}`} run={run} expert={x} onUpdate={(n) => setRuns((r) => r.map((o) => (o.salon === n.salon && o.key === n.key ? n : o)))} onAnswer={postAnswer} onDrop={(d) => setRuns((r) => r.filter((o) => !(o.salon === d.salon && o.key === d.key)))} />] : [];
+          })}
           candidates={candidates}
           sending={sending}
           onSend={send}
