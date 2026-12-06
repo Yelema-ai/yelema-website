@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Loader2, RotateCw } from "lucide-react";
+import { RotateCw } from "lucide-react";
 import type RFB from "@novnc/novnc";
 import type { ScreencastClient } from "@/lib/screencast-client";
 
@@ -225,26 +225,42 @@ export function ComputerProvider({ agentId, children }: { agentId: string | null
 }
 
 // A place that shows the live screen (the panel, the large view). Sized by `className`.
+// Past this, still no picture: say it is slow and offer a new try, never an endless « Connexion… » (OpenBot's
+// start screen, Leslie 03/12).
+const START_GRACE_MS = 90_000;
+
 export function ComputerScreen({ className }: { className?: string }) {
   const { attach, status, retry } = useComputer();
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => attach(ref.current!), [attach]);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (status !== "connecting") return;
+    const t = setTimeout(() => setSlow(true), START_GRACE_MS);
+    return () => clearTimeout(t);
+  }, [status]);
   return (
     <div className={cn("relative overflow-hidden bg-soft", className)}>
       <div ref={ref} className="absolute inset-0" />
       {status !== "live" && (
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-soft px-4 text-center text-sm text-ink-3">
-          {status === "lost" ? (
+          {status === "lost" || slow ? (
             <>
-              <p>L’écran de cet ordinateur ne répond pas pour l’instant.</p>
+              <p className="font-semibold text-ink">{slow ? "L’ordinateur met plus de temps que d’habitude." : "L’écran de cet ordinateur ne répond pas pour l’instant."}</p>
+              <p>Réessayez dans un instant. Votre Expert continue de travailler pendant ce temps.</p>
               <Button variant="outline" size="sm" onClick={retry}>
                 <RotateCw /> Réessayer
               </Button>
             </>
           ) : (
-            <>
-              <Loader2 className="h-5 w-5 animate-spin" /> Connexion à l’ordinateur…
-            </>
+            <div role="status" className="flex w-full max-w-[260px] flex-col items-center gap-2">
+              <p className="font-semibold text-ink">Démarrage de l’ordinateur</p>
+              <p>Le premier démarrage prend environ une minute.</p>
+              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-line">
+                <div className="h-full w-1/3 animate-[computer-start_1.4s_ease-in-out_infinite] rounded-full bg-brand" />
+              </div>
+            </div>
           )}
         </div>
       )}

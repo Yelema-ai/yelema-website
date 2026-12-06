@@ -128,6 +128,12 @@ export const SILENT_RUN_LABEL = "Rien à signaler : la routine n’a rien envoy�
 // Hermes names a run's conversation "<routine name> · Oct 16 09:00" and its id "cron_<routine>_<time>".
 const RUN_TITLE_DATE = / · [A-Z][a-z]{2} \d{1,2} \d{2}:\d{2}( #\d+)?$/;
 
+/** Whether a title is the one Hermes gives a run (« <routine> · Dec 5 09:30 ») or its preamble, not words of its own. */
+export function isRunTitle(title: string | null | undefined): boolean {
+  const t = (title ?? "").trim();
+  return !t || RUN_TITLE_DATE.test(t) || t.startsWith("[IMPORTANT:");
+}
+
 export interface SessionHint {
   id: string;
   title?: string | null;

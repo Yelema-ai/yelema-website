@@ -1,6 +1,8 @@
 "use client";
 
+import { isProposal, proposalLabel } from "@/lib/proposals";
 import { AiNotice } from "@/components/chat/AiNotice";
+import { ApprovalAllowances } from "@/components/chat/ApprovalAllowances";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRight, Loader2, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
@@ -233,9 +235,9 @@ export function ChatView({
   // Memoized so the per-token re-renders during streaming don't re-scan the thread list.
   const activeTitle = useMemo(
     () => {
-      // A routine's run is titled by the routine, as in the list, never by Hermes's instructions.
+      // A proposal is titled by its subject (else its routine), as in the list, never by Hermes's instructions.
       const s = sessions.find((x) => x.session_id === activeSessionId);
-      return (s?.routine ?? s?.title)?.trim();
+      return (s && isProposal(s) ? proposalLabel(s) : s?.routine ?? s?.title)?.trim();
     },
     [sessions, activeSessionId]
   );
@@ -438,6 +440,12 @@ export function ChatView({
               <ArrowRight className="size-[18px]" />
             </span>
           </button>
+        )}
+        {!centered && (
+          <ApprovalAllowances
+            messages={messages}
+            onRevoke={(line) => void send(`Ne fais plus sans me demander : ${line}`)}
+          />
         )}
         <ChatComposer
           agentId={agentId}

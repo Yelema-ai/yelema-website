@@ -6,7 +6,6 @@ import { paletteOf, type MinutesPalette } from "./minutes-palette.ts";
 import type { Byline } from "./record.ts";
 
 export interface MinutesEmailContext {
-  link: string;
   origin: string;
   timeZone: string;
   appName: string;
@@ -156,9 +155,6 @@ export function minutesEmailHtml(minutes: MeetingMinutes, meeting: FrameMeeting,
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table></td></tr>`
       : ""
   }
-  <tr><td align="center" style="padding:20px 32px 8px 32px;">
-    <a href="${esc(ctx.link)}" style="display:inline-block;background:${C.main};color:#ffffff;${F}font-size:15px;font-weight:600;text-decoration:none;padding:13px 26px;border-radius:999px;">Ouvrir le compte rendu complet</a>
-  </td></tr>
   ${signature}
 </table>
 </td></tr></table>
