@@ -69,11 +69,26 @@ export function myExpertsIn(directory: BuzzEntry[], mine: string[], members: str
   return me ? directory.filter((e) => e.type === "expert" && e.membre === me && e.cles.some((k) => members.includes(k))) : [];
 }
 
-/** Experts still on a request: mentioned by me in a message they have not answered since. */
-export function working(thread: { author: string; at: number; mentions: string[] }[], mine: string[], experts: BuzzEntry[]): BuzzEntry[] {
+type Said = { id?: string; author: string; at: number; mentions: string[]; expert?: string | null };
+/** My last request to an Expert it has not answered since (an answer the app relayed for it counts), or undefined. */
+export function pendingAsk<T extends Said>(thread: T[], mine: string[], e: BuzzEntry): T | undefined {
+  const asked = thread.filter((m) => mine.includes(m.author) && !m.expert && m.mentions.some((k) => e.cles.includes(k))).at(-1);
+  return asked && !thread.some((m) => m.at >= asked.at && (e.cles.includes(m.author) || (m.expert != null && e.cles.includes(m.expert)))) ? asked : undefined;
+}
+
+/** Experts still on a request: mentioned by me in a message they have not answered since, for `waitMs` at most. */
+export function working(thread: Said[], mine: string[], experts: BuzzEntry[], now = Date.now(), waitMs = Infinity): BuzzEntry[] {
   return experts.filter((e) => {
-    const asked = thread.filter((m) => mine.includes(m.author) && m.mentions.some((k) => e.cles.includes(k))).at(-1);
-    return asked !== undefined && !thread.some((m) => m.at >= asked.at && e.cles.includes(m.author));
+    const asked = pendingAsk(thread, mine, e);
+    return asked !== undefined && now - asked.at * 1000 <= waitMs;
+  });
+}
+
+/** Experts asked more than `waitMs` ago, still without an answer: the thread says so, with « Relancer ». */
+export function silent(thread: Said[], mine: string[], experts: BuzzEntry[], now = Date.now(), waitMs: number): BuzzEntry[] {
+  return experts.filter((e) => {
+    const asked = pendingAsk(thread, mine, e);
+    return asked !== undefined && now - asked.at * 1000 > waitMs;
   });
 }
 

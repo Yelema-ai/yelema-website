@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { conversationName, isSalonName, labelsOf, myExpertsIn, participants, peopleOf, salonPeople, salonRoster, shortName, startsRun, withPhotos, working, type BuzzEntry } from "./buzz.ts";
+import { conversationName, isSalonName, labelsOf, myExpertsIn, participants, peopleOf, salonPeople, salonRoster, shortName, startsRun, withPhotos, working, silent, type BuzzEntry } from "./buzz.ts";
 
 const k = (c: string) => c.repeat(64);
 const directory: BuzzEntry[] = [
@@ -51,6 +51,18 @@ test("salon : un Expert « travaille » tant qu'il n'a pas répondu à ma derni�
   assert.deepEqual(working([ask], [k("d")], [dj]).length, 1);
   assert.deepEqual(working([ask, { author: k("e"), at: 12, mentions: [] }], [k("d")], [dj]).length, 0);
   assert.deepEqual(working([{ author: k("a"), at: 10, mentions: [k("e")] }], [k("d")], [dj]).length, 0, "la mention d'un collègue ne la fait pas travailler");
+});
+
+test("salon : une réponse relayée par l'app pour l'Expert compte, et une demande sans réponse depuis 10 min le dit", () => {
+  const dj: BuzzEntry = { nom: "Djénéba (de Selim)", type: "expert", membre: "21", cles: [k("e")] };
+  const ask = { author: k("d"), at: 1000, mentions: [k("e")] };
+  const relayed = { author: k("d"), at: 1100, mentions: [], expert: k("e") };
+  assert.equal(working([ask, relayed], [k("d")], [dj]).length, 0, "réponse posée de mon appareil au nom de Djénéba");
+  const t = 1000 * 1000;
+  assert.equal(working([ask], [k("d")], [dj], t + 9 * 60_000, 10 * 60_000).length, 1);
+  assert.equal(working([ask], [k("d")], [dj], t + 11 * 60_000, 10 * 60_000).length, 0, "plus de « travaille » sans fin");
+  assert.equal(silent([ask], [k("d")], [dj], t + 11 * 60_000, 10 * 60_000).length, 1);
+  assert.equal(silent([ask, relayed], [k("d")], [dj], t + 11 * 60_000, 10 * 60_000).length, 0);
 });
 
 test("participants d'un salon : par personne, soi en tête, l'Expert d'un absent sous son nom", () => {

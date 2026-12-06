@@ -1,0 +1,95 @@
+"use client";
+
+import { useEffect, useMemo, useRef } from "react";
+import Link from "next/link";
+import { ArrowUpRight, RotateCcw } from "lucide-react";
+import { useChat } from "@/components/chat/useChat";
+import { ChatMessages } from "@/components/chat/ChatMessages";
+import { ThreadOnlyChat } from "@/components/chat/ChatProvider";
+import { agentTabPath } from "@/lib/expert-tabs";
+import { keepSession, salonAnswer, sessionFor, type SalonRun } from "@/lib/salon-runs";
+import type { Expert } from "@/lib/types";
+
+// My request to one of my Experts in a salon, run in its own chat (salon-runs): the same bubbles as a conversation
+// (steps live, cards, files, approvals), under my message. Its final answer is posted in the salon, then this goes.
+
+interface Props {
+  run: SalonRun;
+  expert: Expert;
+  /** The run's state changed (sent, its conversation, posted): kept on this device. */
+  onUpdate: (run: SalonRun) => void;
+  /** Posts the answer in the salon from the Expert; true once the relay took it. */
+  onAnswer: (run: SalonRun, text: string) => Promise<boolean>;
+  onDrop: (run: SalonRun) => void;
+}
+
+export function SalonExpertRun(p: Props) {
+  const session = useMemo(() => sessionFor(p.run.salon, p.run.profileId), [p.run.salon, p.run.profileId]);
+  const runRef = useRef(p.run);
+  runRef.current = p.run;
+  const { messages, isStreaming, loadingHistory, error, send } = useChat({
+    agentId: p.run.agentId,
+    profile: p.run.profileId,
+    sessionId: session,
+    onSessionCreated: (id) => keepSession(p.run.salon, p.run.profileId, id),
+  });
+
+  // Sent once, after the conversation's past is read (else the read would cover the new turn). In a timer cleared
+  // on cleanup: React's double mount in development would otherwise stop the first send and skip the second.
+  const sending = useRef(false);
+  useEffect(() => {
+    if (p.run.sent || loadingHistory || sending.current) return;
+    const t = setTimeout(() => {
+      sending.current = true;
+      send(p.run.prompt);
+      p.onUpdate({ ...runRef.current, sent: true });
+    }, 0);
+    return () => clearTimeout(t);
+  }, [p, loadingHistory, send]);
+
+  // This request's turn: what follows its own message in the conversation.
+  const turn = useMemo(() => {
+    const start = messages.findLastIndex((m) => m.role === "user");
+    return start < 0 ? [] : messages.slice(start + 1);
+  }, [messages]);
+  const answer = turn.findLast((m) => m.role === "assistant")?.content ?? "";
+
+  const posting = useRef(false);
+  useEffect(() => {
+    if (!p.run.sent || p.run.posted || isStreaming || loadingHistory || !answer.trim() || posting.current) return;
+    const text = salonAnswer(answer);
+    if (!text) return;
+    posting.current = true;
+    void p.onAnswer(runRef.current, text).then((ok) => {
+      posting.current = false;
+      if (ok) p.onDrop(runRef.current);
+    });
+  }, [p, isStreaming, loadingHistory, answer]);
+
+  const open = session ? `${agentTabPath(p.run.agentId, "chat", p.run.profileId)}?session=${encodeURIComponent(session)}` : null;
+  const name = p.expert.displayName;
+  return (
+    <li className="mt-4 list-none" aria-live="polite">
+      <ThreadOnlyChat agentId={p.run.agentId} profile={p.run.profileId} sessionId={session}>
+        <div>
+          <ChatMessages messages={turn.length ? turn : [{ id: `wait-${p.run.asked}`, role: "assistant", content: "" }]} isStreaming={isStreaming || !p.run.sent || turn.length === 0} face={p.expert} driveFolder={p.expert.driveFolder ?? null} />
+        </div>
+      </ThreadOnlyChat>
+      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 pl-10 text-[12.5px] text-ink-3">
+        {error && (
+          <>
+            <span role="alert" className="text-danger">{error}</span>
+            <button type="button" onClick={() => send(p.run.prompt)} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold text-brand-ink hover:bg-soft">
+              <RotateCcw className="size-3.5" />Relancer
+            </button>
+          </>
+        )}
+        {open && (
+          <Link href={open} className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-semibold text-ink-2 hover:bg-soft hover:text-ink">
+            Continuer avec {name} en conversation<ArrowUpRight className="size-3.5" />
+          </Link>
+        )}
+      </div>
+    </li>
+  );
+}
