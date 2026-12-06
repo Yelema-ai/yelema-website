@@ -160,7 +160,7 @@ const MAX_NOTES = 30;
 
 /** Keeps what a notice said, for the bell: the newest event of each conversation, 30 at most. */
 export function remember(s: ActivityState, n: Pick<Notice, "key" | "kind">, text: string, routine: string | null, at: number, silent = false): ActivityState {
-  const notes = { ...s.notes, [n.key]: { at, kind: n.kind, text: n.kind === "routine" ? "" : excerpt(text), routine, ...(silent ? { silent } : {}) } };
+  const notes = { ...s.notes, [n.key]: { at, kind: n.kind, text: excerpt(text), routine, ...(silent ? { silent } : {}) } };
   const kept = Object.entries(notes)
     .sort((a, b) => b[1].at - a[1].at)
     .slice(0, MAX_NOTES);

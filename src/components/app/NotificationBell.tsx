@@ -1,5 +1,6 @@
 "use client";
 
+import { proposalBody, proposalTitle } from "@/lib/proposals";
 import Link from "next/link";
 import { AlertTriangle, Bell, CheckCheck, MessageSquare, Repeat, SquarePen, type LucideIcon } from "lucide-react";
 import { useNotifications, usePendingApprovals } from "@/components/activity/ActivityProvider";
@@ -92,7 +93,7 @@ export function NotificationBell() {
               const name = company ? "Chat d’entreprise" : who.displayName;
               const title =
                 i.kind === "routine"
-                  ? routineDoneTitle(i.routine, i.silent)
+                  ? i.silent ? routineDoneTitle(i.routine, true) : proposalTitle(name, i.routine)
                   : i.kind === "failed"
                     ? isAccountToTopUp(i.text)
                       ? "Votre compte d’IA est à recharger"
@@ -100,7 +101,8 @@ export function NotificationBell() {
                     : company
                       ? "Le chat d’entreprise a répondu"
                       : `${who.displayName} a répondu`;
-              const detail = i.kind === "routine" ? name : i.text;
+              // A proposal says what it brings up, else the routine it comes from.
+              const detail = i.kind === "routine" ? (i.silent ? name : proposalBody(name, i.text, i.routine) || name) : i.text;
               const kind = KINDS[i.kind];
               return (
                 <DropdownMenuItem

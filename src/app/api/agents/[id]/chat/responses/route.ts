@@ -7,6 +7,7 @@ import { busyResponseId, BUSY_CODE } from "@/lib/turn-busy";
 import { messageKeyOf } from "@/lib/turn-idempotency";
 import { FILES_ONLY_PROMPT } from "@/lib/types";
 import { upstreamErrorMessage } from "../../_helpers";
+import { SPACE_RESTARTING, TURN_FAILED } from "@/lib/chat-errors";
 
 type Ctx = { params: Promise<{ id: string }> };
 
@@ -94,7 +95,9 @@ export async function POST(request: Request, { params }: Ctx) {
         if (rid) return Response.json({ error: { code: BUSY_CODE, message: "Votre expert termine sa réponse précédente.", response_id: rid } }, { status: 409 });
         return apiError("Votre expert termine sa réponse précédente. Patientez un instant, puis réessayez.", 409, "upstream_error");
       }
-      const message = await upstreamErrorMessage(upstream, "chat/responses", "Votre expert n’a pas pu répondre. Réessayez dans un instant.");
+      // The instance restarts or boots (an update): said so, with the minute it takes (Leslie, 05/12).
+      const restarting = [502, 503, 504].includes(upstream.status);
+      const message = await upstreamErrorMessage(upstream, "chat/responses", restarting ? SPACE_RESTARTING : TURN_FAILED);
       // An instance too old for profiles refuses the field instead of silently using the default home.
       if (profile !== DEFAULT_PROFILE && upstream.status === 400) {
         throw new ApiError(502, "profile_unsupported", "Cet espace doit être mis à jour pour parler à cet expert. Contactez Yelema.");
