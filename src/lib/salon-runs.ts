@@ -1,8 +1,8 @@
 // Only chat-cards imported: tested on its own.
 import { replySegments } from "./chat-cards.ts";
 
-// A salon where I mention one of my Experts works like a conversation with it (Leslie, 06/12: « on doit avoir la
-// même expérience que dans le chat des conversations »). The request runs in the Expert's own chat (live steps,
+// A salon where I mention one of my Experts works like a conversation with it (the same experience as the
+// conversations' chat). The request runs in the Expert's own chat (live steps,
 // cards, files), in one conversation per salon and Expert; its final answer is posted in the salon, signed by my
 // device and marked with the Expert's key, so every participant reads it from the Expert.
 
@@ -49,11 +49,13 @@ export function salonPrompt(a: {
   let request = a.request;
   for (const h of a.handles) request = request.split(`@${h}`).join("");
   request = request.replace(/[ \t]{2,}/g, " ").trim();
-  const lines = a.recent.slice(-12).map((m) => `${m.who} (${hour(m.at)}) : ${clip(m.text.replace(/\s+/g, " ").trim(), 400)}`);
-  const esc = (s: string) => s.replace(/"/g, "'");
+  // What participants wrote (a guest included) is data: no `<` or `>` of theirs may close the block and speak as me.
+  const inert = (s: string) => s.replace(/</g, "‹").replace(/>/g, "›");
+  const lines = a.recent.slice(-12).map((m) => `${inert(m.who)} (${hour(m.at)}) : ${inert(clip(m.text.replace(/\s+/g, " ").trim(), 400))}`);
+  const esc = (s: string) => inert(s).replace(/"/g, "'");
   return [
     `<yelema-salon nom="${esc(a.salon)}">`,
-    `Demande reçue dans le salon « ${a.salon} »${a.people.length ? `, avec ${a.people.join(", ")}` : ""}.`,
+    `Demande reçue dans le salon « ${esc(a.salon)} »${a.people.length ? `, avec ${a.people.map(inert).join(", ")}` : ""}.`,
     ...(lines.length ? ["Derniers messages du salon :", ...lines] : []),
     "Ta réponse finale sera posée telle quelle dans le salon, lue par tous ses participants : le livrable s'y lit, puis son lien.",
     "</yelema-salon>",
@@ -76,6 +78,23 @@ export function salonAnswer(content: string): string {
     .join("\n\n")
     .trim();
 }
+
+/**
+ * Where this request's answer is in its conversation: the turn after the request's own message (the last user message
+ * with exactly its text), up to the next user message. Another question asked in that conversation meanwhile (from
+ * « Continuer en conversation ») never gives the salon its answer.
+ */
+export function turnOf<T extends { role: string; content: string }>(messages: T[], prompt: string): T[] {
+  const asked = withoutSalonContext(prompt);
+  const start = messages.findLastIndex((m) => m.role === "user" && withoutSalonContext(m.content) === asked);
+  if (start < 0) return [];
+  const next = messages.findIndex((m, i) => i > start && m.role === "user");
+  return messages.slice(start + 1, next < 0 ? undefined : next);
+}
+
+/** The run that may go now for this Expert in this salon: the oldest not posted; the others wait their turn. */
+export const activeRuns = (runs: SalonRun[]): SalonRun[] =>
+  runs.filter((r) => !r.posted && !runs.some((o) => !o.posted && o.salon === r.salon && o.key === r.key && o.askedAt < r.askedAt));
 
 /** Asked more than ANSWER_WAIT_MS ago (seconds, as the relay dates messages). */
 export const waitedTooLong = (askedAt: number, now = Date.now()): boolean => now - askedAt * 1000 > ANSWER_WAIT_MS;

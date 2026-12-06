@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, RotateCcw } from "lucide-react";
 import { useChat } from "@/components/chat/useChat";
 import { ChatMessages } from "@/components/chat/ChatMessages";
 import { ThreadOnlyChat } from "@/components/chat/ChatProvider";
 import { agentTabPath } from "@/lib/expert-tabs";
-import { keepSession, salonAnswer, sessionFor, type SalonRun } from "@/lib/salon-runs";
+import { keepSession, salonAnswer, sessionFor, turnOf, type SalonRun } from "@/lib/salon-runs";
 import type { Expert } from "@/lib/types";
 
 // My request to one of my Experts in a salon, run in its own chat (salon-runs): the same bubbles as a conversation
@@ -24,14 +24,18 @@ interface Props {
 }
 
 export function SalonExpertRun(p: Props) {
-  const session = useMemo(() => sessionFor(p.run.salon, p.run.profileId), [p.run.salon, p.run.profileId]);
+  // State, not a memo: the conversation made by the first request shows « Continuer en conversation » right away.
+  const [session, setSession] = useState(() => sessionFor(p.run.salon, p.run.profileId));
   const runRef = useRef(p.run);
   runRef.current = p.run;
   const { messages, isStreaming, loadingHistory, error, send } = useChat({
     agentId: p.run.agentId,
     profile: p.run.profileId,
     sessionId: session,
-    onSessionCreated: (id) => keepSession(p.run.salon, p.run.profileId, id),
+    onSessionCreated: (id) => {
+      keepSession(p.run.salon, p.run.profileId, id);
+      setSession(id);
+    },
   });
 
   // Sent once, after the conversation's past is read (else the read would cover the new turn). In a timer cleared
@@ -47,24 +51,29 @@ export function SalonExpertRun(p: Props) {
     return () => clearTimeout(t);
   }, [p, loadingHistory, send]);
 
-  // This request's turn: what follows its own message in the conversation.
-  const turn = useMemo(() => {
-    const start = messages.findLastIndex((m) => m.role === "user");
-    return start < 0 ? [] : messages.slice(start + 1);
-  }, [messages]);
+  // This request's turn: after its own message, up to the next one (never the answer to another question).
+  const turn = useMemo(() => turnOf(messages, p.run.prompt), [messages, p.run.prompt]);
   const answer = turn.findLast((m) => m.role === "assistant")?.content ?? "";
 
+  // The relay down: tried again a minute later, not at every render.
   const posting = useRef(false);
+  const failedAt = useRef(0);
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     if (!p.run.sent || p.run.posted || isStreaming || loadingHistory || !answer.trim() || posting.current) return;
+    if (Date.now() - failedAt.current < 60_000) return;
     const text = salonAnswer(answer);
     if (!text) return;
     posting.current = true;
     void p.onAnswer(runRef.current, text).then((ok) => {
       posting.current = false;
       if (ok) p.onDrop(runRef.current);
+      else {
+        failedAt.current = Date.now();
+        setTimeout(() => setRetry((n) => n + 1), 60_000);
+      }
     });
-  }, [p, isStreaming, loadingHistory, answer]);
+  }, [p, isStreaming, loadingHistory, answer, retry]);
 
   const open = session ? `${agentTabPath(p.run.agentId, "chat", p.run.profileId)}?session=${encodeURIComponent(session)}` : null;
   const name = p.expert.displayName;

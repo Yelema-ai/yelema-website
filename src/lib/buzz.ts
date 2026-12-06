@@ -69,6 +69,19 @@ export function myExpertsIn(directory: BuzzEntry[], mine: string[], members: str
   return me ? directory.filter((e) => e.type === "expert" && e.membre === me && e.cles.some((k) => members.includes(k))) : [];
 }
 
+/**
+ * An answer the app relayed for an Expert (salon-runs, tag `expert`) reads from that Expert only when a device of the
+ * member who owns it posted it: anyone else's tag is ignored, the message stays theirs.
+ */
+export function relayedFor(directory: BuzzEntry[], m: { author: string; expert?: string | null }): boolean {
+  const e = m.expert ? directory.find((d) => d.type === "expert" && d.cles.includes(m.expert as string)) : undefined;
+  return Boolean(e) && directory.some((d) => d.type === "personne" && d.membre === e?.membre && d.cles.includes(m.author));
+}
+
+/** The message as the thread may show it: an `expert` tag nobody vouches for is dropped. */
+export const vouched = <T extends { author: string; expert?: string | null }>(directory: BuzzEntry[], m: T): T =>
+  m.expert && !relayedFor(directory, m) ? { ...m, expert: null } : m;
+
 type Said = { id?: string; author: string; at: number; mentions: string[]; expert?: string | null };
 /** My last request to an Expert it has not answered since (an answer the app relayed for it counts), or undefined. */
 export function pendingAsk<T extends Said>(thread: T[], mine: string[], e: BuzzEntry): T | undefined {
@@ -109,9 +122,9 @@ export function expertParts(nom: string): { name: string; owner: string | null }
 /** « d’Aïcha », « de Selim » : the French elision before a vowel. */
 export const ofOwner = (owner: string): string => (/^[aeiouyàâäéèêëîïôöùûü]/i.test(owner) ? `d’${owner}` : `de ${owner}`);
 
-/** The small chip after an expert's name in a thread: « Experte d’Aïcha », « Votre Expert ». */
+/** The small chip after an expert's name in a thread: « Experte IA d’Aïcha », « Votre Experte IA ». */
 export function expertChip(e: BuzzEntry, own: boolean): string {
-  const word = e.pronom === "elle" ? "Experte" : "Expert";
+  const word = e.pronom === "elle" ? "Experte IA" : "Expert IA";
   if (own) return `Votre ${word}`;
   const { owner } = expertParts(e.nom);
   return owner ? `${word} ${ofOwner(owner)}` : word;
