@@ -12,15 +12,14 @@ export interface InboxAssignment {
   expert: string;
   currentName: string;
   name: string;
-  renames: boolean;
   create: (request: InboxRequest) => Promise<MailInbox>;
 }
 
 export function useAssignInbox(): (assignment: InboxAssignment) => Promise<MailInbox> {
   const { reload, applyLook } = useExpertsContext();
   return useCallback(
-    async ({ expert, currentName, name, renames, create }: InboxAssignment) => {
-      if (renames && name !== currentName) {
+    async ({ expert, currentName, name, create }: InboxAssignment) => {
+      if (name !== currentName) {
         const updated = await apiFetch<ExpertLook>(`/api/experts/${encodeURIComponent(expert)}`, {
           method: "PATCH",
           body: JSON.stringify({ displayName: name }),

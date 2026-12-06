@@ -1,7 +1,7 @@
 # Visite guidée à la première connexion
 
 > Branche : `feat/experts-profils-integration`.
-> **STATUT : codée le 2026-11-25 ; `typecheck` et 994 tests passent. Pas encore essayée dans l'app.**
+> **STATUT : codée le 2026-11-25, remise sur main le 2026-12-06 (la bulle Yélé attend la fin de la visite). Pas encore essayée dans l'app.**
 
 ## 1. Fonctionnement
 
@@ -23,11 +23,11 @@
 | Un Expert | `expert-tab-emails` → `expert-mail-create` (Attribuer une adresse e-mail) ou `expert-mail-new` (Nouveau message) | Clique l'onglet, montre le bouton |
 | Un Expert | `expert-tab-routines` → `routine-new` (Nouvelle routine) | Clique l'onglet, montre le bouton |
 | Intégrations | `int-tab-connecteurs` → `connector-search` (Chercher un outil) | Clique l'onglet, montre la recherche |
+| Intégrations | `int-tab-mcp` → `mcp-add` (Ajouter un outil) | Clique l'onglet, montre le bouton |
+| Intégrations | `int-tab-identifiants` → `vault-add` (Ajouter un accès) | Clique l'onglet, montre le bouton |
 | Intégrations | `int-tab-canaux` → `channel-list` (messageries) | Clique l'onglet, montre la liste |
 | Intégrations | `int-tab-emails` (admins) | Clique l'onglet |
 | Intégrations | `int-tab-modeles` → `model-add` (Ajouter un compte) | Clique l'onglet, montre le bouton |
-| Intégrations | `int-tab-mcp` → `mcp-add` (Ajouter un outil) | Clique l'onglet, montre le bouton |
-| Intégrations | `int-tab-identifiants` → `vault-add` (Ajouter un accès) | Clique l'onglet, montre le bouton |
 | Intégrations (menu) | `nav-integrations`, `nav-salons`, `nav-equipe`, `nav-conversations`, `nav-account` | Montre |
 
 - Une étape absente ou masquée de l'écran est sautée.

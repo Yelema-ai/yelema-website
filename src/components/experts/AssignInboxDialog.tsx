@@ -16,13 +16,11 @@ export function AssignInboxDialog({
   open,
   onOpenChange,
   expertName,
-  owner,
   onAssign,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   expertName: string;
-  owner: string | null;
   onAssign: (name: string) => Promise<MailInbox>;
 }) {
   const { current } = useWorkspace();
@@ -68,17 +66,10 @@ export function AssignInboxDialog({
           <DialogDescription asChild>
             <div role="alert" className="mt-3 flex gap-2.5 rounded-xl border border-coral/60 bg-coral/20 px-3.5 py-2.5 text-left text-coral-ink">
               <TriangleAlert className="mt-px h-4 w-4 shrink-0" aria-hidden />
-              {owner ? (
-                <div className="space-y-0.5 text-xs leading-relaxed">
-                  <p className="font-bold">Ce nom ne sert qu’à l’adresse e-mail.</p>
-                  <p>L’expert de {owner} garde son nom : seul ce membre peut le renommer.</p>
-                </div>
-              ) : (
-                <div className="space-y-0.5 text-xs leading-relaxed">
-                  <p className="font-bold">Attention : ce nom renomme aussi l’expert.</p>
-                  <p>Si vous modifiez le nom ci-dessous, l’expert est renommé et son adresse e-mail est créée avec ce même nom.</p>
-                </div>
-              )}
+              <div className="space-y-0.5 text-xs leading-relaxed">
+                <p className="font-bold">Attention : ce nom renomme aussi l’expert.</p>
+                <p>Si vous modifiez le nom ci-dessous, l’expert est renommé et son adresse e-mail est créée avec ce même nom.</p>
+              </div>
             </div>
           </DialogDescription>
         </DialogHeader>

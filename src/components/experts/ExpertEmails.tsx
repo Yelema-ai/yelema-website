@@ -180,8 +180,7 @@ export function ExpertEmails({
             open={createOpen}
             onOpenChange={setCreateOpen}
             expertName={expertName}
-            owner={null}
-            onAssign={(name) => assign({ expert: expertKey, currentName: expertName, name, renames: true, create: onCreateInbox })}
+            onAssign={(name) => assign({ expert: expertKey, currentName: expertName, name, create: onCreateInbox })}
           />
         </div>
       );
