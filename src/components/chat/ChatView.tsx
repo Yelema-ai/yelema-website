@@ -1,19 +1,21 @@
 "use client";
 
+import { isProposal, proposalLabel } from "@/lib/proposals";
+import { AiNotice } from "@/components/chat/AiNotice";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRight, Loader2, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
 import { ComputerButton, ComputerDialog, ComputerMenuItem, ComputerPanel } from "@/components/experts/ExpertComputer";
 import { ExpertMoreMenu } from "@/components/experts/ExpertMoreMenu";
 import { DashboardProvider } from "@/components/experts/DashboardProvider";
-import { DashboardButton, DashboardMenuItem, DashboardPanel, DashboardDialog, OpenDashboardOnMount, ShareDashboardModal, SidePanelSync } from "@/components/experts/ExpertDashboard";
+import { EXPERT_DASHBOARD } from "@/lib/features";
+import { DashboardButton, DashboardMenuItem, DashboardSoonFace, DashboardPanel, DashboardDialog, OpenDashboardOnMount, ShareDashboardModal, SidePanelSync } from "@/components/experts/ExpertDashboard";
 import { ExpertAvatar } from "@/components/experts/ExpertAvatar";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { expertDisplayName } from "@/lib/experts";
 import { cn } from "@/lib/utils";
 import { agentTabPath } from "@/lib/expert-tabs";
-import { citedFolder, deliverableCount, type TurnDoc } from "@/lib/drive-links";
-import { driveTree } from "@/lib/drive-store";
+import { citedFolder, type TurnDoc } from "@/lib/drive-links";
 import { ConversationDocs, PinnedFileRow, fileKey } from "./ConversationDocs";
 import { PreviewSiblings } from "@/components/files/preview-siblings";
 import { GoogleDocsRow, PinnedDocsProvider, usePinnedDocs } from "./GoogleDocs";
@@ -24,7 +26,6 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { ChatComposer } from "./ChatComposer";
 import { ExpertReadiness } from "@/components/experts/ExpertReadiness";
 import { useVoiceExpert } from "@/components/voice/useVoiceExpert";
-import type { Stage } from "@/lib/jour-zero";
 import { ChatMessages } from "./ChatMessages";
 import { ChatSessionsPanel } from "./ChatSessionsPanel";
 import { setChatFull, setChatListHidden, setProfilePanel, useChatFull, useChatListHidden, useChatSidePanel } from "./chat-layout";
@@ -32,6 +33,7 @@ import { useDashboard } from "@/components/experts/DashboardProvider";
 import { useComputer } from "@/components/experts/ComputerProvider";
 import { useChatContext } from "./ChatProvider";
 import { useChat } from "./useChat";
+import { usePendingSends } from "./usePendingSends";
 import { MODIFY_PREFIX } from "@/lib/approval";
 import { wakeInstance } from "@/components/app/wake";
 import { useChatAttachments } from "./useChatAttachments";
@@ -49,8 +51,6 @@ const SCREEN_TEMPLATE = "yelema-hermes";
 const SCREEN_MIN_REVISION = 5;
 
 
-/** Deliverables after which « Bien démarrer » is no longer offered. */
-const INTRO_MAX = 10;
 export const hasScreen = (instance: { image: { template: string; revision: number | null } | null } | null) =>
   instance?.image?.template === SCREEN_TEMPLATE && (instance.image.revision ?? 0) >= SCREEN_MIN_REVISION;
 
@@ -90,7 +90,7 @@ export function ChatView({
     bumpSession,
     threadVersion,
   } = useChatContext();
-  const { messages, isStreaming, loadingHistory, refreshing, error, send, stop, killRun, unqueue, answerApproval } = useChat({
+  const { messages, isStreaming, loadingHistory, refreshing, error, send, stop, killRun, unqueue, answerApproval, reload, sessionModel } = useChat({
     agentId,
     profile,
     sessionId: activeSessionId,
@@ -98,6 +98,8 @@ export function ChatView({
     onSessionCreated,
     onActivity: bumpSession,
   });
+
+  const sends = usePendingSends({ agentId, profile, sessionId: activeSessionId, isStreaming, messages, onThreadChanged: reload });
 
   // The instance may be asleep: woken as the chat opens, not when the first message is sent.
   useEffect(() => wakeInstance(agentId), [agentId]);
@@ -232,9 +234,9 @@ export function ChatView({
   // Memoized so the per-token re-renders during streaming don't re-scan the thread list.
   const activeTitle = useMemo(
     () => {
-      // A routine's run is titled by the routine, as in the list, never by Hermes's instructions.
+      // A proposal is titled by its subject (else its routine), as in the list, never by Hermes's instructions.
       const s = sessions.find((x) => x.session_id === activeSessionId);
-      return (s?.routine ?? s?.title)?.trim();
+      return (s && isProposal(s) ? proposalLabel(s) : s?.routine ?? s?.title)?.trim();
     },
     [sessions, activeSessionId]
   );
@@ -249,25 +251,10 @@ export function ChatView({
     [experts, agentId, profile]
   );
   const pronoun = expert?.catalogueKey ? voiceExpert(expert.catalogueKey).pronoun : null;
-  // Before « Bien démarrer », it is the one action shown: the catalogue's requests wait (Leslie, 31/10).
-  const [prepStage, setPrepStage] = useState<Stage | null>(null);
-  // « Bien démarrer » goes once done, or once the expert has made INTRO_MAX deliverables: a conversation
-  // that counts is one that produced something, and by then they know each other (Leslie, 04/11).
-  const [made, setMade] = useState(0);
-  const wantsIntro = Boolean(profile) && prepStage === "intro";
-  useEffect(() => {
-    if (!wantsIntro || !driveFolder) return;
-    let cancelled = false;
-    driveTree(agentId)
-      .then((tree) => !cancelled && setMade(deliverableCount(tree.entries, driveFolder)))
-      .catch(() => undefined);
-    return () => {
-      cancelled = true;
-    };
-  }, [wantsIntro, agentId, driveFolder]);
-  // At every Expert again (Leslie, 23/11 evening: « remettre le bien démarrer chez chaque expert »): it runs
-  // /onboarding, which plays its installation in full until it is done, after Djénéba's common welcome.
-  const showIntro = wantsIntro && made < INTRO_MAX && Boolean(profile);
+  // « Bien démarrer » on every Expert's empty conversation, always (Leslie, 04/12: it went after some deliverables or
+  // once done on one instance, and new instances of the same space never had it: « il faut que le bandeau
+  // apparaisse tout le temps »). Nothing to read first, so it no longer appears and then goes.
+  const showIntro = Boolean(profile);
   const instance = useMemo(() => agents.find((x) => x.agent37_id === agentId) ?? null, [agents, agentId]);
   // The expert's name when the chat targets one; the company chat otherwise (never the instance's
   // name, which the back office writes as the list of its Experts).
@@ -311,7 +298,7 @@ export function ChatView({
     <PinnedDocsProvider value={pins}>
     <PreviewSiblings.Provider value={docs}>
     <SidePanelSync hasComputer={hasComputer} />
-    {openDashboard && onDashboardOpened && <OpenDashboardOnMount onDone={onDashboardOpened} />}
+    {EXPERT_DASHBOARD && openDashboard && onDashboardOpened && <OpenDashboardOnMount onDone={onDashboardOpened} />}
     <div className="flex h-full min-h-0">
     <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col wide:min-w-[400px]" {...att.dragHandlers}>
       {att.dragOver && <DropOverlay label="Déposez vos fichiers pour les joindre" />}
@@ -334,14 +321,14 @@ export function ChatView({
           createPortal(
             <ExpertMoreMenu onAction={onAction}>
               {hasComputer && <ComputerMenuItem />}
-              <DashboardMenuItem />
+              {EXPERT_DASHBOARD ? <DashboardMenuItem /> : Boolean(profile) && <DashboardSoonFace />}
             </ExpertMoreMenu>,
             actionsSlot
           )
         ) : (
           <>
             {hasComputer && <ComputerButton />}
-            {Boolean(profile) && <DashboardButton />}
+            {EXPERT_DASHBOARD && Boolean(profile) && <DashboardButton />}
           </>
         )}
         {/* An expert's new conversation lives in its list of conversations (Leslie, 28/10). */}
@@ -399,7 +386,7 @@ export function ChatView({
             </div>
           )}
           <div ref={contentRef}>
-            <ChatMessages messages={messages} isStreaming={isStreaming} face={face} driveFolder={driveFolder} onReply={(text) => void send(text)} onShowEarlier={showEarlier} onUnqueue={unqueue} onApproval={(id, rid, c) => void answerApproval(id, rid, c)} onModifyApproval={modifyApproval} onDocs={setDocs} onGoogle={setGoogle} routine={sessions.find((s) => s.session_id === activeSessionId)?.routine ?? null} pronoun={pronoun} />
+            <ChatMessages messages={messages} isStreaming={isStreaming} sends={sends} face={face} driveFolder={driveFolder} onReply={(text) => void send(text)} onShowEarlier={showEarlier} onUnqueue={unqueue} onApproval={(id, rid, c) => void answerApproval(id, rid, c)} onModifyApproval={modifyApproval} onDocs={setDocs} onGoogle={setGoogle} routine={sessions.find((s) => s.session_id === activeSessionId)?.routine ?? null} pronoun={pronoun} />
           </div>
           </>
         ) : (
@@ -433,7 +420,6 @@ export function ChatView({
             expertName={agentName}
             pronoun={pronoun}
             onCommand={(text) => void send(text)}
-            onStage={setPrepStage}
             onOpenTools={() => router.push("/integrations/connecteurs")}
             className={cn("mb-3", centered && "max-w-2xl")}
           />
@@ -463,7 +449,10 @@ export function ChatView({
           large={centered}
           focusToken={composerFocusToken}
           draft={draft}
+          sessionId={activeSessionId ?? null}
+          sessionModel={sessionModel}
         />
+        <AiNotice name={profile ? agentName : null} className={centered ? "mx-auto max-w-2xl" : undefined} />
       </div>
 
       {/* Bottom: balances the vertical centering of the company chat. */}

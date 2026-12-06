@@ -2,9 +2,9 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useConversationStatus } from "@/components/activity/hooks";
-import { Archive, ChevronRight, Layers, Link2, Loader2, MoreHorizontal, Pencil, Pin, PinOff, Plus, Repeat, RotateCw, Search, Trash2, X } from "lucide-react";
+import { Archive, ChevronRight, Layers, Link2, Loader2, MoreHorizontal, Pencil, Pin, PinOff, Plus, RotateCw, Search, Sparkles, Trash2, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { useNotifications } from "@/components/activity/ActivityProvider";
+import { useNotifications, usePendingApprovals } from "@/components/activity/ActivityProvider";
 import { convKey } from "@/lib/activity";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useChatMarks } from "@/components/conversations/useChatMarks";
@@ -21,6 +21,10 @@ import { sessionPath } from "@/lib/api-paths";
 import { intentOf, whenIdle } from "@/components/usePrefetch";
 import type { ChatSession } from "./types";
 import { toMs } from "@/lib/activity";
+import { isProposal, proposalLabel } from "@/lib/proposals";
+
+// A proposal (a routine run that delivered) by its subject, a background task by its routine, else its title.
+const labelOf = (s: ChatSession) => (s.background ? s.routine ?? "" : isProposal(s) ? proposalLabel(s) : s.title || "Nouvelle conversation");
 
 // Hermes reports seconds or milliseconds depending on the build.
 const activeAt = (s: ChatSession) => toMs(s.last_active);
@@ -74,17 +78,20 @@ const PINNED = "Épinglées";
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "Tout" },
   { id: "unread", label: "Non lues" },
-  { id: "routines", label: "Routines" },
+  { id: "routines", label: "Propositions" },
 ];
 
 const BADGES = {
   running: { text: "En cours…", className: "text-ink-3" },
   unread: { text: "Nouvelle réponse", className: "text-brand-ink" },
   failed: { text: "La réponse a échoué", className: "text-ko" },
+  waiting: { text: "Accord attendu", className: "text-orange-700 dark:text-orange-300" },
 } as const;
 
-function ConversationBadge({ status }: { status: keyof typeof BADGES }) {
-  const { text, className } = BADGES[status];
+function ConversationBadge({ status, proposal = false }: { status: keyof typeof BADGES; proposal?: boolean }) {
+  const { className } = BADGES[status];
+  // An unread proposal is a new one, not an answer.
+  const text = proposal && status === "unread" ? "Nouvelle proposition" : BADGES[status].text;
   return (
     <span className={cn("flex items-center gap-1 text-[11.5px] font-semibold", className)}>
       {status === "running" ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : <span className="size-1.5 rounded-full bg-current" aria-hidden />}
@@ -104,6 +111,8 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   const { agentId, profile, sessions, activeSessionId, onChatTab, loadingSessions, reloadSessions, refreshingSessions, sessionsError, selectSession, startNewChat, deleteSession, renameSession } =
     useChatContext();
   const statusOf = useConversationStatus(agentId, profile);
+  const { items: asked } = usePendingApprovals();
+  const waitingIds = useMemo(() => new Set(asked.filter((p) => p.agentId === agentId && p.profile === profile && p.sessionId).map((p) => p.sessionId)), [asked, agentId, profile]);
   // The open thread stays "active" even when you're on another tab (so its stream isn't cancelled),
   // but it should only look selected in the rail while the Chat tab is actually showing.
   const highlightedSessionId = onChatTab ? activeSessionId : null;
@@ -143,12 +152,13 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   const archivedIds = new Set(marks.archived);
   const groups = useMemo(() => {
     const q = fold(query.trim());
-    let found = q ? sessions.filter((s) => fold(s.routine ?? s.title ?? "Nouvelle conversation").includes(q)) : sessions;
+    let found = q ? sessions.filter((s) => fold(labelOf(s)).includes(q)) : sessions;
     if (filter === "unread") found = found.filter((s) => statusOf(s.session_id) === "unread");
     if (filter === "routines") found = found.filter((s) => s.routine);
-    // « Tout » is the member's own conversations (Leslie, 29/10): routines live under « Routines », and an
+    // « Tout » holds what the expert proposed on its own too (Leslie, 05/12); background tasks stay under « Propositions »
+    // with the routines' runs (Leslie, 23/11). An unread one still shows in « Non lues » and the bell.
     // unread one still shows in « Non lues » and the bell. A search still finds them.
-    if (filter === "all" && !q) found = found.filter((s) => !s.routine);
+    if (filter === "all" && !q) found = found.filter((s) => !s.background);
     const { pinned, rest } = arrange(found, (s) => convKey(agentId, profile, s.session_id), marks);
     return [...(pinned.length ? [{ label: PINNED, items: pinned }] : []), ...groupSessions(rest)];
   }, [sessions, query, filter, statusOf, marks, agentId, profile]);
@@ -184,7 +194,7 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     const link = new URL(`${agentTabPath(agentId, "chat", profile)}?session=${encodeURIComponent(s.session_id)}`, window.location.origin);
     const mint = apiFetch<{ path: string; days: number }>(
       sessionPath(agentId, s.session_id, profileQuery(profile), "share"),
-      { method: "POST", body: JSON.stringify({ title: s.routine ?? s.title ?? "" }) }
+      { method: "POST", body: JSON.stringify({ title: labelOf(s) }) }
     ).then(
       (res) => ({ token: new URL(res.path, window.location.origin).searchParams.get("c"), days: res.days }),
       () => ({ token: null, days: 0 })
@@ -226,9 +236,12 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   }
 
   function renderRow(s: ChatSession) {
-    // A routine run is named after its routine; the repeat icon says what it is.
-    const label = s.routine ?? (s.title || "Nouvelle conversation");
-    const status = statusOf(s.session_id);
+    // A proposal is named after its subject (else its routine) and carries the sparkle and « Proposition ».
+    const label = labelOf(s);
+    const proposal = isProposal(s);
+    // An agreement waits in this conversation: said unless a turn runs there.
+    const read = statusOf(s.session_id);
+    const status = read !== "running" && waitingIds.has(s.session_id) ? "waiting" : read;
     const pinned = pinnedIds.has(keyOf(s));
     if (editingId === s.session_id)
       return (
@@ -264,10 +277,11 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
         >
           {/* A pinned thread carries its pin and a light tint (Leslie, 31/10): it stands out from the dates. */}
           {pinned && <Pin className="h-3.5 w-3.5 shrink-0 text-brand-ink" aria-label="Épinglée" />}
-          {s.background ? <Layers className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-label="Tâche de fond" /> : s.routine && <Repeat className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-label="Routine" />}
+          {s.background ? <Layers className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-label="Tâche de fond" /> : proposal && <Sparkles className="h-3.5 w-3.5 shrink-0 text-brand-ink" aria-hidden />}
           <span className="min-w-0 flex-1">
             <span className={cn("block truncate", status === "unread" && "font-semibold text-ink")}>{label}</span>
-            {status && <ConversationBadge status={status} />}
+            {proposal && !status && <span className="block text-[11.5px] font-semibold text-brand-ink">Proposition</span>}
+            {status && <ConversationBadge status={status} proposal={proposal} />}
           </span>
           {/* The date gives way to the row's actions on hover, and while « … » holds the focus (back from its menu). */}
           <span className="shrink-0 text-[11.5px] font-normal tabular-nums text-ink-3 group-hover:invisible group-has-[[data-state=open]]:invisible group-has-[:focus-visible]:invisible pointer-coarse:mr-7 pointer-coarse:group-hover:visible pointer-coarse:group-has-[[data-state=open]]:visible">{shortWhen(activeAt(s))}</span>
@@ -441,7 +455,7 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
           )}
           {!loadingSessions && sessions.length > 0 && groups.length === 0 && (
             <p className="px-2.5 py-2 text-[13px] text-ink-3">
-              {query.trim() ? "Aucune conversation ne correspond." : filter === "unread" ? "Tout est lu." : filter === "all" ? "Aucune conversation pour l’instant." : "Aucune routine pour l’instant."}
+              {query.trim() ? "Aucune conversation ne correspond." : filter === "unread" ? "Tout est lu." : filter === "all" ? "Aucune conversation pour l’instant." : "Aucune proposition pour l’instant."}
             </p>
           )}
         </div>

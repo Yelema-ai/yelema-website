@@ -76,6 +76,7 @@ export function ExpertMeetings({ agentId, profile, expertName }: { agentId: stri
         open={sending !== null}
         onOpenChange={(open) => !open && setSending(null)}
         expertName={expertName}
+        meeting={sending}
         contacts={sending?.minutes?.contacts ?? []}
         loadOptions={loadOptions}
         onSend={sendMinutes}

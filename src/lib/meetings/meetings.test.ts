@@ -476,3 +476,10 @@ test("intitulé du jour : aujourd’hui, demain, puis le jour en toutes lettres"
   assert.equal(dayHeading(new Date("2026-11-21T15:00:00Z"), now, "UTC"), "Demain");
   assert.equal(dayHeading(new Date("2026-11-23T15:00:00Z"), now, "UTC"), "Lundi 23 novembre");
 });
+
+test("mailImage: the catalogue face in PNG, which every mail app shows (Leslie 01/12)", async () => {
+  const { mailImage } = await import("./minutes-parts.ts");
+  assert.equal(mailImage("https://back-office.yelema.ai/api/public/experts/djeneba/avatar-256.webp?v=b4458d9c8019"), "https://back-office.yelema.ai/api/public/experts/djeneba/avatar.png");
+  assert.equal(mailImage("https://cdn.example.com/face.webp"), "https://cdn.example.com/face.webp");
+  assert.equal(mailImage("https://back-office.yelema.ai/api/public/experts/djeneba/profile-1200.webp"), "https://back-office.yelema.ai/api/public/experts/djeneba/profile-1200.webp");
+});

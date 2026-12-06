@@ -39,3 +39,14 @@ export function mailPreview(message: string): MailPreview | null {
   out.body = body || null;
   return out;
 }
+
+/**
+ * The body cut into plain and bold runs: the guard writes the e-mail's <b>/<strong> and titles as **…** (30/11, Leslie :
+ * « l'aperçu pas ouf », bold lost). Bullets (« • ») and line breaks stay in the text, shown with pre-wrap.
+ */
+export function boldRuns(body: string): { text: string; bold: boolean }[] {
+  return body
+    .split(/\*\*([^*\n]+?)\*\*/)
+    .map((text, i) => ({ text, bold: i % 2 === 1 }))
+    .filter((r) => r.text);
+}

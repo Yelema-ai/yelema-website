@@ -17,6 +17,7 @@ import { AnalyticsReadAhead } from "@/components/settings/analytics/AnalyticsRea
 import { TopBar } from "@/components/app/TopBar";
 import { DeployStatusProvider, UpdateStrip } from "@/components/app/DeployStatus";
 import { NightStrip } from "@/components/app/NightReview";
+import { ApprovalStrip } from "@/components/approvals/ApprovalStrip";
 import { ComputerProvider } from "@/components/experts/ComputerProvider";
 import { ExpertsProvider } from "@/components/experts/ExpertsProvider";
 import type { InitialExperts } from "@/components/experts/useExperts";
@@ -138,6 +139,7 @@ export function AppShell({
           <main className="flex h-screen min-w-0 flex-col overflow-y-auto">
             <TopBar onMenu={() => setDrawerOpen(true)} />
             <UpdateStrip />
+            <ApprovalStrip />
             {!chatOnly && <NightStrip />}
             <CallStrip />
             <ComputerProvider key={computerAgentId ?? "none"} agentId={computerAgentId}>
