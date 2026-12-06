@@ -5,9 +5,10 @@ import { useSafeDashboard } from "@/components/experts/DashboardProvider";
 import { EXPERT_DASHBOARD } from "@/lib/features";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ChevronRight, ClipboardCheck, Clock, Copy, CornerDownLeft, FileText, Image as ImageIcon, Loader2, PhoneCall, Repeat } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, ClipboardCheck, Clock, Copy, CornerDownLeft, FileText, Image as ImageIcon, Loader2, PhoneCall, Sparkles } from "lucide-react";
 import { turnDocs, type DriveFile, type TurnDoc } from "@/lib/drive-links";
-import { kanbanNotice, kanbanWork } from "@/lib/kanban-notice";
+import { kanbanNotice, kanbanTask, kanbanWork } from "@/lib/kanban-notice";
+import { TaskCard } from "./TaskCard";
 import { autoRequest } from "@/lib/auto-request";
 import { isRoutineRun, isSilentRun, routinePlainText, SILENT_RUN_LABEL } from "@/lib/routines";
 import { isCallTranscript } from "@/lib/voice";
@@ -127,14 +128,15 @@ function ThinkingBlock({ content, live }: { content: string; live: boolean }) {
   );
 }
 
-// A routine's run opens with its instructions, sent by the scheduler, not by the member: the routine's
+// A proposal (a routine's run) opens with its instructions, sent by the scheduler, not by the member: the routine's
 // name and what it asks in plain words, never its commands nor its files (Leslie, 28/10).
-function RoutineBrief({ content, name }: { content: string; name: string | null }) {
+function RoutineBrief({ content }: { content: string; name?: string | null }) {
   const text = routinePlainText(content);
   return (
     <div className="rounded-xl border border-line bg-surface px-3.5 py-2.5">
       <p className="flex items-center gap-2 text-[13px] font-semibold text-ink-2">
-        <Repeat className="h-4 w-4 shrink-0 text-ink-3" /> {name ? `Routine « ${name} »` : "Routine"}
+        {/* Once the engine names the run after its answer (S3), `name` is that subject, already the header's title. */}
+        <Sparkles className="h-4 w-4 shrink-0 text-brand-ink" /> Proposition
       </p>
       {text && <p className="mt-1 pl-6 text-[13.5px] leading-relaxed text-ink-2">{text}</p>}
     </div>
@@ -420,11 +422,12 @@ const MessageRow = memo(function MessageRow({
     }
     const notice = m.role === "user" ? kanbanNotice(m.content) : null;
     if (notice) {
-      return (
-        <p className="flex items-center justify-center gap-2 text-center text-xs text-ink-3">
-          <ClipboardCheck className="h-3.5 w-3.5 shrink-0" /> {notice.who} {notice.verb} la tâche confiée : « {notice.title} »
-        </p>
-      );
+      return <TaskCard title={notice.title} who={notice.who} state={notice.state} detail={notice.result} />;
+    }
+    // A task sheet pasted as a message (« # Kanban task … Status: running, Workspace: … »): the task card.
+    const sheet = kanbanTask(m.content ?? "");
+    if (m.role === "user" && sheet) {
+      return <TaskCard title={sheet.title} who={sheet.who} state={sheet.state} detail={sheet.detail} />;
     }
     if (m.role === "system") {
       return (
@@ -479,7 +482,7 @@ const MessageRow = memo(function MessageRow({
 
     const tools = m.tools ?? [];
     // A finished reply with nothing to read (a silent turn, tags only): no avatar and « copier » alone.
-    if (!live && !m.thinking && !m.approvals?.length && !tools.length && !(m.files ?? []).length && (!cleanReply(m.content ?? "").trim() || (!routineThread && isSilentRun(m.content ?? "")))) return null;
+    if (!live && !sheet && !m.thinking && !m.approvals?.length && !tools.length && !(m.files ?? []).length && (!cleanReply(m.content ?? "").trim() || (!routineThread && isSilentRun(m.content ?? "")))) return null;
     // While a tool runs, one live step line; what the expert has written so far stays above it, and the reply
     // it writes once its tools are done shows as it comes (Leslie, 23/11: the reply seemed to vanish mid-turn).
     const toolRunning = tools.some((t) => t.status === "running");
@@ -533,6 +536,7 @@ const MessageRow = memo(function MessageRow({
           {/* A state that comes once the reply has begun (a thought, a sentence): under it, not above. */}
           {live && !waitShown && m.status && <TurnStatusLine text={m.status.message} />}
           {answerable && <ReplyChoices choices={finished.choices} note={finished.choicesNote} onSend={onReply} />}
+          {!live && sheet && <TaskCard className="my-3" title={sheet.title} who={sheet.who} state={sheet.state} detail={sheet.detail} />}
           {!live && m.content && <GoogleDocCards docs={googleDocs(cleanReply(m.content))} />}
           {docs.length > 0 && <DocumentCards agentId={agentId} docs={docs} />}
           {!!onReply && !live && !routineThread && docs.length > 0 && (
