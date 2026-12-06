@@ -8,6 +8,7 @@ import { SCHEDULED_QUIET_MS, type Advance } from "./meeting-lifecycle";
 import { preparePage, readBudget, type PublishBudget } from "./meeting-page";
 import { meetingIds, minutesOf, storedMeeting } from "./meeting-store";
 import { sendMinutes, settleDelivery, type SendPorts } from "./minutes-delivery";
+import { sendsByItself } from "./auto-send";
 import { automaticRequest, type SendRule } from "./send-rule";
 import { isMeetingId, meetingIdAt, type MeetingRecord } from "./record";
 import { meetingView, type MeetingPage, type MeetingView } from "./view";
@@ -17,13 +18,6 @@ export interface AutoSend {
   rule: SendRule;
   ports: SendPorts;
   timeZone: string;
-}
-
-// Only what ended after the rule was saved goes out by itself: turning it on never mails last month's meetings.
-export function sendsByItself(record: MeetingRecord, rule: SendRule): boolean {
-  if (!record.frame || record.pending || record.lastFailure || record.deliveries.length || !rule.updatedAt) return false;
-  const ended = Date.parse(record.endedAt ?? record.createdAt);
-  return Number.isFinite(ended) && ended > Date.parse(rule.updatedAt);
 }
 
 export interface PageRequest {

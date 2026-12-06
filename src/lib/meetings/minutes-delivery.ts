@@ -1,4 +1,5 @@
 import "server-only";
+import { INTERRUPTED } from "./auto-send";
 import { branding } from "@/config/branding";
 import { ApiError } from "@/lib/http";
 import { companyContacts, recipientsOf, type CompanyDirectory, type SendOptions, type SendRequest } from "./audience";
@@ -22,9 +23,12 @@ export interface SendPorts {
 
 type ChosenSender = { kind: "expert"; expert: ExpertMailbox } | { kind: "connected"; account: ConnectedMailbox };
 
-const INTERRUPTED = "L’envoi a été interrompu. Vérifiez la boîte d’envoi avant de renvoyer.";
 
-const failed = (record: MeetingRecord, reason: string, at: string): MeetingRecord => ({ ...record, pending: null, lastFailure: { at, reason } });
+const failed = (record: MeetingRecord, reason: string, at: string): MeetingRecord => ({
+  ...record,
+  pending: null,
+  lastFailure: { at, reason, tries: (record.lastFailure?.tries ?? (record.lastFailure ? 1 : 0)) + 1 },
+});
 
 function chosenSender(request: SendRequest, options: SenderOptions): ChosenSender {
   if (request.sender.kind === "expert") {

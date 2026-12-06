@@ -19,7 +19,8 @@ export async function GET(request: Request, { params }: Ctx) {
       return null;
     });
     const zone = request.headers.get("x-yelema-timezone")?.trim();
-    const auto = rule?.auto ? { rule, ports: sendPorts(access, request), timeZone: isTimeZone(zone) ? zone : "Africa/Abidjan" } : null;
+    // Sent in the name of whoever set the rule, never of whoever opened the list (Sélim, revue #233).
+    const auto = rule?.auto ? { rule, ports: { ...sendPorts(access, request), me: rule.updatedBy ?? access.user.email }, timeZone: isTimeZone(zone) ? zone : "Africa/Abidjan" } : null;
     return noStore(await meetings.list(access.scope, deferAfterResponse, page, auto));
   } catch (e) {
     return handleError(e);
