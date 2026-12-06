@@ -472,6 +472,10 @@ export function FilesView({
         ) : fb.error ? (
           <div className="p-6 md:px-10">
             <p className="rounded-md bg-destructive/10 px-3 py-2 text-sm text-destructive">{fb.error}</p>
+            <Button variant="outline" size="sm" className="mt-3" onClick={() => void fb.retry()}>
+              <RefreshCw className="h-4 w-4" />
+              Réessayer
+            </Button>
           </div>
         ) : (
           // While a folder opens, the list it replaces no longer takes clicks.

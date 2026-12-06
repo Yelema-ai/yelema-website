@@ -2,10 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { apiFetch, readApiError } from "@/lib/api";
+import { apiFetch, ApiFetchError, readApiError } from "@/lib/api";
 import { runPool } from "@/lib/bulk";
 import { optimistic } from "@/lib/optimistic";
-import { DRIVE_ABS, DRIVE_ROOT, fileLabel, isDriveRoot } from "@/lib/drive-paths";
+import { DRIVE_ABS, DRIVE_ROOT, fileLabel, isDriveRoot, withoutAccents } from "@/lib/drive-paths";
 import { driveChanged } from "@/lib/drive-store";
 import { isDriveClutter, matchesDriveQuery, sortDriveEntries, type DriveSort } from "@/lib/drive-order";
 import { shrinkPicture } from "@/lib/shrink-image";
@@ -84,7 +84,7 @@ export function useFileBrowser(agentId: string, initialPath?: string, inbox?: st
   // shows at once from the cache, then the fresh listing replaces it.
   // `orRoot`: a folder that cannot be opened falls back to the drive's root instead of an error.
   const load = useCallback(
-    async (target?: string, orRoot = false, fresh = false): Promise<void> => {
+    async (target?: string, orRoot: boolean | "home" = false, fresh = false): Promise<void> => {
       const seq = ++loadSeq.current;
       const known = fresh ? undefined : cache.current.get(target ?? "");
       if (known) show(known);
@@ -97,6 +97,21 @@ export function useFileBrowser(agentId: string, initialPath?: string, inbox?: st
         show(res);
       } catch (e) {
         if (seq !== loadSeq.current) return;
+        // Only a folder that does not exist (404) is « not made yet »: a network cut, a stopped instance or any other
+        // failure says so, with Réessayer (Sélim, revue #225).
+        if (orRoot === "home" && target && missingFolder(e)) {
+          // An Expert's own folder written without its accents (« Djeneba » for « Djénéba »), as older packs did.
+          const plain = withoutAccents(target);
+          if (plain !== target) {
+            const res = await fetchList(plain).catch((err: unknown) => (missingFolder(err) ? null : err));
+            if (seq !== loadSeq.current) return;
+            if (res instanceof Error) return setError(res.message || "Ce dossier n’a pas pu être ouvert.");
+            if (res) return show(res as FileListResponse);
+          }
+          // Still none: the Expert has made nothing yet. Its own empty folder, never the whole drive with the other
+          // Experts' folders (Leslie 01/12, Livrables de Djénéba).
+          return show({ path: target, parentPath: null, entries: [], truncated: false });
+        }
         if (orRoot && target) return load();
         setError((e as Error).message || "Ce dossier n’a pas pu être ouvert.");
       } finally {
@@ -152,7 +167,7 @@ export function useFileBrowser(agentId: string, initialPath?: string, inbox?: st
   const initialPathRef = useRef(initialPath);
   useEffect(() => {
     // One reading: the folder itself, the root only if it cannot be opened.
-    void load(initialPathRef.current, true);
+    void load(initialPathRef.current, "home");
   }, [agentId, load]);
 
   // The search is the folder's: opening another one starts it again.
@@ -167,6 +182,8 @@ export function useFileBrowser(agentId: string, initialPath?: string, inbox?: st
     if (path) cache.current.delete(path);
     return load(path ?? undefined);
   }, [load, path]);
+  // After a failed reading: the same folder again (the Expert's own on first open, never the whole drive).
+  const retry = useCallback(() => load(path ?? initialPathRef.current, "home", true), [load, path]);
   // The drive's root has nothing above it that a member may open.
   const atRoot = path === null || isDriveRoot(path);
   const goUp = useCallback(() => {
@@ -381,6 +398,7 @@ export function useFileBrowser(agentId: string, initialPath?: string, inbox?: st
     truncated,
     loading,
     error,
+    retry,
     showHidden,
     setShowHidden,
     sortBy,
@@ -406,3 +424,8 @@ export function useFileBrowser(agentId: string, initialPath?: string, inbox?: st
 }
 
 export type FileBrowser = ReturnType<typeof useFileBrowser>;
+
+/** The drive answered that the folder does not exist: the only failure that reads as an empty folder. */
+export function missingFolder(e: unknown): boolean {
+  return e instanceof ApiFetchError && e.status === 404;
+}
