@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addApproval, approvalKind, autoApproves, groupApprovals, answerOutcome, expireOpen, isApprovalChoice, isOpen, parseApproval, settleApproval } from "./approval.ts";
+import { addApproval, answerOutcome, approvalKind, autoApproves, expireOpen, groupApprovals, isApprovalChoice, isOpen, parseApproval, settleApproval, timeLeft } from "./approval.ts";
 
 const NOW = Date.parse("2026-11-08T10:00:00Z");
 
@@ -94,4 +94,16 @@ test("standingApprovals : chaque « toujours » une fois, le plus récent d'abor
     assert.equal(standingLabel(lines[0]), "Mails à aicha@unifood.ci");
     assert.equal(standingLabel("Envoyer un e-mail depuis la boîte de votre expert à a@b.ci"), "Mails à a@b.ci");
     assert.equal(standingLabel("Publier sur LinkedIn"), "Publier sur LinkedIn");
+});
+
+test("temps restant : heure fixe, minutes qui baissent, alerte sous 5 min, rien une fois passé", () => {
+  const tz = "UTC";
+  assert.deepEqual(timeLeft(NOW + 48 * 60_000, NOW, tz), { text: "Répondez avant 10:48, il reste 48 min", soon: false });
+  assert.deepEqual(timeLeft(NOW + 90 * 60_000, NOW, tz), { text: "Répondez avant 11:30, il reste 1 h 30", soon: false });
+  assert.deepEqual(timeLeft(NOW + 120 * 60_000, NOW, tz), { text: "Répondez avant 12:00, il reste 2 h", soon: false });
+  assert.deepEqual(timeLeft(NOW + 4 * 60_000 + 10_000, NOW, tz), { text: "Répondez avant 10:04, il reste 5 min", soon: true });
+  assert.deepEqual(timeLeft(NOW + 30_000, NOW, tz), { text: "Répondez avant 10:00, il reste moins d’une minute", soon: true });
+  assert.equal(timeLeft(NOW, NOW, tz), null);
+  // A parked send waits for days: the day, not a count of hours.
+  assert.deepEqual(timeLeft(NOW + 3 * 86_400_000 + 30 * 60_000, NOW, tz), { text: "Répondez avant le mercredi 11 novembre à 10:30", soon: false });
 });
