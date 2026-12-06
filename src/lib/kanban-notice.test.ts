@@ -58,3 +58,12 @@ test("the sheet leaves the reply, the expert's own words stay", async () => {
   assert.equal(withoutTaskSheet(`${SHEET.split("\n").slice(0, 5).join("\n")}\n\nJe vous préviens dès que c'est signé.`), "Je vous préviens dès que c'est signé.");
   assert.equal(withoutTaskSheet("Rien à retirer."), "Rien à retirer.");
 });
+
+test("after ## Body, what the expert writes once the sheet ends stays (Sélim, revue #247)", async () => {
+  const { withoutTaskSheet, kanbanTask } = await import("./kanban-notice.ts");
+  const after = `${SHEET}\n\nJe vous préviens dès que c'est signé.\n\nEt je relance la DG jeudi.`;
+  assert.equal(withoutTaskSheet(after), "Je vous préviens dès que c'est signé.\n\nEt je relance la DG jeudi.");
+  const onlyBody = `${SHEET.split("\n").slice(0, 8).join("\n")}\n\nC'est parti.`;
+  assert.equal(withoutTaskSheet(onlyBody), "C'est parti.");
+  assert.equal(kanbanTask(after)?.detail, "Envoyer le contrat SACRI en signature à la DG avant vendredi.");
+});
