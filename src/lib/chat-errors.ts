@@ -127,3 +127,9 @@ export function cleanReply(text: string): string {
   const out = paragraphs.filter((p, i) => !p.trim() || i === 0 || p.trim() !== paragraphs[i - 1].trim());
   return out.join("\n\n").replace(/^\s+|\s+$/g, "");
 }
+
+/** 502/503/504: « Votre espace redémarre », except a cause our own route names (profile_unsupported). */
+export async function restartingOr(res: Response): Promise<string> {
+  const body = (await res.json().catch(() => null)) as { error?: { message?: string; code?: unknown } } | null;
+  return body?.error?.code === "profile_unsupported" && body.error.message ? body.error.message : SPACE_RESTARTING;
+}

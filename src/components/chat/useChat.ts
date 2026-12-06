@@ -5,7 +5,7 @@ import { apiFetch, readApiError } from "@/lib/api";
 import { addApproval, answerOutcome, autoApproves, expireOpen, isApprovalChoice, parseApproval, settleApproval, type ApprovalChoice, type ApprovalState } from "@/lib/approval";
 import { cached, cachedFetch, forget, remember, whenKept } from "@/lib/client-cache";
 import { finishTiming, keepLast, mark, startTiming, type TurnTiming } from "@/lib/chat-timing";
-import { chatFailureMessage, OFFLINE, SPACE_RESTARTING, TURN_FAILED } from "@/lib/chat-errors";
+import { chatFailureMessage, OFFLINE, restartingOr, TURN_FAILED } from "@/lib/chat-errors";
 import { failureFallback, parseTurnStatus, type TurnStatus } from "@/lib/turn-status";
 import { batchQueued, insertBefore, isSteer, steerText, unreadSteerCount } from "@/lib/chat-queue";
 import { profileQuery } from "@/lib/profile-id";
@@ -911,8 +911,9 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
           if (res.status === 409) {
             throw new Error("Votre expert termine sa réponse précédente. Patientez un instant, puis réessayez.");
           }
-          // The space restarts or boots (the gateway or this app's route): said so, whoever answered.
-          if ([502, 503, 504].includes(res.status)) throw new Error(SPACE_RESTARTING);
+          // The space restarts or boots (the gateway or this app's route): said so, whoever answered,
+          // unless our route named a precise cause (an outdated space answers 502 profile_unsupported).
+          if ([502, 503, 504].includes(res.status)) throw new Error(await restartingOr(res));
           throw new Error(await readApiError(res, "Le message n’a pas pu être envoyé"));
         }
 
