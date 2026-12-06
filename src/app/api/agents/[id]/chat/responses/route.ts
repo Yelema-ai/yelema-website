@@ -4,6 +4,7 @@ import { assertInDrive } from "@/lib/drive";
 import { ApiError, apiError, handleError, readJson } from "@/lib/http";
 import { DEFAULT_PROFILE, resolveProfile } from "@/lib/profiles";
 import { busyResponseId, BUSY_CODE } from "@/lib/turn-busy";
+import { CONVERSATION_CLOSED, EXPERT_STARTING, isConversationClosed, isExpertStarting, retryAfterSeconds } from "@/lib/coffret";
 import { messageKeyOf } from "@/lib/turn-idempotency";
 import { FILES_ONLY_PROMPT } from "@/lib/types";
 import { upstreamErrorMessage } from "../../_helpers";
@@ -94,6 +95,17 @@ export async function POST(request: Request, { params }: Ctx) {
         const rid = busyResponseId(409, parsed(raw));
         if (rid) return Response.json({ error: { code: BUSY_CODE, message: "Votre expert termine sa réponse précédente.", response_id: rid } }, { status: 409 });
         return apiError("Votre expert termine sa réponse précédente. Patientez un instant, puis réessayez.", 409, "upstream_error");
+      }
+      // Coffret : conversation fermée, ou copie de l'Expert qui démarre encore (l'app réessaie après `Retry-After`).
+      if (upstream.status === 403 || upstream.status === 503) {
+        const body = parsed(await upstream.clone().text().catch(() => ""));
+        if (isConversationClosed(upstream.status, body)) throw new ApiError(403, "conversation_closed", CONVERSATION_CLOSED);
+        if (isExpertStarting(upstream.status, body)) {
+          const res = apiError(EXPERT_STARTING, 503, "expert_starting");
+          const wait = retryAfterSeconds(upstream.headers.get("Retry-After"));
+          if (wait) res.headers.set("Retry-After", String(wait));
+          return res;
+        }
       }
       // The instance restarts or boots (an update): said so, with the minute it takes (Leslie, 05/12).
       const restarting = [502, 503, 504].includes(upstream.status);

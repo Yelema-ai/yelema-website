@@ -2,7 +2,7 @@
 
 import { isNumberCell, isTotalRow } from "@/lib/sheet-cells";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Download, File, Loader2, Palette, FileImage, FileSpreadsheet, FileText, Presentation, Video, Music, type LucideIcon } from "lucide-react";
+import { Download, File, Loader2, Palette, FileImage, FileSpreadsheet, FileText, Play, Presentation, Video, Music, type LucideIcon } from "lucide-react";
 import { apiFetch, errorText } from "@/lib/api";
 import { isMemoryFolder } from "@/lib/drive-order";
 import type { DocKind, DriveFile, TurnDoc } from "@/lib/drive-links";
@@ -10,7 +10,7 @@ import type { FileListResponse } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { FilePreview, ReducedImage } from "@/components/files/FilePreview";
-import { contentUrl, formatBytes, thumbUrl, type FileEntry } from "@/components/files/types";
+import { animatedImage, contentUrl, formatBytes, thumbUrl, type FileEntry } from "@/components/files/types";
 import { fileLabel } from "@/lib/drive-paths";
 import { cachedFetch, forget } from "@/lib/client-cache";
 import type { MemoryList } from "@/lib/memory";
@@ -164,17 +164,17 @@ export function Preview({ agentId, doc, full }: { agentId: string; doc: TurnDoc;
 export function PreviewAt({ doc, url, thumb = url, full }: { doc: TurnDoc; url: string; thumb?: string; full?: boolean }) {
   const e = ext(doc.name);
   if ((doc.size ?? 0) > MAX_PREVIEW_BYTES) return <FormatThumb doc={doc} failed={full} />;
-  if (doc.kind === "image") return <ImagePreview url={url} thumb={thumb} doc={doc} />;
+  if (doc.kind === "image") return <ImagePreview url={url} thumb={animatedImage(doc.name) ? url : thumb} doc={doc} />;
   if (doc.kind === "video") {
+    // In a card the whole tile opens the file (a touch on built-in controls would fight it): controls once opened.
     return (
-      <div className="flex size-full items-center justify-center bg-black">
-        <video
-          src={url}
-          controls
-          playsInline
-          className="size-full object-contain"
-          preload="metadata"
-        />
+      <div className="relative flex size-full items-center justify-center bg-black">
+        <video src={url} controls={full} muted={!full} playsInline className="size-full object-contain" preload="metadata" />
+        {!full && (
+          <span aria-hidden className="absolute grid size-14 place-items-center rounded-full bg-black/60 text-white">
+            <Play className="ml-0.5 size-7" />
+          </span>
+        )}
       </div>
     );
   }

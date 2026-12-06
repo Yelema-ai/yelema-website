@@ -3,6 +3,7 @@ import { appContext } from "@/lib/app-context";
 import { WorkspaceProvider } from "@/components/WorkspaceProvider";
 import { UnlinkedAccount } from "@/components/UnlinkedAccount";
 import { AppShell } from "@/components/app/AppShell";
+import { CoffretGuard } from "@/components/noel/CoffretGuard";
 import { tabBootstrap } from "@/lib/bootstrap-server";
 import type { Bootstrap } from "@/lib/bootstrap-client";
 
@@ -20,7 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     <WorkspaceProvider initialWorkspaces={workspaces} userEmail={user.email ?? ""} userName={user.name} userFirstName={user.firstName} userAvatarUrl={me?.user.avatarUrl ?? null}>
       {/* The tab's first read starts here, not after the JS loaded: not awaited, it streams in behind the page. */}
       <AppShell initialExperts={initial.experts} initialAgents={initial.agents} initialCatalogue={initial.catalogue} bootstrap={tabBootstrap().catch(() => null) as Promise<Bootstrap | null>}>
-        {children}
+        <CoffretGuard>{children}</CoffretGuard>
       </AppShell>
     </WorkspaceProvider>
   );

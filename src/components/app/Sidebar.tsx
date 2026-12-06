@@ -22,6 +22,7 @@ import { useWorkspace } from "@/components/WorkspaceProvider";
 import { EnterpriseSidebar } from "@/components/enterprise/EnterpriseSidebar";
 import { usePublicConfig } from "@/components/PublicConfigProvider";
 import { useSalonsOpen } from "@/components/app/useSalonsOpen";
+import { useCoffretMode } from "@/components/noel/useCoffret";
 import { AccountMenu } from "@/components/AccountMenu";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { ExpertItem } from "@/components/experts/ExpertItem";
@@ -52,7 +53,9 @@ export function Sidebar(props: SidebarProps) {
 
 function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
   const pathname = usePathname();
-  const salons = useSalonsOpen();
+  // Un coffret de Noël ne montre personne d'autre : ni salons, ni équipe.
+  const coffret = useCoffretMode();
+  const salons = useSalonsOpen() && !coffret;
   // Lit at the click, before the next page is there.
   const here = useShownPath();
   const { current } = useWorkspace();
@@ -185,7 +188,7 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
           {!collapsed && "Salons"}
         </Link>
       )}
-      {current?.access === "equipe" && (
+      {current?.access === "equipe" && !coffret && (
         <Link
           href="/equipe"
           onClick={onNavigate}

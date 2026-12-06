@@ -41,6 +41,9 @@ import { useChatAttachments } from "./useChatAttachments";
 import { rememberedSettings } from "./rememberedSettings";
 import type { Handoff } from "@/lib/chat-handoff";
 import { drivePathFault } from "@/lib/drive-paths";
+import { coffretVisible } from "@/lib/coffret";
+import { useCoffretChat } from "@/components/noel/useCoffretChat";
+import { CoffretClosed } from "@/components/noel/CoffretClosed";
 
 // The conversation pane, rendered full-height in the chat tab's main column. Empty state = a
 // centered welcome (heading + big composer + subtitle); once there are messages it becomes a
@@ -90,8 +93,9 @@ export function ChatView({
     registerRunKiller,
     bumpSession,
     threadVersion,
+    loadingSessions,
   } = useChatContext();
-  const { messages, isStreaming, loadingHistory, refreshing, error, send, stop, killRun, unqueue, answerApproval, reload, sessionModel } = useChat({
+  const { messages: thread, isStreaming, loadingHistory, refreshing, error, send, stop, killRun, unqueue, answerApproval, reload, sessionModel } = useChat({
     agentId,
     profile,
     sessionId: activeSessionId,
@@ -100,7 +104,10 @@ export function ChatView({
     onActivity: bumpSession,
   });
 
-  const sends = usePendingSends({ agentId, profile, sessionId: activeSessionId, isStreaming, messages, onThreadChanged: reload });
+  const sends = usePendingSends({ agentId, profile, sessionId: activeSessionId, isStreaming, messages: thread, onThreadChanged: reload });
+  // Le message d'ouverture d'un coffret n'est jamais montré ; sa conversation s'ouvre sur l'Expert.
+  const messages = useMemo(() => coffretVisible(thread), [thread]);
+  const coffret = useCoffretChat({ profile, empty: !loadingSessions && sessions.length === 0 && !activeSessionId && thread.length === 0, send });
 
   // The instance may be asleep: woken as the chat opens, not when the first message is sent.
   useEffect(() => wakeInstance(agentId), [agentId]);
@@ -255,7 +262,7 @@ export function ChatView({
   // « Bien démarrer » on every Expert's empty conversation, always (Leslie, 04/12: it went after some deliverables or
   // once done on one instance, and new instances of the same space never had it: « il faut que le bandeau
   // apparaisse tout le temps »). Nothing to read first, so it no longer appears and then goes.
-  const showIntro = Boolean(profile);
+  const showIntro = Boolean(profile) && !coffret.card;
   const instance = useMemo(() => agents.find((x) => x.agent37_id === agentId) ?? null, [agents, agentId]);
   // The expert's name when the chat targets one; the company chat otherwise (never the instance's
   // name, which the back office writes as the list of its Experts).
@@ -394,7 +401,7 @@ export function ChatView({
           <>
             {face && !profile && <ExpertAvatar expert={face} size="lg" className="mb-4 max-sm:hidden" />}
           <h1 className="text-center font-display text-[26px] font-bold tracking-tight text-ink sm:text-[30px]">
-            {profile ? `Que voulez-vous confier à ${agentName} ?` : "Que puis-je faire pour vous ?"}
+            {coffret.writing ? `${agentName} t’écrit…` : profile ? `Que voulez-vous confier à ${agentName} ?` : "Que puis-je faire pour vous ?"}
           </h1>
             {expert?.tagline && <p className="mt-2 max-w-md text-center text-[15px] text-ink-2">{expert.tagline}</p>}
           </>
@@ -412,6 +419,12 @@ export function ChatView({
         )}
         <div className={cn("mx-auto w-full", centered && "max-w-2xl")} aria-live="polite">
           {error && <p className="mb-2 rounded-xl bg-ko-pale px-3 py-2 text-[13px] text-ko">{error}</p>}
+          {coffret.failed && (
+            <p className="mb-2 rounded-xl bg-soft px-3 py-2 text-[13px] text-ink-2">
+              {agentName} n’a pas pu écrire.{" "}
+              <button type="button" onClick={coffret.retry} className="font-semibold text-brand underline-offset-2 hover:underline">Réessayer</button>
+            </p>
+          )}
         </div>
         {profile && showWelcome && (
           <ExpertReadiness
@@ -441,12 +454,16 @@ export function ChatView({
             </span>
           </button>
         )}
-        {!centered && (
+        {!centered && !coffret.closed && (
           <ApprovalAllowances
             messages={messages}
             onRevoke={(line) => void send(`Ne fais plus sans me demander : ${line}`)}
           />
         )}
+        {coffret.closed ? (
+          <CoffretClosed expertName={agentName} filesHref={agentTabPath(agentId, "files", profile)} />
+        ) : (
+        <fieldset disabled={coffret.pending} className="contents">
         <ChatComposer
           agentId={agentId}
           isStreaming={isStreaming}
@@ -459,6 +476,8 @@ export function ChatView({
           sessionId={activeSessionId ?? null}
           sessionModel={sessionModel}
         />
+        </fieldset>
+        )}
         <AiNotice name={profile ? agentName : null} className={centered ? "mx-auto max-w-2xl" : undefined} />
       </div>
 
