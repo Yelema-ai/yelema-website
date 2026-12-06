@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { AlertTriangle, Ban, Check, Clock, Loader2, Paperclip, RotateCcw, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Ban, Check, ChevronDown, ChevronUp, Clock, Loader2, Paperclip, RotateCcw, ShieldCheck } from "lucide-react";
 import { approvalKind, isOpen, timeLeft, type ApprovalChoice, type ApprovalKind, type ApprovalRequest } from "@/lib/approval";
 import { boldRuns, mailPreview } from "@/lib/mail-preview";
 import { cn } from "@/lib/utils";
@@ -134,6 +134,7 @@ export function ApprovalCard({
   onRetry?: () => void;
 }) {
   const [, tick] = useState(0);
+  const [unfolded, setUnfolded] = useState(false);
   useEffect(() => {
     if (approval.state !== "pending") return;
     // Every 15 s for the minutes left, and once more right at the deadline.
@@ -146,15 +147,24 @@ export function ApprovalCard({
   const left = open && !approval.auto ? timeLeft(approval.expiresAt, Date.now()) : null;
   const words = WORDS[approvalKind(approval.message)];
 
-  // Once answered, the card folds to one line (Leslie, 06/12, « trop ! » : three full cards stacked in a turn).
-  if (approval.state === "answered") {
+  // Once answered, the card folds to one line; a click shows again what was agreed.
+  const answered = approval.state === "answered";
+  if (answered && !unfolded) {
     const denied = approval.choice === "deny";
+    const request = firstLine(approval.message);
     return (
-      <p role="status" title={words.done[approval.choice ?? "once"]} className="my-1.5 flex min-w-0 items-center gap-2 text-[13px] text-ink-3">
+      <button
+        type="button"
+        onClick={() => setUnfolded(true)}
+        aria-expanded={false}
+        title={request}
+        className="my-1.5 flex w-full min-w-0 items-center gap-2 rounded-lg text-left text-[13px] text-ink-3 hover:text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/30"
+      >
         {denied ? <Ban className="size-3.5 shrink-0" aria-hidden /> : <Check className="size-3.5 shrink-0 text-ok" aria-hidden />}
         <span className="shrink-0 font-semibold">{denied ? "Refusé" : approval.choice === "always" ? "Toujours autorisé" : "Accordé"}</span>
-        <span className="min-w-0 truncate">{firstLine(approval.message)}</span>
-      </p>
+        <span className="min-w-0 truncate">{request}</span>
+        <ChevronDown className="ml-auto size-3.5 shrink-0" aria-label="Revoir la demande" />
+      </button>
     );
   }
 
@@ -165,6 +175,14 @@ export function ApprovalCard({
           {approval.state === "sending" && <Loader2 className="h-4 w-4 animate-spin" />}
           {approval.state === "expired" ? words.expired : "Accord donné depuis Envoyer."}
         </p>
+      ) : answered ? (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm text-ink-2">{words.done[approval.choice ?? "once"]}</p>
+          <button type="button" onClick={() => setUnfolded(false)} aria-expanded className="inline-flex items-center gap-1 text-[13px] text-ink-3 hover:text-ink-2">
+            <ChevronUp className="size-3.5" aria-hidden />
+            Replier
+          </button>
+        </div>
       ) : expired ? (
         <div className="mt-3 flex flex-wrap items-center gap-3">
           <p className="text-sm text-ink-3">{words.expired}</p>
