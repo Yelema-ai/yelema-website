@@ -2,6 +2,7 @@
 
 import { forTheMember } from "@/lib/narration";
 import { useSafeDashboard } from "@/components/experts/DashboardProvider";
+import { EXPERT_DASHBOARD } from "@/lib/features";
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronRight, ClipboardCheck, Clock, Copy, CornerDownLeft, FileText, Image as ImageIcon, Loader2, PhoneCall, Repeat } from "lucide-react";
@@ -10,6 +11,7 @@ import { kanbanNotice, kanbanWork } from "@/lib/kanban-notice";
 import { autoRequest } from "@/lib/auto-request";
 import { isRoutineRun, isSilentRun, routinePlainText, SILENT_RUN_LABEL } from "@/lib/routines";
 import { isCallTranscript } from "@/lib/voice";
+import { callEcho } from "@/lib/call-conversation";
 import { isResumeSeed } from "@/lib/conversation-resume";
 import { cn } from "@/lib/utils";
 import { copyLater } from "@/lib/clipboard";
@@ -23,6 +25,7 @@ import { CallCard } from "./CallCard";
 import { GoogleDocCards } from "./GoogleDocs";
 import { googleDocs, usedGoogleDocs, withoutGoogleActions, type GoogleDoc } from "@/lib/google-docs";
 import { Markdown } from "./Markdown";
+import { ReplyWithCards } from "./ChatCards";
 import { FilePreview, ReducedImage } from "@/components/files/FilePreview";
 import { contentUrl, thumbUrl, type FileEntry } from "@/components/files/types";
 import { cleanReply } from "@/lib/chat-errors";
@@ -33,7 +36,11 @@ import { NextAction } from "./NextAction";
 import { citedPerson, isSendRequest } from "@/lib/next-action";
 import { ApprovalCard } from "./ApprovalCard";
 import { groupApprovals, type ApprovalChoice } from "@/lib/approval";
+import { PendingSendCard } from "./PendingSendCard";
+import { replacedBySend, type PendingSend, type SendChoice } from "@/lib/pending-sends";
+import type { PendingSends } from "./usePendingSends";
 import { replyParts } from "@/lib/reply-parts";
+import { hasCards } from "@/lib/chat-cards";
 import type { ChatMessage, MessageAttachment } from "./types";
 import { commandText } from "@/lib/session-title";
 import { isDialogSend, sentFileLine } from "@/lib/send-accounts";
@@ -160,9 +167,12 @@ export function ChatMessages({
   onReply,
   onApproval,
   onModifyApproval,
+  sends,
 }: {
   messages: ChatMessage[];
   isStreaming: boolean;
+  /** The sends parked in this conversation: their cards close the thread, and replace the expired card of the turn. */
+  sends?: PendingSends;
   face?: Pick<Expert, "displayName" | "photoUrl" | "gateway"> | null;
   /** The expert's folder in the drive: the files written there during a turn get a card. */
   driveFolder?: string | null;
@@ -225,6 +235,10 @@ export function ChatMessages({
   const approve = useCallback((id: string, rid: string, c: ApprovalChoice) => handlers.current.onApproval?.(id, rid, c), []);
   const modify = useCallback((id: string, rid: string) => handlers.current.onModifyApproval?.(id, rid), []);
   const reply = useCallback((text: string) => handlers.current.onReply?.(text), []);
+  const sendsRef = useRef(sends);
+  sendsRef.current = sends;
+  const answerSend = useCallback((s: PendingSend, c: SendChoice) => sendsRef.current?.answer(s, c), []);
+  const recheckSends = useCallback(() => sendsRef.current?.recheck(), []);
   const unqueue = useCallback((id: string) => handlers.current.onUnqueue?.(id), []);
       const dashboard = useSafeDashboard();
 
@@ -242,13 +256,24 @@ export function ChatMessages({
        text.includes("ouvrir") ||
        href.includes("/modeles/"));
 
-    if (isDashboardLink) {
+    if (EXPERT_DASHBOARD && isDashboardLink) {
       e.preventDefault();
       e.stopPropagation();
       dashboard?.openDashboard(href);
       void dashboard?.refresh();
     }
   };
+
+  // A call's conversation (Leslie, 01/12): the expert's old « Sujet, Résumé, Transcription » reply feeds the
+  // card and is not repeated under it; the card's files run up to the conversation's last reply.
+  const call = useMemo(() => {
+    const t = messages.findIndex((x) => x.role === "user" && isCallTranscript(x.content));
+    if (t < 0) return null;
+    const e = messages.findIndex((x, k) => k > t && x.role === "assistant" && !!x.content);
+    const echo = e >= 0 ? callEcho(messages[e].content) : null;
+    const lastAt = messages.findLast((x) => x.role === "assistant" && x.at != null)?.at ?? null;
+    return { echoId: echo ? messages[e].id : null, echo, lastAt };
+  }, [messages]);
 
   return (
     <div onClick={handleContainerClick} className="mx-auto w-full max-w-3xl space-y-5 px-4 py-6 sm:px-6">
@@ -265,6 +290,7 @@ export function ChatMessages({
       {messages.slice(start).map((m, j) => {
         const i = start + j;
         const live = i === liveIndex;
+        if (call?.echoId === m.id) return null;
         return (
           <MessageRow
             key={m.id}
@@ -275,6 +301,8 @@ export function ChatMessages({
             since={live ? messages.slice(0, i).findLast((x) => x.role === "user")?.at : undefined}
             // The member's request this reply answers: the last reply's offer to send reads it.
             request={i === messages.length - 1 ? messages.slice(0, i).findLast((x) => x.role === "user")?.content ?? null : null}
+            // What the member wrote after a reply with a choice card: the card reads as answered (lib/chat-cards).
+            next={m.role === "assistant" && hasCards(m.content) ? (messages.slice(i + 1).find((x) => x.role === "user")?.content ?? null) : null}
             isStreaming={isStreaming}
             routineThread={routineThread}
             updating={updating}
@@ -285,15 +313,28 @@ export function ChatMessages({
             // The first transcript of a call opens its conversation as the call's card.
             first={isCallTranscript(m.content) && !messages.slice(0, i).some((x) => x.role === "user" && isCallTranscript(x.content))}
             driveFolder={driveFolder}
+            callEcho={call?.echo ?? null}
+            callLastAt={call?.lastAt ?? null}
             routine={routine}
             pronoun={pronoun}
             onReply={onReply ? reply : undefined}
             onUnqueue={onUnqueue ? unqueue : undefined}
             onApproval={onApproval ? approve : undefined}
             onModifyApproval={onModifyApproval ? modify : undefined}
+            parked={sends?.known}
           />
         );
       })}
+      {sends && sends.cards.length > 0 && (
+        <div className="flex items-start gap-3">
+          {stableFace && <ExpertAvatar expert={stableFace} size="xs" className="mt-0.5" />}
+          <div className="min-w-0 max-w-full flex-1">
+            {sends.cards.map((c) => (
+              <PendingSendCard key={c.send.id} send={c.send} local={c.local} onAnswer={answerSend} onRecheck={recheckSends} />
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -305,6 +346,7 @@ const MessageRow = memo(function MessageRow({
   last,
   since,
   request = null,
+  next = null,
   isStreaming,
   routineThread,
   updating,
@@ -314,18 +356,22 @@ const MessageRow = memo(function MessageRow({
   listing,
   first = false,
   driveFolder = null,
+  callEcho: echo = null,
+  callLastAt = null,
   routine,
   pronoun,
   onReply,
   onUnqueue,
   onApproval,
   onModifyApproval,
+  parked,
 }: {
   m: ChatMessage;
   live: boolean;
   last: boolean;
   since: number | undefined;
   request?: string | null;
+  next?: string | null;
   isStreaming: boolean;
   routineThread: boolean;
   updating: boolean;
@@ -335,18 +381,22 @@ const MessageRow = memo(function MessageRow({
   listing: DriveFile[];
   first?: boolean;
   driveFolder?: string | null;
+  callEcho?: { subject: string | null; summary: string[] } | null;
+  callLastAt?: number | null;
   routine: string | null;
   pronoun: "elle" | "il" | null;
   onReply?: (text: string) => void;
   onUnqueue?: (id: string) => void;
   onApproval?: (messageId: string, requestId: string, choice: ApprovalChoice) => void;
   onModifyApproval?: (messageId: string, requestId: string) => void;
+  /** The conversation's parked sends: an expired card of the turn one of them replaces is not shown. */
+  parked?: readonly PendingSend[];
 }) {
     // The call's conversation opens on its transcript: the call, its summary and its files instead
     // (Leslie, 20/11). A later part of the same transcript stays one quiet line.
     if (m.role === "user" && isCallTranscript(m.content)) {
       return first ? (
-        <CallCard content={m.content} at={m.at ?? null} driveFolder={driveFolder} />
+        <CallCard content={m.content} at={m.at ?? null} driveFolder={driveFolder} face={face} echo={echo} lastAt={callLastAt} />
       ) : (
         <p className="flex items-center justify-center gap-2 text-xs text-ink-3">
           <PhoneCall className="h-3.5 w-3.5" /> Suite de la transcription de l’appel transmise à l’Expert
@@ -428,6 +478,8 @@ const MessageRow = memo(function MessageRow({
     }
 
     const tools = m.tools ?? [];
+    // A finished reply with nothing to read (a silent turn, tags only): no avatar and « copier » alone.
+    if (!live && !m.thinking && !m.approvals?.length && !tools.length && !(m.files ?? []).length && (!cleanReply(m.content ?? "").trim() || (!routineThread && isSilentRun(m.content ?? "")))) return null;
     // While a tool runs, one live step line; what the expert has written so far stays above it, and the reply
     // it writes once its tools are done shows as it comes (Leslie, 23/11: the reply seemed to vanish mid-turn).
     const toolRunning = tools.some((t) => t.status === "running");
@@ -449,7 +501,7 @@ const MessageRow = memo(function MessageRow({
           {m.thinking && <ThinkingBlock content={m.thinking} live={live && !m.content} />}
           {said.length > 0 && <Markdown content={cleanReply(said.join("\n\n"))} agentId={agentId} profileId={profile} />}
           {waitShown && <LiveWait tools={tools} name={face?.displayName ?? null} since={since} compacting={m.compacting} status={m.status?.message} />}
-          {onApproval && onModifyApproval && groupApprovals(m.approvals).map(({ lead: a, ids }) => (
+          {onApproval && onModifyApproval && groupApprovals(m.approvals?.filter((a) => !parked || !replacedBySend(a, parked, Date.now()))).map(({ lead: a, ids }) => (
             <ApprovalCard
               key={a.requestId}
               approval={a}
@@ -461,6 +513,14 @@ const MessageRow = memo(function MessageRow({
           {!live && tools.length > 0 && <StepsList tools={tools} />}
           {routineThread && !live && isSilentRun(m.content) ? (
             <p className="text-sm italic text-ink-3">{SILENT_RUN_LABEL}</p>
+          ) : m.content && !working && hasCards(m.content) ? (
+            <ReplyWithCards
+              content={cleanReply(m.content)}
+              agentId={agentId}
+              profileId={profile}
+              onReply={onReply && last && !isStreaming && !routineThread ? onReply : undefined}
+              next={next}
+            />
           ) : m.content && !working ? (
             <Markdown content={!finished ? cleanReply(m.content) : answerable ? finished.body : finished.text} agentId={agentId} profileId={profile} />
           ) : showDots && updating ? (

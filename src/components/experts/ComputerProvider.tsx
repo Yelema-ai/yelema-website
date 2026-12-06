@@ -16,6 +16,12 @@ export type ComputerStatus = "idle" | "connecting" | "live" | "lost";
 // How long the screen stays connected once nothing shows it (panel closed, another page, tab
 // hidden), so coming back is instant. Past that the stream stops: it runs even on a still screen.
 const LINGER_MS = 60_000;
+
+// The noVNC client (~400 KB) is loaded once and shared: asked for while the server mints the screen's address,
+// and warmed when the browser is idle, so opening « Son ordinateur » no longer waits for the two in a row
+// (Leslie, 02/12 : « le chargement de l'ordinateur est super super lent »).
+let novnc: Promise<typeof import("@novnc/novnc")> | null = null;
+const loadNoVnc = () => (novnc ??= import("@novnc/novnc").catch((e) => ((novnc = null), Promise.reject(e))));
 const PANEL_KEY = "yelema.computer.panel";
 
 interface ComputerContextValue {
@@ -117,6 +123,8 @@ export function ComputerProvider({ agentId, children }: { agentId: string | null
     setViewOnly(true);
     setStatus("connecting");
     try {
+      const lib = loadNoVnc();
+      lib.catch(() => undefined);
       const { ws, kind } = await apiFetch<{ ws: string; kind?: "vnc" | "cast" }>(`/api/agents/${agentId}/computer`, { method: "POST" });
       if (gen !== genRef.current) return;
       let rfb: ScreenClient;
@@ -124,7 +132,7 @@ export function ComputerProvider({ agentId, children }: { agentId: string | null
         const { ScreencastClient: Cast } = await import("@/lib/screencast-client");
         rfb = new Cast(host(), ws) as ScreencastClient;
       } else {
-        const { default: RFBClient } = await import("@novnc/novnc");
+        const { default: RFBClient } = await lib;
         const vnc = new RFBClient(host(), ws);
         vnc.scaleViewport = true;
         vnc.background = "#f3f1f8";
@@ -180,6 +188,18 @@ export function ComputerProvider({ agentId, children }: { agentId: string | null
     },
     [connect, host, update]
   );
+
+  // An Expert's space is open: the screen client is fetched in the background, ready for the first click.
+  useEffect(() => {
+    if (!agentId) return;
+    const idle = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    const warm = () => void loadNoVnc().catch(() => undefined);
+    if (idle) idle(warm, { timeout: 8000 });
+    else {
+      const t = setTimeout(warm, 3000);
+      return () => clearTimeout(t);
+    }
+  }, [agentId]);
 
   useEffect(() => {
     document.addEventListener("visibilitychange", update);
