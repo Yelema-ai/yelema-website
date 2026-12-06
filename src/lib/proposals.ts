@@ -46,7 +46,16 @@ export function proposalLine(text: string, max = 120): string {
   return "";
 }
 
-/** The notification's title: who proposes. */
-export function proposalTitle(name: string): string {
-  return `${name} vous propose`;
+/**
+ * The notification's title: its subject, as the phone shows a task (Leslie, 06/12, ChatGPT's « Tri quotidien des
+ * mails »): the name the engine gave the run, else its routine; who proposes only when neither is known.
+ */
+export function proposalTitle(name: string, subject?: string | null): string {
+  return subject?.trim() || `${name} vous propose`;
+}
+
+/** Under that title, who speaks and the first sentence: « Djénéba : Lucien demande un descriptif avant 16 h. » */
+export function proposalBody(name: string, line: string, subject?: string | null): string {
+  if (!subject?.trim()) return line;
+  return line ? `${name} : ${line}` : name;
 }

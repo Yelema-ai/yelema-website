@@ -1,6 +1,6 @@
 "use client";
 
-import { proposalLine, proposalTitle } from "@/lib/proposals";
+import { proposalBody, proposalLabel, proposalLine, proposalTitle } from "@/lib/proposals";
 import { lastAnswer } from "@/components/chat/thread-peek";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -211,13 +211,13 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       const expert = expertsRef.current.find((e) => expertKey(e.agentId, e.profileId) === expertKey(n.agentId, n.profile));
       const name = expert?.displayName ?? (n.profile ? expertDisplayName(n.profile) : "Votre Expert");
       const title =
-        n.kind === "routine" ? proposalTitle(name) : n.kind === "failed"
+        n.kind === "routine" ? proposalTitle(name, routine) : n.kind === "failed"
             ? isAccountToTopUp(text)
               ? "Votre compte d’IA est à recharger"
               : `${name} : la réponse a échoué`
             : `${name} a répondu`;
       // A proposal says what it brings up (else its routine), a reply its first words.
-      const body = n.kind === "routine" ? text || routine || undefined : n.kind === "reply" || isAccountToTopUp(text) ? excerpt(text) || undefined : undefined;
+      const body = n.kind === "routine" ? proposalBody(name, text, routine) || undefined : n.kind === "reply" || isAccountToTopUp(text) ? excerpt(text) || undefined : undefined;
       const open = () => openConversation(n.agentId, n.profile, n.sessionId);
       // A kind the user switched off in Paramètres stays in the bell but no longer pops up.
       if (!readNotifyPrefs()[n.kind]) return;
@@ -319,12 +319,16 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         const notice = r.notice;
         if (!notice || silent) return;
         // What it proposes, read from its answer (that read also prepares its opening); unread, the routine's name.
-        const say = (line: string) => {
-          if (line) commit(remember(stateRef.current, notice, line, routine, now));
-          if (loud) announce(notice, line, routine);
+        // Its subject (the name the engine gave the run) titles the notification, as on a phone (Leslie, 06/12).
+        const say = (line: string, subject = routine) => {
+          if (line) commit(remember(stateRef.current, notice, line, subject, now));
+          if (loud) announce(notice, line, subject);
         };
         if (!ref) return say("");
-        lastAnswer(ref.agentId, ref.profile, sessionId).then((text) => say(proposalLine(cleanReply(text))), () => say(""));
+        lastAnswer(ref.agentId, ref.profile, sessionId).then(
+          ({ text, title }) => say(proposalLine(cleanReply(text)), proposalLabel({ title, routine })),
+          () => say("")
+        );
       },
     }),
     [announce, commit, load, openConversation]

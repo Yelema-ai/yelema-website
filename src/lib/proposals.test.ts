@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isProposal, proposalLabel, proposalLine, proposalTitle } from "./proposals.ts";
+import { isProposal, proposalBody, proposalLabel, proposalLine, proposalTitle } from "./proposals.ts";
 
 test("a delivered routine run is a proposal, a background task is not", () => {
   assert.equal(isProposal({ title: "x", routine: "Ce que j'ai repéré" }), true);
@@ -27,4 +27,7 @@ test("the notification line skips the greeting, tables and rules, and keeps the 
 
 test("the title says who proposes", () => {
   assert.equal(proposalTitle("Mamadou"), "Mamadou vous propose");
+  assert.equal(proposalTitle("Mamadou", "4 factures à relancer"), "4 factures à relancer");
+  assert.equal(proposalBody("Mamadou", "4 factures dépassent 60 jours.", "4 factures à relancer"), "Mamadou : 4 factures dépassent 60 jours.");
+  assert.equal(proposalBody("Mamadou", "4 factures dépassent 60 jours."), "4 factures dépassent 60 jours.");
 });
