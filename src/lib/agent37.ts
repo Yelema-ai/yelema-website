@@ -351,6 +351,13 @@ export const agent37 = {
       { method: "POST", body: JSON.stringify({ request_id: requestId, choice }) }
     ),
 
+  // Sends parked until the member answers (yelema-hermes I178). Raw responses: an image or a gateway without the
+  // routes answers 404, and a 409 body names why. The answer lasts as long as the send, and is never asked twice.
+  pendingSends: (id: string, profileQuery = "") =>
+    instanceFetch(id, `/v1/pending-approvals${profileQuery}`, withTimeout({ headers: { Accept: "application/json" } }, JSON_TIMEOUT_MS)),
+  answerPendingSend: (id: string, sendId: string, body: { choice: "once" | "deny"; fingerprint?: string; profile?: string }) =>
+    instanceFetch(id, `/v1/pending-approvals/${encodeURIComponent(sendId)}`, withTimeout({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }, EXEC_TIMEOUT_MS)),
+
   // ---- Per-instance file browser (Agents API /v1/files) — JSON surfaces only. The byte surfaces
   // (GET/PUT /v1/files/content, GET /v1/files/archive) stream and so go through instanceFetch. ----
   // List one directory level. Omit `path` for the agent's default workspace dir. Upstream typed

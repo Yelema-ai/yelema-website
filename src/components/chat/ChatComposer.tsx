@@ -137,6 +137,21 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
   const shown = useMemo(() => (menuOpen ? filterCommands(commands, text.slice(1)) : []), [menuOpen, commands, text]);
   useEffect(() => setActive(0), [text]);
   const pick = (c: ExpertCommand) => {
+    // A command that needs no detail starts on the click; the chip only stays when the Expert
+    // really needs something more (Leslie, 04/12: « il faut tjr écrire quelque chose avant de lancer »).
+    if (!c.need && !att.blocksSend && !dictating) {
+      setText("");
+      setChosen(null);
+      setDismissed(false);
+      if (c.cmd === "envoi") {
+        window.dispatchEvent(new Event(ENVOI_EVENT));
+        return;
+      }
+      const attachments = att.takeAttachments();
+      onSend(`/${c.cmd}`, { ...turn, files: attachments.map((a) => a.path), attachments });
+      if (textareaRef.current) textareaRef.current.style.height = "auto";
+      return;
+    }
     setChosen(c);
     setText("");
     requestAnimationFrame(() => textareaRef.current?.focus());

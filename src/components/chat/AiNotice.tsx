@@ -1,0 +1,18 @@
+import { cn } from "@/lib/utils";
+
+/** The line under every chat bar, like Claude's (Leslie, 01/12, option A): who answers is an AI, and may be wrong.
+ *  With an Expert, its first name; in the company chat, no name. */
+export function aiNoticeText(name?: string | null): string {
+  const first = name?.trim().split(/\s+/)[0];
+  return first
+    ? `${first} est une IA et peut faire des erreurs. Vérifiez les informations importantes.`
+    : "L’IA peut faire des erreurs. Vérifiez les informations importantes.";
+}
+
+export function AiNotice({ name, className }: { name?: string | null; className?: string }) {
+  return (
+    <p data-ai-notice="" className={cn("mt-1.5 px-2 text-center text-[12px] leading-4 text-ink-3", className)}>
+      {aiNoticeText(name)}
+    </p>
+  );
+}

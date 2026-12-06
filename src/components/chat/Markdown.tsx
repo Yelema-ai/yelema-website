@@ -13,6 +13,8 @@ import { paragraphCache } from "@/lib/paragraph-cache";
 import { replyLines } from "@/lib/reply-lines";
 import { agentTabPath } from "@/lib/expert-tabs";
 import type { FileEntry } from "@/components/files/types";
+import { stepLine } from "@/lib/step-line";
+import { StepProgress } from "./StepProgress";
 
 // Loaded on a click only, and apart: FilePreview itself renders markdown with this component.
 const FilePreview = dynamic(() => import("@/components/files/FilePreview").then((m) => m.FilePreview), { ssr: false });
@@ -171,10 +173,12 @@ export const Markdown = memo(function Markdown({ content, agentId, profileId, as
       ),
     [agentId, profileId]
   );
+  // « Étape 5 sur 7 : … » at the top of a reply is drawn as steps, never as text (Leslie, 05/12).
+  const step = useMemo(() => stepLine(content), [content]);
   const { text, files } = useMemo(() => {
-    const out = linked(content);
+    const out = linked(step ? step.rest : content);
     return { text: replyLines(out.text), files: out.files };
-  }, [content, linked]);
+  }, [content, step, linked]);
   const [preview, setPreview] = useState<FileEntry | null>(null);
   const onClick = (e: MouseEvent<HTMLDivElement>) => {
     const el = (e.target as Element).closest?.("[data-streamdown=link]");
@@ -187,6 +191,7 @@ export const Markdown = memo(function Markdown({ content, agentId, profileId, as
   };
   return (
     <div onClickCapture={onClick}>
+      {step && <StepProgress step={step} />}
       <Streamdown className="chat-markdown text-[15px] leading-relaxed" linkSafety={askLinks ? LINK_SAFETY_ASK : LINK_SAFETY} translations={FR} rehypePlugins={REHYPE}>
         {text}
       </Streamdown>
