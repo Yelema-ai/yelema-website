@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mailPreview } from "./mail-preview.ts";
+import { boldRuns, mailPreview } from "./mail-preview.ts";
 
 test("an e-mail approval reads as an e-mail; anything else does not", () => {
   const p = mailPreview(
@@ -24,4 +24,11 @@ test("the engine's HTML copy of the e-mail (image I138) is kept, any other path 
   assert.equal(card("~/Livrables/.apercus/0123456789abcdef0123.html")?.body, "Bonjour");
   assert.equal(card("~/.hermes/config.yaml")?.html, null);
   assert.equal(card("~/Livrables/.apercus/../secret.html")?.html, null);
+});
+
+test("the body keeps its bold, bullets and paragraphs (30/11)", () => {
+  const p = mailPreview("Envoyer un message avec Gmail : a@b.ci\nObjet : Poste\n\nBonjour,\n\n**Déjà fait**\n\n• **Fiche** validée ;\n• Annonce publiée");
+  assert.equal(p?.body, "Bonjour,\n\n**Déjà fait**\n\n• **Fiche** validée ;\n• Annonce publiée");
+  assert.deepEqual(boldRuns("• **Fiche** validée"), [{ text: "• ", bold: false }, { text: "Fiche", bold: true }, { text: " validée", bold: false }]);
+  assert.deepEqual(boldRuns("2 * 3 ** pas gras"), [{ text: "2 * 3 ** pas gras", bold: false }]);
 });
