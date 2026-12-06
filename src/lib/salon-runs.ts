@@ -72,6 +72,7 @@ export function salonAnswer(content: string): string {
     .map((s) => {
       if (s.kind === "text") return s.text.replace(DRIVE_LINK, "« $1 »").trim();
       if (s.card.kind === "connect") return `Il me faut l'accès à ${s.card.slug} : connectez-le dans Intégrations.`;
+      if (s.card.kind === "evolution") return ""; // a card of the member's own app: nothing for the salon
       return s.card.questions.map((q, i) => `${i + 1}. ${q.question} ${q.options.join(" / ")}`).join("\n");
     })
     .filter(Boolean)
