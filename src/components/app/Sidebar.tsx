@@ -52,7 +52,7 @@ export function Sidebar(props: SidebarProps) {
 
 function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
   const pathname = usePathname();
-  const salons = useSalonsOpen(usePublicConfig().echanges);
+  const salons = useSalonsOpen();
   // Lit at the click, before the next page is there.
   const here = useShownPath();
   const { current } = useWorkspace();
