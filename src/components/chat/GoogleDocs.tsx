@@ -65,8 +65,9 @@ function readNames(): Record<string, string> {
 function subscribe(fn: () => void) {
   listeners.add(fn);
   const onStorage = (e: StorageEvent) => {
-    if (e.key !== NAMES_KEY) return;
+    if (e.key !== NAMES_KEY && e.key !== FOUND_KEY) return;
     namesCache = null;
+    foundCache = null;
     fn();
   };
   window.addEventListener("storage", onStorage);
@@ -76,9 +77,70 @@ function subscribe(fn: () => void) {
   };
 }
 
-/** The member's names for documents, and how to rename one (an empty name gives its own back). */
+// ── The document's own name (Leslie, 07/12) ─────────────────────────────────────────────────────────────
+// Asked once per document to Google through our route (a file shared by link gives its name, a private one
+// nothing), kept in this browser; the member's own name still comes first. A miss is asked again a day later.
+
+const FOUND_KEY = "yelema.documents-titres";
+const RETRY_MS = 24 * 60 * 60 * 1000;
+type Found = Record<string, { t: string | null; at: number }>;
+let foundCache: Found | null = null;
+let mergedCache: { own: Record<string, string>; found: Found; merged: Record<string, string> } | null = null;
+const asked = new Set<string>();
+
+function readFound(): Found {
+  if (foundCache) return foundCache;
+  try {
+    const v = JSON.parse(localStorage.getItem(FOUND_KEY) ?? "{}");
+    foundCache = v && typeof v === "object" && !Array.isArray(v) ? (v as Found) : {};
+  } catch {
+    foundCache = {};
+  }
+  return foundCache;
+}
+
+/** Found names under the member's own: one object while neither changes (useSyncExternalStore needs it). */
+function readMerged(): Record<string, string> {
+  const own = readNames();
+  const found = readFound();
+  if (mergedCache && mergedCache.own === own && mergedCache.found === found) return mergedCache.merged;
+  const titles = Object.fromEntries(Object.entries(found).flatMap(([id, f]) => (f && typeof f.t === "string" ? [[id, f.t]] : [])));
+  mergedCache = { own, found, merged: { ...titles, ...own } };
+  return mergedCache.merged;
+}
+
+function askTitle(d: Pick<GoogleDoc, "id" | "kind">) {
+  const had = readFound()[d.id];
+  if (asked.has(d.id) || (had && (had.t || Date.now() - had.at < RETRY_MS))) return;
+  asked.add(d.id);
+  fetch(`/api/google-title?kind=${d.kind}&id=${encodeURIComponent(d.id)}`)
+    .then((r) => (r.ok ? r.json() : { title: null }))
+    .then((b: { title?: unknown }) => {
+      foundCache = { ...readFound(), [d.id]: { t: typeof b.title === "string" && b.title ? b.title : null, at: Date.now() } };
+      try {
+        localStorage.setItem(FOUND_KEY, JSON.stringify(foundCache));
+      } catch {
+        /* private window: found for this visit only */
+      }
+      listeners.forEach((l) => l());
+    })
+    .catch(() => asked.delete(d.id));
+}
+
+/** Asks Google, once, the name of each document shown. */
+export function useGoogleTitles(docs: readonly Pick<GoogleDoc, "id" | "kind">[]) {
+  const ids = docs.map((d) => `${d.kind}:${d.id}`).join(",");
+  useEffect(() => {
+    for (const part of ids ? ids.split(",") : []) {
+      const [kind, id] = part.split(":") as [GoogleKind, string];
+      askTitle({ kind, id });
+    }
+  }, [ids]);
+}
+
+/** The member's names for documents (over the names Google gave), and how to rename one (an empty name gives its own back). */
 export function useDocNames(): { names: Record<string, string>; rename: (id: string, name: string) => void } {
-  const names = useSyncExternalStore(subscribe, readNames, () => EMPTY);
+  const names = useSyncExternalStore(subscribe, readMerged, () => EMPTY);
   const rename = useCallback((id: string, name: string) => {
     const next = { ...readNames() };
     const clean = cleanName(name);
@@ -152,6 +214,7 @@ export const usePins = () => useContext(PinsContext);
 
 /** Under a reply: one card per Google document it made or changed. */
 export function GoogleDocCards({ docs }: { docs: GoogleDoc[] }) {
+  useGoogleTitles(docs);
   if (!docs.length) return null;
   return (
     <ul aria-label="Documents Google" className="mt-3 flex flex-col gap-2">
@@ -192,6 +255,7 @@ function GoogleDocCard({ doc: d }: { doc: GoogleDoc }) {
 export function GoogleDocsRow({ docs }: { docs: (GoogleDoc & { usedAt: number | null })[] }) {
   const pins = useContext(PinsContext);
   const { names } = useDocNames();
+  useGoogleTitles(docs);
   const doc = docs.find((d) => pins?.pinned.includes(d.id)) ?? docs[0] ?? null;
   if (!doc) return null;
   const on = Boolean(pins?.pinned.includes(doc.id));
