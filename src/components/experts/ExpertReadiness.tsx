@@ -179,8 +179,10 @@ export function ExpertReadiness({
         </button>
       )}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-md">
-          <DialogHeader>
+        {/* Taller than the screen with several points: the title and its close stay put, the points scroll
+            (Leslie, 07/12 : « on voit pas la x pour fermer, la hauteur est trop haute »). */}
+        <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-md grid-rows-[auto_minmax(0,1fr)] overflow-hidden">
+          <DialogHeader className="pr-8">
             <DialogTitle>Préparation de {expertName}</DialogTitle>
             <DialogDescription>
               {r.state === "absent"
@@ -193,7 +195,7 @@ export function ExpertReadiness({
               const left = pointsLeft(jz);
               const ready = pronoun === "il" ? "prêt" : "prête";
               return (
-                <div className="flex flex-col gap-3">
+                <div className="-mx-6 -mb-6 flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain px-6 pb-6">
                   {left.length > 0 && (
                     <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-ink dark:border-amber-500/25 dark:bg-amber-500/10">
                       {left.length === 1 ? "1 point à régler" : `${left.length} points à régler`} pour que {expertName} soit {ready}
