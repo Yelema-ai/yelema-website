@@ -11,6 +11,7 @@ import { batchQueued, insertBefore, isSteer, steerText, unreadSteerCount } from 
 import { profileQuery } from "@/lib/profile-id";
 import { toolPhrase } from "@/lib/tool-steps";
 import { isNetworkError, newMessageKey, withoutRunningTurn } from "@/lib/turn-idempotency";
+import { forgetRunningTurn, keepRunningTurn, runningTurn } from "@/lib/running-turns";
 import { maskLive, finalReply } from "@/lib/turn-reply";
 import { visibleHistory } from "@/lib/compaction";
 import { attachedFiles, cleanUserMessage } from "@/lib/chat-errors";
@@ -209,6 +210,13 @@ function takeUnread(run: LiveRun, pending: string): Queued[] {
   if (n) return run.steered.splice(-n);
   const settings = run.steered[run.steered.length - 1]?.settings ?? {};
   return [{ user: { id: uid("u"), role: "user", content: pending.trim() }, settings }];
+}
+
+// The member's bubbles of a running turn, kept on the device for a reopening mid-turn (see running-turns).
+function keepTurn(run: LiveRun): void {
+  if (!run.responseId || !run.sessionId) return;
+  const users = [...run.users, ...run.steered.map((q) => q.user)].map((u) => ({ id: u.id, content: u.content, at: u.at, files: u.files }));
+  keepRunningTurn(run.responseId, { sessionId: run.sessionId, sent: run.sent, users });
 }
 
 // One thread's history as last read in this tab. The instance belongs to one member, so its id
@@ -415,6 +423,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
                   onSessionCreatedRef.current(sid, run.users[0]?.content.slice(0, 80) ?? "New chat", { promote });
                 }
                 turns.bind(run);
+                keepTurn(run);
                 break;
               }
               case "response.reasoning.delta": {
@@ -553,6 +562,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
         }));
         // The end shows at once, before the streaming flag drops.
         frames.flush();
+        if (sawTerminal) forgetRunningTurn(run.responseId);
         // The queued messages go out together on the same session — unless the user stopped or
         // deleted the thread. A stream that died without a terminal event may leave the session
         // busy a while longer; startTurn waits out the 409.
@@ -603,6 +613,12 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
         queue: [],
         narration: [],
       };
+      // The stream carries only the answer: what the member wrote comes back from this device.
+      const kept = runningTurn(responseId, sid);
+      if (kept) {
+        run.users = kept.users.map((u): ChatMessage => ({ id: u.id, role: "user", content: u.content, at: u.at, files: u.files }));
+        run.sent = kept.sent;
+      }
       turns.start(run);
       runsRef.current.set(sid, run);
       void (async () => {
@@ -786,8 +802,10 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
   const steer = useCallback(
     (run: LiveRun, item: Queued) => {
       run.steered.push(item);
+      keepTurn(run);
       const toQueue = () => {
         run.steered = run.steered.filter((q) => q !== item);
+        keepTurn(run);
         const queued = { ...item.user, queued: true, steered: false };
         run.queue.push({ ...item, user: queued });
         // Not part of this reply after all: it waits after it, as the next turn.
