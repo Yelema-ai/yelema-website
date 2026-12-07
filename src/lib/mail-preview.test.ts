@@ -32,3 +32,12 @@ test("the body keeps its bold, bullets and paragraphs (30/11)", () => {
   assert.deepEqual(boldRuns("• **Fiche** validée"), [{ text: "• ", bold: false }, { text: "Fiche", bold: true }, { text: " validée", bold: false }]);
   assert.deepEqual(boldRuns("2 * 3 ** pas gras"), [{ text: "2 * 3 ** pas gras", bold: false }]);
 });
+
+test("Cc and Cci each on their own row, old first-line copies too (Leslie, 07/12)", () => {
+  const p = mailPreview("Envoyer un message avec Gmail : k@x.ci\nCc : l@x.ci\nCci : a@x.ci, b@x.ci\nObjet : R\n\nTexte");
+  assert.deepEqual([p?.to, p?.cc, p?.bcc], [["k@x.ci"], ["l@x.ci"], ["a@x.ci", "b@x.ci"]]);
+  const old = mailPreview("Envoyer un e-mail depuis la boîte de votre expert à k@x.ci, en copie cachée : b@x.ci\nObjet : R");
+  assert.deepEqual([old?.to, old?.cc, old?.bcc], [["k@x.ci"], [], ["b@x.ci"]]);
+  const both = mailPreview("Envoyer un message avec Outlook : k@x.ci, en copie : c@x.ci, en copie cachée : b@x.ci");
+  assert.deepEqual([both?.to, both?.cc, both?.bcc], [["k@x.ci"], ["c@x.ci"], ["b@x.ci"]]);
+});

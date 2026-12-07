@@ -86,6 +86,12 @@ export function ApprovalFrame({ label, title, message, agentId, children }: {
                 <dd className="text-ink">{mail.cc.join(", ")}</dd>
               </>
             )}
+            {mail.bcc.length > 0 && (
+              <>
+                <dt className="text-ink-3">Cci</dt>
+                <dd className="text-ink">{mail.bcc.join(", ")}</dd>
+              </>
+            )}
             {mail.subject && (
               <>
                 <dt className="text-ink-3">Objet</dt>
