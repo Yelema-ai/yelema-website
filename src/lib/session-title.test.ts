@@ -27,3 +27,10 @@ test("a bare command sent for the member reads as its button", () => {
   assert.equal(commandText("/onboarding complet"), "/onboarding complet");
   assert.equal(sessionTitle("Run onboarding command #2", null), "Bien démarrer");
 });
+
+test("a command's conversation named in English by Hermes reads in French; a rename stays (07/12)", () => {
+  assert.equal(sessionTitle("Onboarding setup", "/onboarding"), "Bien démarrer");
+  assert.equal(sessionTitle("Configuration setup", "/configuration"), "Ses outils");
+  assert.equal(sessionTitle("Memoire command help", "/memoire"), "Sa mémoire");
+  assert.equal(sessionTitle("Mon point du lundi", "/onboarding"), "Mon point du lundi");
+});

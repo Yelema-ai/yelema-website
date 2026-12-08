@@ -118,6 +118,16 @@ export function kanbanTask(content: string): KanbanTask | null {
   };
 }
 
+// A worker's conversation opens on the sheet (Hermes's first turn starts with its head): the head must lead the text,
+// so a message that quotes or mentions a sheet further down is not a task.
+const OPENING_HEAD = /^\s*#\s*Kanban task (t_[0-9a-z]+):[ \t]*([^\n]*)/i;
+
+/** The task whose sheet opens the text (id + title), or null when the text does not start with one. */
+export function kanbanTaskOpening(content: string): Pick<KanbanTask, "taskId" | "title"> | null {
+  const m = OPENING_HEAD.exec(content);
+  return m ? { taskId: m[1], title: m[2].trim().slice(0, 160) || "Tâche" } : null;
+}
+
 /** The text without the task sheet (what the expert wrote around it). */
 export function withoutTaskSheet(content: string): string {
   const lines = content.split("\n");

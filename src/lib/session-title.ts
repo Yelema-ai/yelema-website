@@ -23,7 +23,11 @@ export function sessionTitle(title: string | null | undefined, preview: string |
   const p = preview?.trim() || "";
   if (opening(t) || (!t && opening(p))) return OPENING_TITLE;
   const named = COMMAND_TITLE.exec(t);
-  const command = (named?.[1] ?? named?.[2]) ?? (!t ? COMMAND_PREVIEW.exec(p)?.[1] : undefined);
+  // Opened by a bare command and named by Hermes after it, in English (« Onboarding setup », « Memoire command help »,
+  // Leslie 07/12 : « évitons l'anglais ») : the command's French name. A title without the command's word (a rename) stays.
+  const sent = COMMAND_PREVIEW.exec(p)?.[1];
+  const auto = sent && (!t || t.toLowerCase().includes(sent.toLowerCase())) ? sent : undefined;
+  const command = (named?.[1] ?? named?.[2]) ?? auto;
   if (command) return COMMANDS[command.toLowerCase()] ?? `Commande ${command.toLowerCase()}`;
   return t || p || null;
 }

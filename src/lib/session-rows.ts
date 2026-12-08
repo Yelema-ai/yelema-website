@@ -1,7 +1,7 @@
 import type { ChatSession } from "../components/chat/types.ts";
 import type { RoutineSession } from "./activity.ts";
 import { DEFAULT_PROFILE, isProfileId } from "./profile-id.ts";
-import { kanbanWork } from "./kanban-notice.ts";
+import { kanbanTaskOpening, kanbanWork } from "./kanban-notice.ts";
 import { isMemoryRun, routineOfSession, type RunOutcome } from "./routines.ts";
 import { sessionTitle } from "./session-title.ts";
 import { isSystemSession } from "./system-sessions.ts";
@@ -18,15 +18,19 @@ const activeAt = (s: SessionSummary) => s.last_active ?? s.started_at ?? 0;
 
 export const BACKGROUND_LABEL = "Tâche de fond";
 
-/** Whether a conversation is the one Hermes opens to run a background task (« work kanban task t_… »). */
+/** Whether a conversation is the one Hermes opens to run a background task (« work kanban task t_… », or one that
+ * opens on the task's sheet « # Kanban task t_…: titre », Leslie 07/12 : « on comprend pas que c'est une tâche »). */
 export function isBackgroundSession(s: Pick<SessionSummary, "preview" | "title">): boolean {
-  return kanbanWork(s.preview ?? "") !== null || kanbanWork(s.title ?? "") !== null;
+  return kanbanWork(s.preview ?? "") !== null || kanbanWork(s.title ?? "") !== null || kanbanTaskOpening(s.preview ?? "") !== null;
 }
 
-// Its name: the title Hermes gave it when it reads as words, else « Tâche de fond ».
+// Its name: the title Hermes gave it when it reads as words, else the task's own title from its sheet, else
+// « Tâche de fond » (07/12 : « la convo n'a pas de nom »).
 function backgroundName(s: SessionSummary): string {
   const t = (s.title ?? "").trim();
-  return t && kanbanWork(t) === null ? `${BACKGROUND_LABEL} : ${t}` : BACKGROUND_LABEL;
+  if (t && kanbanWork(t) === null && kanbanTaskOpening(t) === null) return `${BACKGROUND_LABEL} : ${t}`;
+  const sheet = kanbanTaskOpening(s.preview ?? "")?.title;
+  return sheet ? `${BACKGROUND_LABEL} : ${sheet}` : BACKGROUND_LABEL;
 }
 
 /** The rail: a routine run is a conversation only once it is known to have delivered; a background task's sits with the routines. */
