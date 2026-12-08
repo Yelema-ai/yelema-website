@@ -25,12 +25,17 @@ import { frameBatch } from "@/lib/frame-batch";
 import { responsePath, sessionPath } from "@/lib/api-paths";
 import { directStream } from "@/lib/direct-stream";
 import { busyResponseId, joinMode } from "@/lib/turn-busy";
+import { CONVERSATION_CLOSED, EXPERT_STARTING, isConversationClosed, isExpertStarting, retryAfterSeconds } from "@/lib/coffret";
+import { refreshCoffretCards } from "@/components/noel/useCoffret";
 
 export interface SendSettings extends Partial<ChatSettings> {
   files?: string[];
   // Display metadata for the same files (name/path/isImage) — rendered as chips in the user bubble.
   attachments?: MessageAttachment[];
+  /** L'issue du tour (l'ouverture d'un coffret la suit pour réessayer) ; `retryAfterS` : l'attente demandée. */
+  onOutcome?: (o: TurnOutcome) => void;
 }
+export type TurnOutcome = { ok: true } | { ok: false; retryAfterS: number | null; stopped: boolean };
 
 interface UseChatArgs {
   agentId: string;
@@ -582,6 +587,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
         if (next.length) startTurnRef.current(run.sessionId, next);
       }
       if (cut && !resumed) throw cut;
+      return !streamError;
     },
     [patchRun, isViewed, forgetRun, refreshHistory, turns, profile, frames, agentId]
   );
@@ -900,6 +906,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
           if (running && sessionId) {
             void res.body?.cancel().catch(() => undefined);
             joinRunning(run, sessionId, running, batch);
+            settings.onOutcome?.({ ok: true });
             return;
           }
           await new Promise((r) => setTimeout(r, BUSY_WAIT_MS));
@@ -911,13 +918,20 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
           if (res.status === 409) {
             throw new Error("Votre expert termine sa réponse précédente. Patientez un instant, puis réessayez.");
           }
+          const refusal = res.status === 403 || res.status === 503 ? await res.clone().json().catch(() => null) : null;
+          if (isConversationClosed(res.status, refusal)) {
+            refreshCoffretCards();
+            throw new Error(CONVERSATION_CLOSED);
+          }
+          if (isExpertStarting(res.status, refusal)) throw Object.assign(new Error(EXPERT_STARTING), { retryAfterS: retryAfterSeconds(res.headers.get("Retry-After")) });
           // The space restarts or boots (the gateway or this app's route): said so, whoever answered,
           // unless our route named a precise cause (an outdated space answers 502 profile_unsupported).
           if ([502, 503, 504].includes(res.status)) throw new Error(await restartingOr(res));
           throw new Error(await readApiError(res, "Le message n’a pas pu être envoyé"));
         }
 
-        await consume(run, res.body);
+        const ok = await consume(run, res.body);
+        settings.onOutcome?.(ok ? { ok: true } : { ok: false, retryAfterS: null, stopped: false });
       } catch (e) {
         run.done = true;
         const viewed = isViewed(run);
@@ -925,6 +939,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
         // thread rediscovers it from the session's active_response_id and reattaches.
         forgetRun(run);
         const aborted = (e as Error).name === "AbortError";
+        settings.onOutcome?.({ ok: false, retryAfterS: (e as { retryAfterS?: number | null }).retryAfterS ?? null, stopped: aborted });
         if (!aborted) {
           turns.end(run, "failed", chatFailureMessage((e as Error).message, "", isOnline()));
           reportTiming(run, profile, "failed");

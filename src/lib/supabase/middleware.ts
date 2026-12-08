@@ -71,6 +71,8 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith("/auth") ||
     pathname.startsWith("/reset-password") ||
     pathname.startsWith("/invite") ||
+    pathname === "/noel" ||
+    pathname.startsWith("/noel/") ||
     pathname.startsWith("/dashboards") ||
     pathname.startsWith("/api/dashboards/shared") ||
     pathname.startsWith("/api/dashboards/frame") ||
@@ -130,6 +132,8 @@ function isPublicPath(pathname: string): boolean {
     pathname.startsWith("/auth") ||
     pathname.startsWith("/reset-password") ||
     pathname.startsWith("/invite") ||
+    pathname === "/noel" ||
+    pathname.startsWith("/noel/") ||
     pathname.startsWith("/espace-") ||
     pathname.startsWith("/api/auth") ||
     pathname.startsWith("/dashboards") ||

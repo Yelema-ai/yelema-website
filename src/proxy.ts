@@ -1,14 +1,26 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, cspApplies, cspHeaderName, cspMode } from "@/lib/csp";
 import { allowedOrigins, crossSiteWrite, csrfMode } from "@/lib/csrf";
-import { backofficeUrl, brandLogoUrl, supabaseUrl } from "@/lib/runtime-config";
+import { coffretRedirect } from "@/lib/coffret";
+import { backofficeUrl, brandLogoUrl, multiTenant, siteUrl, supabaseUrl } from "@/lib/runtime-config";
+import { requestSiteOrigin } from "@/lib/site-url";
 import { updateSession } from "@/lib/supabase/middleware";
 import { hostOf } from "@/lib/tenant-resolver";
 
 export async function proxy(request: NextRequest) {
+  const short = coffretShort(request);
+  if (short) return short;
   const refused = refuseCrossSite(request);
   if (refused) return refused;
   return withCsp(request, await updateSession(request));
+}
+
+// The coffret's printed and mailed addresses (`/fatima`, `/c/<code>`, `/confirmer/<link>`) lead to its `/noel` pages.
+function coffretShort(request: NextRequest): NextResponse | null {
+  if (request.method !== "GET" && request.method !== "HEAD") return null;
+  const host = hostOf(request.headers);
+  const to = coffretRedirect(host, request.nextUrl.pathname);
+  return to ? NextResponse.redirect(new URL(to + request.nextUrl.search, requestSiteOrigin(multiTenant(), siteUrl(), host, request.nextUrl.origin)), 307) : null;
 }
 
 // Before anything else, and from headers alone: a write sent by another site's page goes no further.

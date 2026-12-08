@@ -1,3 +1,5 @@
+import { isOpeningMessage } from "./coffret.ts";
+
 // A conversation's name in the list, in French. Hermes names a conversation opened by a command in
 // English (« Run tableau command #4 »): the member reads what it was for (Leslie, 29/10).
 const COMMANDS: Record<string, string> = {
@@ -12,9 +14,14 @@ const COMMANDS: Record<string, string> = {
 const COMMAND_TITLE = /^(?:Run \/?([\w-]+) command|\/([\w-]+))(?: #\d+)?$/i;
 const COMMAND_PREVIEW = /^\/([\w-]+)\s*$/;
 
+// La conversation qu'ouvre un coffret de Noël : son premier message est technique, jamais montré.
+const OPENING_TITLE = "Bienvenue";
+
 export function sessionTitle(title: string | null | undefined, preview: string | null | undefined): string | null {
+  const opening = (v: string) => isOpeningMessage({ role: "user", content: v });
   const t = title?.trim() || "";
   const p = preview?.trim() || "";
+  if (opening(t) || (!t && opening(p))) return OPENING_TITLE;
   const named = COMMAND_TITLE.exec(t);
   const command = (named?.[1] ?? named?.[2]) ?? (!t ? COMMAND_PREVIEW.exec(p)?.[1] : undefined);
   if (command) return COMMANDS[command.toLowerCase()] ?? `Commande ${command.toLowerCase()}`;

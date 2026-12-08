@@ -19,6 +19,7 @@ import { requestTailnetClient } from "@/lib/tailnet-client";
 import type { BuzzOverview } from "@/lib/buzz";
 import type { GuestFile, GuestParticipant, GuestSessionView } from "@/lib/guest-access";
 import type { GuestRefusal, SalonGuest } from "@/lib/salon-guests";
+import type { Registration, Signup } from "@/lib/coffret";
 import type { ClaudeAuth, ClaudeAuthStatus, ClaudeLogin, ClaudeUsage } from "@/lib/claude-code-auth";
 import type { TourPrefs, TourUpdate } from "@/lib/tour-state";
 
@@ -284,7 +285,7 @@ function mfaFactorId(id: string): string {
 }
 
 // A guest's invitation link is a credential: never in a log line.
-const logPath = (path: string): string => path.replace(/\/guest\/invites\/[^/]+/, "/guest/invites/…");
+const logPath = (path: string): string => path.replace(/\/guest\/invites\/[^/]+/, "/guest/invites/…").replace(/^\/noel\/cards\/[^/]+/, "/noel/cards/…");
 
 // The one way out to the back office: its address, the request's workspace, a deadline, and an
 // outage read as one (503, a sentence for the member).
@@ -346,14 +347,14 @@ async function call<T>(path: string, init: { method?: string; token?: string | n
 }
 
 // The guest routes take this server's resolver token as their secret; without it, an outage, never a call.
-function guestCall<T>(path: string, init: { ip: string; session?: string; method?: string; body?: unknown; timeoutMs?: number }): Promise<T> {
+function guestCall<T>(path: string, init: { ip: string; session?: string; method?: string; body?: unknown; timeoutMs?: number; headers?: Record<string, string> }): Promise<T> {
   const secret = resolverToken();
   if (!secret) return Promise.reject(new BackofficeError(503, "unavailable", "Le service est momentanément indisponible. Réessayez dans un instant."));
   return call<T>(path, {
     method: init.method,
     body: init.body,
     timeoutMs: init.timeoutMs,
-    headers: { "X-Yelema-Site-Secret": secret, ...(init.ip ? { "X-Yelema-Client-Ip": init.ip } : {}), ...(init.session ? { Authorization: `Guest ${init.session}` } : {}) },
+    headers: { "X-Yelema-Site-Secret": secret, ...(init.ip ? { "X-Yelema-Client-Ip": init.ip } : {}), ...(init.session ? { Authorization: `Guest ${init.session}` } : {}), ...init.headers },
   });
 }
 
@@ -772,6 +773,17 @@ export const backoffice = {
     guestCall<{ data: { url: string } }>(`/guest/salon/file?${new URLSearchParams({ p: drivePath }).toString()}`, { ip, session, timeoutMs: 30_000 }),
   guestParticipants: (session: string, ip: string) => guestCall<{ data: GuestParticipant[] }>("/guest/salon/participants", { ip, session }),
   guestLogout: (session: string, ip: string) => guestCall<unknown>("/guest/logout", { ip, session, method: "POST" }),
+  // Le coffret de Noël : la carte (QR) est la preuve ; `member` = la session de ce navigateur, si elle existe.
+  noelCard: (card: string, ip: string) => guestCall<unknown>(`/noel/cards/${encodeURIComponent(card)}`, { ip }),
+  noelActivate: (card: string, body: Signup, ip: string, member: string | null) =>
+    guestCall<unknown>(`/noel/cards/${encodeURIComponent(card)}/activate`, { ip, method: "POST", body, timeoutMs: 30_000, headers: member ? { "X-Yelema-Member-Token": member } : {} }),
+  noelSession: (card: string, ip: string) => guestCall<BoOpenedSession>(`/noel/cards/${encodeURIComponent(card)}/session`, { ip, method: "POST" }),
+  noelRegister: (body: Registration, ip: string) => guestCall<{ ok: true }>("/noel/register", { ip, method: "POST", body }),
+  noelConfirm: (token: string, ip: string) => guestCall<unknown>("/noel/register/confirm", { ip, method: "POST", body: { token }, timeoutMs: 30_000 }),
+  noelSignIn: (email: string, ip: string) => guestCall<{ ok: true }>("/noel/signin", { ip, method: "POST", body: { email } }),
+  noelVerify: (tokenHash: string, type: string, ip: string) => guestCall<BoOpenedSession>("/noel/signin/verify", { ip, method: "POST", body: { tokenHash, type } }),
+  noelCards: (token: string) => call<unknown>("/app/noel/cards", { token }),
+  noelOpening: (token: string, profile: string) => call<{ input?: unknown }>("/app/noel/opening", { method: "POST", token, body: { profile } }),
   // `ajout`: the recipients were just added to the salon `salon` (named `nom`), to be told so.
   buzzSent: (token: string, sent: { kind: string; recipients: string[]; salon?: string; nom?: string }) => call<{ ok: true }>("/app/buzz/outbox", { method: "POST", token, body: sent }),
   memoryItems: (token: string) => call<MemoryList>("/app/memory/items", { token }),
