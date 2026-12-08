@@ -44,3 +44,37 @@ export function insertBefore<T extends { id: string }>(list: readonly T[], befor
   const i = list.findIndex((m) => m.id === beforeId);
   return i < 0 ? [...list, item] : [...list.slice(0, i), item, ...list.slice(i)];
 }
+
+/** A reply in progress, as far as the split needs it. */
+export interface ReplyPart {
+  id: string;
+  content: string;
+  status?: unknown;
+  compacting?: boolean;
+  said?: string[];
+  tools?: { status: string }[];
+  approvals?: { state: string }[];
+}
+
+/** Whether a reply in progress already shows something: text, a step or a tool. */
+export function hasWritten(m: ReplyPart): boolean {
+  return Boolean(m.content.trim() || m.said?.length || m.tools?.length);
+}
+
+/** A message added during a reply that has written something (Leslie B, 08/12): what is written stays, the
+ *  message follows, and the reply goes on below it. Running tools and open cards move to the new part. */
+export function splitReply<T extends ReplyPart>(m: T, nextId: string): { frozen: T; next: T } {
+  const running = (t: { status: string }) => t.status === "running";
+  const open = (a: { state: string }) => a.state === "pending" || a.state === "sending";
+  const frozen = { ...m, status: undefined, compacting: false, tools: m.tools?.filter((t) => !running(t)), approvals: m.approvals?.filter((a) => !open(a)) };
+  const moved = m.approvals?.filter(open);
+  const next = { ...m, id: nextId, content: "", said: undefined, tools: m.tools?.filter(running) ?? [], approvals: moved?.length ? moved : undefined };
+  return { frozen, next };
+}
+
+/** The list once a reply is split: `oldId` becomes `frozen`, followed by the message and the new part. */
+export function placeSplit<T extends { id: string }>(list: readonly T[], oldId: string, frozen: T, added: T, next: T): T[] {
+  const rest = list.filter((m) => m.id !== added.id && m.id !== next.id);
+  const i = rest.findIndex((m) => m.id === oldId);
+  return i < 0 ? [...rest, added, next] : [...rest.slice(0, i), frozen, added, next, ...rest.slice(i + 1)];
+}
