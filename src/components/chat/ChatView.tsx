@@ -388,10 +388,13 @@ export function ChatView({
           </div>
         ) : messages.length > 0 ? (
           <>
-          {/* The last known copy is on screen while the thread is read again: said, without moving anything. */}
+          {/* The last known copy is on screen while the thread is read again: said, without moving anything. Never
+              « Mise à jour » : that word is the platform's update strip at the top (Leslie, 07/12, read it as one). */}
           {refreshing && (
             <div role="status" className="pointer-events-none sticky top-0 z-10 h-0">
-              <span className="absolute left-1/2 top-2 -translate-x-1/2 rounded-full bg-soft px-2.5 py-0.5 text-[12px] text-ink-3 shadow-sm">Mise à jour…</span>
+              <span className="absolute left-1/2 top-2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-soft px-2.5 py-0.5 text-[12px] text-ink-3 shadow-sm">
+                <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> Derniers messages…
+              </span>
             </div>
           )}
           <div ref={contentRef}>
