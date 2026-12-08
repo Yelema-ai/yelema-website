@@ -6,7 +6,7 @@ import { usePendingApprovals } from "@/components/activity/ActivityProvider";
 import { ExpertAvatar } from "@/components/experts/ExpertAvatar";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { expertKey } from "@/lib/activity";
-import { alwaysLabel, approvalKind, timeLeft, type ApprovalChoice } from "@/lib/approval";
+import { offeredAlways, timeLeft, type ApprovalChoice } from "@/lib/approval";
 import { expertDisplayName } from "@/lib/experts";
 import { relativeFr } from "@/lib/fr-dates";
 import { pendingLine, type PendingApproval } from "@/lib/pending-approvals";
@@ -30,7 +30,7 @@ export function ApprovalRow({ p, large = false }: { p: PendingApproval; large?: 
   const face = useApprovalFace();
   const [busy, setBusy] = useState(false);
   const who = face(p);
-  const always = alwaysLabel(approvalKind(p.message));
+  const always = offeredAlways(p.message, p.choices);
   const answer = async (choice: ApprovalChoice) => {
     setBusy(true);
     await approvals.answer(p, choice);

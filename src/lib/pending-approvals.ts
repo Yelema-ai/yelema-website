@@ -13,6 +13,8 @@ export interface PendingApproval {
   /** ms since the epoch; past it the instance has refused by itself. */
   expiresAt: number;
   askedAt: number;
+  /** What the request offers (`always` only when the engine allows it); absent: once or deny. */
+  choices?: readonly ("once" | "always" | "deny")[];
   /** A send parked after its turn (lib/pending-sends): answered on its card in the conversation, not from the bell. */
   sendId?: string;
 }
