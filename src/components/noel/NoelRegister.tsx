@@ -44,11 +44,11 @@ export function NoelRegister({ onBack }: { onBack: () => void }) {
   }
 
   if (sent) {
-    return <NoelHeading title="Regarde tes e-mails">Nous avons envoyé un lien à {sent}. Ouvre-le dans les 48 heures pour recevoir les codes de tes 6 Experts.</NoelHeading>;
+    return <NoelHeading title="Regarde tes e-mails">Les codes de tes 6 Experts viennent de partir à {sent}. Tape l’un d’eux sur cette page, ou donne-le à un collègue.</NoelHeading>;
   }
   return (
     <form onSubmit={submit} noValidate className="flex flex-col gap-4">
-      <NoelHeading title="Inscris ton entreprise">Une seule fois : tu reçois par e-mail un code pour chacun des 6 Experts.</NoelHeading>
+      <NoelHeading title="Inscris ton entreprise">Une seule fois : tu reçois tout de suite par e-mail un code pour chacun des 6 Experts.</NoelHeading>
       {FIELDS.map((x) => (
         <div key={x.k} className="flex flex-col gap-1.5">
           <label htmlFor={`reg-${x.k}`} className="text-[14px] font-semibold">{x.label}</label>

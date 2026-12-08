@@ -14,7 +14,8 @@ export function NoelConfirm({ token }: { token: string }) {
     setBusy(true);
     setError(null);
     try {
-      const res = await fetch(`/noel/confirmer/${token}/valider`, { method: "POST", cache: "no-store" });
+      // Corps JSON : les routes du coffret refusent toute autre écriture (garde de même origine).
+      const res = await fetch(`/noel/confirmer/${token}/valider`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}", cache: "no-store" });
       const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
       if (res.ok) return setWelcome(welcomeView(data));
       setError(data.error?.message ?? "La confirmation n’a pas abouti. Réessaie dans un instant.");
