@@ -19,7 +19,7 @@ import { requestTailnetClient } from "@/lib/tailnet-client";
 import type { BuzzOverview } from "@/lib/buzz";
 import type { GuestFile, GuestParticipant, GuestSessionView } from "@/lib/guest-access";
 import type { GuestRefusal, SalonGuest } from "@/lib/salon-guests";
-import type { Signup } from "@/lib/coffret";
+import type { Registration, Signup } from "@/lib/coffret";
 import type { ClaudeAuth, ClaudeAuthStatus, ClaudeLogin, ClaudeUsage } from "@/lib/claude-code-auth";
 import type { TourPrefs, TourUpdate } from "@/lib/tour-state";
 
@@ -778,6 +778,10 @@ export const backoffice = {
   noelActivate: (card: string, body: Signup, ip: string, member: string | null) =>
     guestCall<unknown>(`/noel/cards/${encodeURIComponent(card)}/activate`, { ip, method: "POST", body, timeoutMs: 30_000, headers: member ? { "X-Yelema-Member-Token": member } : {} }),
   noelSession: (card: string, ip: string) => guestCall<BoOpenedSession>(`/noel/cards/${encodeURIComponent(card)}/session`, { ip, method: "POST" }),
+  noelRegister: (body: Registration, ip: string) => guestCall<{ ok: true }>("/noel/register", { ip, method: "POST", body }),
+  noelConfirm: (token: string, ip: string) => guestCall<unknown>("/noel/register/confirm", { ip, method: "POST", body: { token }, timeoutMs: 30_000 }),
+  noelSignIn: (email: string, ip: string) => guestCall<{ ok: true }>("/noel/signin", { ip, method: "POST", body: { email } }),
+  noelVerify: (tokenHash: string, type: string, ip: string) => guestCall<BoOpenedSession>("/noel/signin/verify", { ip, method: "POST", body: { tokenHash, type } }),
   noelCards: (token: string) => call<unknown>("/app/noel/cards", { token }),
   noelOpening: (token: string, profile: string) => call<{ input?: unknown }>("/app/noel/opening", { method: "POST", token, body: { profile } }),
   // `ajout`: the recipients were just added to the salon `salon` (named `nom`), to be told so.

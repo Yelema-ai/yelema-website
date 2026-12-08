@@ -12,7 +12,7 @@ type Kid = { name: string; age: string };
 // Le champ à corriger reçoit le focus ; pour les enfants, le premier prénom.
 const idOf = (field: string): string => (field === "children" ? "noel-kid-0" : `noel-${field}`);
 
-const INPUT =
+export const INPUT =
   "h-12 w-full rounded-xl border border-white/20 bg-white/10 px-4 text-[16px] text-white placeholder:text-white/40 outline-none focus:border-[#E8C766] focus:ring-2 focus:ring-[#E8C766]/40 aria-[invalid=true]:border-[#FF8A7A]";
 
 export function NoelForm({ expertName, askChildren, busy, error, onSubmit, onBack }: { expertName: string; askChildren: boolean; busy: boolean; error: Err; onSubmit: (body: unknown) => void; onBack: () => void }) {
@@ -64,7 +64,6 @@ export function NoelForm({ expertName, askChildren, busy, error, onSubmit, onBac
         {field("lastName", "Nom", { auto: "family-name", max: LIMITS.name })}
       </div>
       {field("email", "E-mail", { type: "email", auto: "email", mode: "email", max: 254 })}
-      {field("company", "Entreprise", { auto: "organization", max: LIMITS.company, optional: askChildren })}
       {field("jobTitle", "Poste", { auto: "organization-title", max: LIMITS.job, optional: askChildren })}
       {field("whatsapp", "WhatsApp", { type: "tel", auto: "tel", mode: "tel", max: 20, optional: true, hint: "+225 07 00 00 00 00" })}
 

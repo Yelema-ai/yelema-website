@@ -1,16 +1,39 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activatedView, afterReady, cardOfCode, cardOfProfile, cardView, checkSignup, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, NOEL_TOKEN, OPENING_PREFIX, openingWait, retryable, retryAfterSeconds, sessionOutcome, stepOf, type MemberCard } from "./coffret.ts";
+import { activatedView, afterReady, cardOfCode, homeCard, cardOfProfile, cardView, checkSignup, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, coffretRedirect, displayCode, welcomeView, OPENING_PREFIX, openingWait, retryable, retryAfterSeconds, sessionOutcome, stepOf, type MemberCard } from "./coffret.ts";
 import { visibleHistory } from "./compaction.ts";
 import { sessionTitle } from "./session-title.ts";
 
 const person = { firstName: "Awa", lastName: "Koné", email: "Awa@Exemple.ci", company: "Mstudio", jobTitle: "Directrice", consent: true };
 
-test("the card token is 43 base64url characters", () => {
-  assert.ok(NOEL_TOKEN.test("a".repeat(43)));
-  assert.ok(NOEL_TOKEN.test("Ab9_-".repeat(8) + "xyz"));
-  assert.ok(!NOEL_TOKEN.test("a".repeat(42)));
-  assert.ok(!NOEL_TOKEN.test("a".repeat(42) + "/"));
+test("a card code is typed freely and read without ambiguous signs", () => {
+  for (const raw of ["7KQ2-M9XD", "7kq2 m9xd", "FATIMA · 7KQ2-M9XD", "7KQ2M9XD"]) assert.equal(canonicalCode(raw), "7KQ2M9XD", raw);
+  for (const raw of ["7KQ2-M9X", "OKQ2-M9XD", "1KQ2-M9XD", "", null, "x".repeat(70)]) assert.equal(canonicalCode(raw), null, String(raw));
+  assert.equal(displayCode("7KQ2M9XD"), "7KQ2-M9XD");
+});
+
+test("the coffret's short addresses lead to its pages, on its host only", () => {
+  const host = "christmas-with-yelema.app.yelema.ai";
+  assert.equal(coffretRedirect(host, "/"), "/noel");
+  assert.equal(coffretRedirect(host, "/fatima"), "/noel/fatima");
+  assert.equal(coffretRedirect(host, "/santa/"), "/noel/santa");
+  assert.equal(coffretRedirect(host, "/c/7KQ2M9XD"), "/noel/c/7KQ2M9XD");
+  assert.equal(coffretRedirect(host, "/confirmer/" + "a".repeat(43)), "/noel/confirmer/" + "a".repeat(43));
+  assert.equal(coffretRedirect(host, "/conversations"), null);
+  assert.equal(coffretRedirect(host, "/noel/fatima"), null);
+  assert.equal(coffretRedirect("sotra.app.yelema.ai", "/fatima"), null);
+  assert.equal(coffretRedirect(null, "/"), null);
+});
+
+test("company registration: four fields and consent; the welcome keeps valid codes only", () => {
+  const ok = { firstName: "Awa", lastName: "Koné", email: "Awa@Sotra.ci", company: "SOTRA", consent: true };
+  const r = checkRegistration(ok);
+  assert.ok(r.ok && r.value.email === "awa@sotra.ci");
+  const field = (x: ReturnType<typeof checkRegistration>) => (x.ok ? null : x.field);
+  assert.equal(field(checkRegistration({ ...ok, company: "" })), "company");
+  assert.equal(field(checkRegistration({ ...ok, consent: false })), "consent");
+  const w = welcomeView({ company: "SOTRA", firstName: "Awa", codes: [{ slug: "fatima", name: "Fatima", role: "Marketing", gift: "x", code: "7KQ2-M9XD" }, { code: "bad" }] });
+  assert.deepEqual(w.codes.map((c) => c.code), ["7KQ2-M9XD"]);
 });
 
 test("the back office's view is reduced to what the page shows, unknown values neutral", () => {
@@ -41,7 +64,7 @@ test("the sign-up mirrors the back office's bounds", () => {
   assert.equal(field(checkSignup({ ...person, firstName: "a".repeat(61) }, false)), "firstName");
   assert.equal(field(checkSignup({ ...person, lastName: "<b>x</b>" }, false)), "lastName");
   assert.equal(field(checkSignup({ ...person, email: "awa@" }, false)), "email");
-  assert.equal(field(checkSignup({ ...person, company: "" }, false)), "company");
+  assert.equal(field(checkSignup({ ...person, company: "" }, false)), null, "the company comes from the registration");
   assert.equal(field(checkSignup({ ...person, company: "c".repeat(121) }, false)), "company");
   assert.equal(field(checkSignup({ ...person, jobTitle: "j".repeat(81) }, false)), "jobTitle");
   assert.equal(field(checkSignup({ ...person, whatsapp: "07-00" }, false)), "whatsapp");
@@ -67,7 +90,7 @@ test("where a card leads", () => {
   assert.equal(stepOf({ state: "provisioning", ready: false }, true), "waiting");
   assert.equal(stepOf({ state: "active", ready: false }, false), "waiting");
   assert.equal(stepOf({ state: "active", ready: true }, true), "chat");
-  assert.equal(stepOf({ state: "active", ready: true }, false), "login");
+  assert.equal(stepOf({ state: "active", ready: true }, false), "waiting");
   assert.equal(stepOf({ state: "closed", ready: true }, true), "closed");
   assert.equal(stepOf({ state: "void", ready: false }, true), "void");
 });
@@ -157,4 +180,11 @@ test("the thread hides the opening and the empty bubble waiting on it, never a r
   assert.deepEqual(coffretVisible([open, blank, open, reply]), [reply]);
   assert.deepEqual(coffretVisible([open, { role: "assistant", content: "", tools: [{}] }]).length, 1);
   assert.deepEqual(coffretVisible([{ role: "user", content: "Salut" }, blank]).length, 2);
+});
+
+test("connexion par e-mail : la carte ouverte d’abord, sinon les livrables d’une carte finie", () => {
+  const card = (code: string, state: MemberCard["state"]): MemberCard => ({ code, profile: `u-abcdef__${code}`, state, expert: { key: "k", name: "K", role: "", gift: "" }, readyAt: null, closesAt: null, daysLeft: null });
+  assert.deepEqual(homeCard([card("a", "closed"), card("b", "active")]), { card: card("b", "active"), tab: "chat" });
+  assert.deepEqual(homeCard([card("a", "void"), card("c", "closed")]), { card: card("c", "closed"), tab: "files" });
+  assert.equal(homeCard([card("a", "void")]), null);
 });

@@ -6,7 +6,7 @@ import { NoelForm } from "./NoelForm";
 import { ExpertCard, GOLD, GOLD_BUTTON, NoelHeading, NoelShell } from "./NoelShell";
 
 // La carte, du premier écran à la conversation : accueil, inscription, attente de l'espace, puis la session.
-// Le navigateur ne parle qu'aux routes `/noel/<token>/*` de ce site ; le back-office reste derrière le serveur.
+// Le navigateur ne parle qu'aux routes `/noel/c/<code>/*` de ce site ; le back-office reste derrière le serveur.
 
 type Step = "landing" | "form" | "waiting" | "email" | "login" | "timeout";
 type Answer = { status: number; code: string | null; field?: string; message?: string; data: unknown };
@@ -19,8 +19,8 @@ async function call(url: string, body?: unknown): Promise<Answer> {
 
 const OFFLINE = "Connexion impossible. Vérifie ton réseau, puis réessaie.";
 
-export function NoelEntry({ token, initial, hasSession, photoUrl }: { token: string; initial: CardView; hasSession: boolean; photoUrl: string | null }) {
-  const here = `/noel/${token}`;
+export function NoelEntry({ code, initial, hasSession, photoUrl }: { code: string; initial: CardView; hasSession: boolean; photoUrl: string | null }) {
+  const here = `/noel/c/${code}`;
   const [view, setView] = useState(initial);
   const [step, setStep] = useState<Step>(stepOf(initial, hasSession) === "waiting" ? "waiting" : "landing");
   const [error, setError] = useState<{ field?: string; message: string; retry?: boolean } | null>(null);
@@ -81,7 +81,7 @@ export function NoelEntry({ token, initial, hasSession, photoUrl }: { token: str
         setView(v);
         return setStep("waiting");
       }
-      if (r.status === 404) return setError({ message: "Cette carte n’est pas valable." });
+      if (r.status === 404) return setError({ message: "Ce code n’est pas valable." });
       if (r.status === 410) return window.location.assign(here);
       setError({ field: r.field, message: r.message ?? "Ton inscription n’a pas pu être envoyée. Réessaie dans un instant.", retry: retryable(r.status, r.code) });
     } catch {
@@ -104,10 +104,10 @@ export function NoelEntry({ token, initial, hasSession, photoUrl }: { token: str
     <NoelShell>
       {step === "landing" && (
         <>
-          <NoelHeading title={`${name} est ton cadeau`}>Pendant 10 jours, {name} travaille avec toi.</NoelHeading>
+          <NoelHeading title={`${name} t’attend`}>Pendant 10 jours, {name} travaille avec toi.</NoelHeading>
           <ExpertCard expert={view.expert} photoUrl={photoUrl}>
             <button type="button" onClick={() => setStep("form")} className={`${GOLD_BUTTON} mt-5`}>
-              Activer ma carte {name}
+              Commencer avec {name}
             </button>
           </ExpertCard>
         </>
@@ -117,9 +117,9 @@ export function NoelEntry({ token, initial, hasSession, photoUrl }: { token: str
           <ExpertCard expert={view.expert} photoUrl={photoUrl} />
           <div role="status" aria-live="polite" className="flex items-center gap-3 rounded-2xl bg-white/5 px-4 py-4">
             <span aria-hidden className="size-5 shrink-0 animate-spin rounded-full border-2 border-[#E8C766] border-t-transparent" />
-            <p className="text-[16px]">{name} prépare ton espace…</p>
+            <p className="text-[16px]">{view.ready ? `On t’ouvre ${name}…` : `${name} prépare ton espace…`}</p>
           </div>
-          <p className="text-[14px] text-white/70">Cela prend en général moins d’une minute. Garde cette page ouverte.</p>
+          {!view.ready && <p className="text-[14px] text-white/70">Cela prend en général moins d’une minute. Garde cette page ouverte.</p>}
         </>
       )}
       {step === "email" && (
@@ -127,8 +127,8 @@ export function NoelEntry({ token, initial, hasSession, photoUrl }: { token: str
       )}
       {step === "login" && (
         <>
-          <NoelHeading title={`${name} t’attend`}>Connecte-toi pour retrouver ta conversation.</NoelHeading>
-          <a href={`/login?next=${encodeURIComponent(here)}`} className={GOLD_BUTTON}>Me connecter</a>
+          <NoelHeading title={`${name} t’attend`}>Reçois un lien par e-mail pour retrouver ta conversation.</NoelHeading>
+          <a href="/noel/connexion" className={GOLD_BUTTON}>Recevoir mon lien par e-mail</a>
         </>
       )}
       {step === "timeout" && (
