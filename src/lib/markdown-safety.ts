@@ -88,20 +88,20 @@ export function ownLink(url: string): boolean {
   }
 }
 
-// Hosts a link may open at once (Sélim, #212): Google's documents, Composio's sign-in pages, ours (yelema.ai and its
+// Hosts a link may open at once (Sélim, #212): Google's documents, Composio's sign-in page, ours (yelema.ai and its
 // client spaces, the pages Frames and the dashboards publish). An exact host, or a sub-domain of a `.`-led entry.
 const DIRECT_HOSTS = [
   "drive.google.com",
   "docs.google.com",
-  "forms.gle",
-  ".composio.dev",
-  "composio.dev",
+  "connect.composio.dev",
   "yelema.ai",
   ".yelema.ai",
   "mstudio-frames.onrender.com",
   "yelema-dashboards.onrender.com",
 ];
+// An internationalised (punycode) label is never one of ours: a lookalike always shows its address first.
 const directHost = (host: string): boolean =>
+  !host.split(".").some((label) => label.startsWith("xn--")) &&
   DIRECT_HOSTS.some((h) => (h.startsWith(".") ? host.endsWith(h) && host.length > h.length : host === h));
 
 /**
@@ -119,3 +119,6 @@ export function directLink(url: string): boolean {
     return false;
   }
 }
+
+/** Who wrote a salon message (`BuzzEntry.type`): a guest's or an unknown author's links always show their address first. */
+export const asksBeforeLinks = (authorType: string | undefined): boolean => authorType !== "personne" && authorType !== "expert";
