@@ -28,6 +28,13 @@ export const COFFRET_CARDS: readonly CoffretCard[] = [
 ];
 export const coffretCard = (slug: string): CoffretCard | null => COFFRET_CARDS.find((c) => c.slug === slug) ?? null;
 
+/** L'accueil affiché tout de suite à l'ouverture d'une conversation vide (l'Expert répond au premier message). */
+export function welcomeOf(card: Pick<MemberCard, "expert" | "greetName">): string | null {
+  const known = COFFRET_CARDS.find((c) => c.key === card.expert.key);
+  if (!known) return null;
+  return `Joyeux Noël${card.greetName ? ` ${card.greetName}` : ""} ! Je suis ${known.key === "pere-noel" ? "le Père Noël" : known.name}.\n\n${known.intro}\n\nPar quoi veux-tu commencer ?`;
+}
+
 /** Sous-domaine de l'espace du coffret : ses adresses courtes mènent aux pages `/noel/…`. */
 export const COFFRET_SUBDOMAIN = "christmas-with-yelema";
 
@@ -49,7 +56,7 @@ export interface CardExpert { key: string; name: string; role: string; gift: str
 export interface CardView { state: CardState; code: string | null; expert: CardExpert; askChildren: boolean; ready: boolean; daysLeft: number | null; closesAt: string | null }
 export type ActivatedView = CardView & { signIn: SignIn };
 /** Une carte du membre connecté (`GET /app/noel/cards`) ; `profile` est la copie Hermes avec laquelle parler. */
-export interface MemberCard { code: string; profile: string; state: CardState; expert: CardExpert; readyAt: string | null; closesAt: string | null; daysLeft: number | null }
+export interface MemberCard { code: string; profile: string; state: CardState; expert: CardExpert; readyAt: string | null; closesAt: string | null; daysLeft: number | null; greetName: string | null }
 
 type Raw = Record<string, unknown>;
 const text = (v: unknown, max = 200): string => (typeof v === "string" ? v.trim().slice(0, max) : "");
@@ -80,7 +87,7 @@ export function memberCards(raw: unknown): MemberCard[] {
     const r = (d && typeof d === "object" ? d : {}) as Raw;
     const profile = text(r.profile, 128);
     if (!PROFILE.test(profile)) return [];
-    return [{ code: text(r.code, 64), profile, state: state(r.state), expert: expertOf(r.expert), readyAt: text(r.readyAt, 40) || null, closesAt: text(r.closesAt, 40) || null, daysLeft: count(r.daysLeft) }];
+    return [{ code: text(r.code, 64), profile, state: state(r.state), expert: expertOf(r.expert), readyAt: text(r.readyAt, 40) || null, closesAt: text(r.closesAt, 40) || null, daysLeft: count(r.daysLeft), greetName: text(r.greetName, 60) || null }];
   });
 }
 
@@ -194,14 +201,6 @@ export const isExpertStarting = (status: number, body: unknown): boolean => stat
 export function retryAfterSeconds(header: string | null | undefined): number | null {
   const n = Number((header ?? "").trim());
   return header && Number.isInteger(n) && n > 0 ? Math.min(n, 120) : null;
-}
-
-/** L'attente avant le nouvel essai n° `attempt` (1…) de l'ouverture ; null : on s'arrête et on propose de réessayer. */
-export const OPENING_WAITS_MS = [3_000, 6_000, 12_000, 24_000] as const;
-export function openingWait(attempt: number, retryAfterS: number | null): number | null {
-  const base = OPENING_WAITS_MS[attempt - 1];
-  if (base === undefined) return null;
-  return retryAfterS ? Math.max(base, retryAfterS * 1000) : base;
 }
 
 /** Mode coffret : au moins une carte qui vaut encore (une carte annulée ne compte pas). */

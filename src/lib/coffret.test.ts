@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activatedView, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, coffretRedirect, displayCode, welcomeView, OPENING_PREFIX, openingWait, retryable, retryAfterSeconds, sessionOutcome, stepOf, type MemberCard } from "./coffret.ts";
+import { activatedView, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, coffretRedirect, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, retryable, retryAfterSeconds, sessionOutcome, stepOf, type MemberCard } from "./coffret.ts";
 import { visibleHistory } from "./compaction.ts";
 import { sessionTitle } from "./session-title.ts";
 
@@ -100,7 +100,7 @@ test("a closed copy's refusal is told apart from any other 403", () => {
   assert.ok(!isConversationClosed(403, null));
 });
 
-const card = (code: string, key: string, state: MemberCard["state"]): MemberCard => ({ code, profile: `u__${code}`, state, expert: { key, name: key, role: "", gift: "" }, readyAt: null, closesAt: null, daysLeft: null });
+const card = (code: string, key: string, state: MemberCard["state"]): MemberCard => ({ code, profile: `u__${code}`, state, expert: { key, name: key, role: "", gift: "" }, readyAt: null, closesAt: null, daysLeft: null, greetName: null });
 
 test("coffret mode needs a card that still counts; a void card alone does not", () => {
   assert.equal(coffretMode([]), false);
@@ -130,11 +130,12 @@ test("an expert still starting is told apart, with its Retry-After bounded", () 
   for (const h of [null, "", "0", "-3", "1.5", "Wed, 21 Oct 2026 07:28:00 GMT"]) assert.equal(retryAfterSeconds(h), null, String(h));
 });
 
-test("the opening retries with backoff, Retry-After first, then stops", () => {
-  assert.deepEqual([1, 2, 3, 4].map((a) => openingWait(a, null)), [3_000, 6_000, 12_000, 24_000]);
-  assert.equal(openingWait(1, 10), 10_000);
-  assert.equal(openingWait(3, 2), 12_000);
-  assert.equal(openingWait(5, null), null);
+test("the welcome is shown at once, addressed to the registrant, for the coffret's Experts only", () => {
+  const w = welcomeOf({ expert: { key: "adjoua-noel", name: "Adjoua", role: "", gift: "" }, greetName: "Selim" });
+  assert.match(w ?? "", /^Joyeux Noël Selim ! Je suis Adjoua\./);
+  assert.match(welcomeOf({ expert: { key: "pere-noel", name: "Père Noël", role: "", gift: "" }, greetName: null }) ?? "", /^Joyeux Noël ! Je suis le Père Noël\./);
+  assert.equal(welcomeOf({ expert: { key: "koffi", name: "Koffi", role: "", gift: "" }, greetName: "Selim" }), null);
+  assert.equal(memberCards({ data: [{ profile: "u-abc123__adjoua-noel", greetName: "Selim" }] })[0]?.greetName, "Selim");
 });
 
 test("the thread hides the opening and the empty bubble waiting on it, never a real reply", () => {
@@ -148,7 +149,7 @@ test("the thread hides the opening and the empty bubble waiting on it, never a r
 });
 
 test("connexion par e-mail : la carte ouverte d’abord, sinon les livrables d’une carte finie", () => {
-  const card = (code: string, state: MemberCard["state"]): MemberCard => ({ code, profile: `u-abcdef__${code}`, state, expert: { key: "k", name: "K", role: "", gift: "" }, readyAt: null, closesAt: null, daysLeft: null });
+  const card = (code: string, state: MemberCard["state"]): MemberCard => ({ code, profile: `u-abcdef__${code}`, state, expert: { key: "k", name: "K", role: "", gift: "" }, readyAt: null, closesAt: null, daysLeft: null, greetName: null });
   assert.deepEqual(homeCard([card("a", "closed"), card("b", "active")]), { card: card("b", "active"), tab: "chat" });
   assert.deepEqual(homeCard([card("a", "void"), card("c", "closed")]), { card: card("c", "closed"), tab: "files" });
   assert.equal(homeCard([card("a", "void")]), null);

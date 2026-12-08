@@ -108,7 +108,7 @@ export function ChatView({
   const sends = usePendingSends({ agentId, profile, sessionId: activeSessionId, isStreaming, messages: thread, onThreadChanged: reload });
   // Le message d'ouverture d'un coffret n'est jamais montré ; sa conversation s'ouvre sur l'Expert.
   const messages = useMemo(() => coffretVisible(thread), [thread]);
-  const coffret = useCoffretChat({ profile, empty: !loadingSessions && sessions.length === 0 && !activeSessionId && thread.length === 0, send });
+  const coffret = useCoffretChat({ profile, empty: !loadingSessions && sessions.length === 0 && !activeSessionId && thread.length === 0 });
 
   // The instance may be asleep: woken as the chat opens, not when the first message is sent.
   useEffect(() => wakeInstance(agentId), [agentId]);
@@ -401,10 +401,14 @@ export function ChatView({
         ) : (
           <>
             {face && !profile && <ExpertAvatar expert={face} size="lg" className="mb-4 max-sm:hidden" />}
-          <h1 className="text-center font-display text-[26px] font-bold tracking-tight text-ink sm:text-[30px]">
-            {coffret.writing ? `${agentName} t’écrit…` : profile ? `Que voulez-vous confier à ${agentName} ?` : "Que puis-je faire pour vous ?"}
-          </h1>
-            {expert?.tagline && <p className="mt-2 max-w-md text-center text-[15px] text-ink-2">{expert.tagline}</p>}
+          {coffret.welcome ? (
+            <p className="max-w-xl whitespace-pre-line rounded-2xl bg-soft px-5 py-4 text-left text-[16px] leading-relaxed text-ink">{coffret.welcome}</p>
+          ) : (
+            <h1 className="text-center font-display text-[26px] font-bold tracking-tight text-ink sm:text-[30px]">
+              {profile ? `Que voulez-vous confier à ${agentName} ?` : "Que puis-je faire pour vous ?"}
+            </h1>
+          )}
+            {!coffret.welcome && expert?.tagline && <p className="mt-2 max-w-md text-center text-[15px] text-ink-2">{expert.tagline}</p>}
           </>
         )}
       </div>
@@ -420,12 +424,6 @@ export function ChatView({
         )}
         <div className={cn("mx-auto w-full", centered && "max-w-2xl")} aria-live="polite">
           {error && <p className="mb-2 rounded-xl bg-ko-pale px-3 py-2 text-[13px] text-ko">{error}</p>}
-          {coffret.failed && (
-            <p className="mb-2 rounded-xl bg-soft px-3 py-2 text-[13px] text-ink-2">
-              {agentName} n’a pas pu écrire.{" "}
-              <button type="button" onClick={coffret.retry} className="font-semibold text-brand underline-offset-2 hover:underline">Réessayer</button>
-            </p>
-          )}
         </div>
         {profile && showWelcome && (
           <ExpertReadiness
