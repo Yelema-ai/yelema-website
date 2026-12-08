@@ -4,6 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { CornerDownRight, Loader2, MessagesSquare, Reply } from "lucide-react";
 import { dayLabel, expertChip, expertParts, hourLabel, mentionMarker, newDay, shortName, startsRun, type BuzzEntry } from "@/lib/buzz";
 import type { Conversation, Message } from "@/lib/buzz-relay";
+import { asksBeforeLinks } from "@/lib/markdown-safety";
 import { cn } from "@/lib/utils";
 import { BUBBLE, BUBBLE_ROW } from "@/lib/exchange-bubble";
 import { replyMention, withReplyMention, type Candidate } from "@/lib/buzz-mentions";
@@ -197,7 +198,7 @@ export function ExchangeThread(p: ThreadProps) {
                       <div className={cn(BUBBLE, mineMsg ? "rounded-tl-md bg-tint" : "rounded-tl-md border border-line bg-surface")} title={first || day ? undefined : hourLabel(m.at)} tabIndex={-1}>
                         {/* Comme le chat d'un Expert : liens cliquables (un site extérieur demande confirmation), listes, gras. */}
                         <div onClickCapture={openCited} className={MENTIONS}>
-                          <Markdown content={mark(linked?.text ?? body)} />
+                          <Markdown content={mark(linked?.text ?? body)} askLinks={asksBeforeLinks(author?.type)} />
                         </div>
                         {/* Répondre, accroché au coin haut de la bulle au survol (comme Slack) : on voit à quel message il répond. */}
                         <button
