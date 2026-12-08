@@ -14,7 +14,7 @@ import { useChatContext } from "./ChatProvider";
 import { findModel, prettyModelLabel, type ChatSettings } from "./types";
 import type { SendSettings } from "./useChat";
 import { useDictation } from "./useDictation";
-import { conversationSettings, rememberSettings, rememberedSettings } from "./rememberedSettings";
+import { conversationSettings, onAdoptedSettings, rememberSettings, rememberedFor } from "./rememberedSettings";
 import { useCallState, useTrain } from "@/components/voice/CallProvider";
 import { useVoices } from "@/components/voice/useVoices";
 import { useTrainingScenarios } from "@/components/voice/useTrainingScenarios";
@@ -64,12 +64,11 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
   // Each expert's profile has its own model configuration.
   const { profile } = useChatContext();
   const { groups, defaultModel, loading } = useChatModels(agentId, profile);
+  const [adopted, setAdopted] = useState(0);
+  useEffect(() => onAdoptedSettings(() => setAdopted((n) => n + 1)), []);
   useEffect(() => {
-    if (loading) return;
-    const r = rememberedSettings();
-    const known = findModel(groups, r.model, r.provider);
-    setSettingsState({ model: known ? r.model : null, provider: known ? r.provider : null, reasoningEffort: r.reasoningEffort });
-  }, [loading, groups]);
+    if (!loading) setSettingsState(rememberedFor(groups));
+  }, [loading, groups, adopted]);
   const [chosenHere, setChosenHere] = useState(false);
   useEffect(() => setChosenHere(false), [sessionId]);
   const turn = conversationSettings(
