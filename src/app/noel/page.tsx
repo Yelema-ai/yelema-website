@@ -1,0 +1,19 @@
+import { notFound } from "next/navigation";
+import { authViaBackoffice } from "@/lib/runtime-config";
+import { NoelCodeForm } from "@/components/noel/NoelCodeForm";
+import { GHOST_LINK, GOLD, NoelHeading, NoelShell } from "@/components/noel/NoelShell";
+
+// `/noel` (l'adresse nue du coffret) : taper son code ; carte perdue, un lien par e-mail.
+export const metadata = { title: "Coffret de Noël Yelema", robots: { index: false, follow: false } };
+
+export default function NoelHome() {
+  if (!authViaBackoffice()) notFound();
+  return (
+    <NoelShell>
+      <NoelHeading title="Retrouve ton Expert">Tape le code reçu dans ton e-mail de bienvenue, ou scanne ta carte.</NoelHeading>
+      <NoelCodeForm />
+      <a href="/noel/connexion" className={GHOST_LINK}>Code perdu ? Reçois un lien par e-mail</a>
+      <p className={`text-center text-[12px] ${GOLD} opacity-80`}>Yelema · Coffret de Noël 2026</p>
+    </NoelShell>
+  );
+}

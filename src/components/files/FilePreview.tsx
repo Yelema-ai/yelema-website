@@ -17,7 +17,7 @@ import { CharteAdopt, isCharteDoc, Preview as DocPreview } from "@/components/ch
 import { docKind, normDrivePath } from "@/lib/drive-links";
 import { DOC_TONE, usePreviewSiblings } from "./preview-siblings";
 import { cn } from "@/lib/utils";
-import { contentUrl, formatBytes, previewKind, thumbUrl, type FileEntry } from "./types";
+import { animatedImage, contentUrl, formatBytes, previewKind, thumbUrl, type FileEntry } from "./types";
 import { Markdown } from "@/components/chat/Markdown";
 import { GoogleTile } from "@/components/chat/GoogleDocs";
 import { GOOGLE_LABEL, parseShortcut, shortcutKind, type GoogleDoc } from "@/lib/google-docs";
@@ -266,7 +266,7 @@ function PreviewBody({ agentId, entry }: { agentId: string; entry: FileEntry }) 
   if (kind === "image") {
     return (
       <a href={inline} target="_blank" rel="noopener" title="Ouvrir en taille réelle" className="flex max-h-[70vh] justify-center overflow-auto rounded-md border bg-secondary/30 p-4">
-        <ReducedImage thumb={thumbUrl(agentId, entry.path, 1600, entry.modified)} original={inline} alt={entry.name} className="max-h-[66vh] max-w-full object-contain" />
+        <ReducedImage thumb={animatedImage(entry.name) ? inline : thumbUrl(agentId, entry.path, 1600, entry.modified)} original={inline} alt={entry.name} className="max-h-[66vh] max-w-full object-contain" />
       </a>
     );
   }
@@ -298,7 +298,15 @@ function PreviewBody({ agentId, entry }: { agentId: string; entry: FileEntry }) 
   }
 
   if (kind === "pdf") {
-    return <iframe src={inline} title={entry.name} className={frame} />;
+    // A phone's browser may show only the first page in a frame (iOS) or none at all (Android): its own reader too.
+    return (
+      <>
+        <a href={inline} target="_blank" rel="noopener" className="mb-3 inline-flex min-h-11 items-center justify-center rounded-xl border border-line px-4 text-[14px] font-semibold text-ink hover:bg-soft sm:hidden">
+          Ouvrir le PDF en plein écran
+        </a>
+        <iframe src={inline} title={entry.name} className={frame} />
+      </>
+    );
   }
 
   // html / svg: never render as an active document on our origin — strip every iframe permission.

@@ -8,6 +8,8 @@ export interface SettingsEntry {
   adminOnly?: boolean;
   // Served by the back office: shown only where the app signs in through it.
   backoffice?: boolean;
+  // Shows the company's other people or shared data: hidden in a coffret de Noël.
+  company?: boolean;
 }
 
 // Paramètres, as in ChatGPT (Leslie, 24/10, option B): what is mine, for everyone, then what is the
@@ -28,12 +30,12 @@ export const SETTINGS_GROUPS: { label: string; entries: SettingsEntry[] }[] = [
   {
     label: "Entreprise",
     entries: [
-      { href: "/parametres/membres", label: "Membres", icon: Users, adminOnly: true },
-      { href: "/parametres/organigramme", label: "Organigramme", icon: Network, adminOnly: true, backoffice: true },
-      { href: "/parametres/entreprise", label: "Contexte", icon: Building2, backoffice: true },
+      { href: "/parametres/membres", label: "Membres", icon: Users, adminOnly: true, company: true },
+      { href: "/parametres/organigramme", label: "Organigramme", icon: Network, adminOnly: true, backoffice: true, company: true },
+      { href: "/parametres/entreprise", label: "Contexte", icon: Building2, backoffice: true, company: true },
       { href: "/parametres/facturation", label: "Facturation", icon: CreditCard, adminOnly: true, backoffice: true },
       { href: "/parametres/consommation", label: "Consommation", icon: Gauge, adminOnly: true, backoffice: true },
-      { href: "/parametres/instances", label: "Espaces", icon: Server, adminOnly: true },
+      { href: "/parametres/instances", label: "Espaces", icon: Server, adminOnly: true, company: true },
     ],
   },
 ];
