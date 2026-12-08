@@ -69,6 +69,8 @@ test("upkeep routines are told apart from the work", () => {
   assert.equal(isUpkeep(r("Revision Memoire", "Note Yelema : les outils cités…")), true);
   assert.equal(isUpkeep(r("Relecture De Moi", "Note Yelema : les outils cités…")), true);
   assert.equal(isUpkeep(r("Balayage des connexions", "Tu es Mamadou. Il est 7 h : balaie tes connexions.")), true);
+  assert.equal(isUpkeep(r("Ce que j'ai repéré (Adjoua)", "Tu es Adjoua. C'est ton passage « Ce que j'ai repéré »…")), true);
+  assert.equal(isUpkeep(r("Ce que j’ai repéré", "…")), true);
   assert.equal(isUpkeep(r("Origin7 - synchro inscriptions", "Synchronise les inscriptions du formulaire vers le Google Sheet.")), true);
   assert.equal(isUpkeep(r("Bilan du mois", "Tu es Djénéba. Regarde d'abord la date : si … réponds exactement `[SILENT]`.")), false);
   assert.equal(isUpkeep(r("Point de fin de journée", "Tu es Djénéba. Il est 17 h : rends ton point de fin de journée.")), false);
