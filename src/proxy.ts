@@ -48,6 +48,6 @@ function withCsp(request: NextRequest, response: NextResponse): NextResponse {
 export const config = {
   // Kept equal to PROXY_MATCHER (lib/proxy-matcher.ts, tested): Next reads this value from the source, it cannot be imported.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|api/composio-mcp|api/memory-mcp|api/yele-mcp|api/stt|api/webhooks/meetstream|api/meetings/icons/|(?!api/).*\\.(?:svg|png|jpg|jpeg|gif|webp|mp4)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|api/composio-mcp|api/memory-mcp|api/yele-mcp|api/stt|api/webhooks/meetstream|api/meetings/icons/|api/meetings/photo/|(?!api/).*\\.(?:svg|png|jpg|jpeg|gif|webp|mp4)$).*)",
   ],
 };
