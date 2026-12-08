@@ -1,9 +1,9 @@
 // What the screens leave in the browser about an account beside the device cache: the open space, conversation
-// ids, the names a member gave to documents, its channels' state, its Experts' reply times. Gone at sign-out with
+// ids, the names a member gave to documents, its channels' state, its Experts' reply times, the messages of a turn still running. Gone at sign-out with
 // the rest (lib/device-cache-client). Pure: tested.
 // Preferences of the device itself (theme, folded panels, notification choices) are not listed and stay.
 
-const EXACT = ["agent37wl_workspace", "yelema.documents-noms", "yelema.q", "yelema:latence"];
+const EXACT = ["agent37wl_workspace", "yelema.documents-noms", "yelema.q", "yelema:latence", "yelema:running-turns"];
 const PREFIXES = ["yele-session:", "yelema.activity.", "yelema.documents-epingles.", "yelema:tableau-auto:", "yelema-install:", "yelema:channels:"];
 
 type Store = Pick<Storage, "length" | "key" | "removeItem">;

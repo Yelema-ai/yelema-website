@@ -18,6 +18,7 @@ test("🔒 déconnexion : ce qui parle du compte part, les préférences de l'ap
     "yelema.q": "{}",
     "yelema:channels:abc": "{\"channels\":[]}",
     "yelema:latence": "[]",
+    "yelema:running-turns": "{\"r1\":{\"sessionId\":\"s1\",\"users\":[{\"id\":\"u1\",\"content\":\"Mon salaire\"}]}}",
     "yelema:rail-folded": "{}",
     "yap": "dark",
     "yelema.chat.list-hidden": "1",

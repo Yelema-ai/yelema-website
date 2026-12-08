@@ -7,7 +7,7 @@ import { cached, cachedFetch, forget, remember, whenKept } from "@/lib/client-ca
 import { finishTiming, keepLast, mark, startTiming, type TurnTiming } from "@/lib/chat-timing";
 import { chatFailureMessage, OFFLINE, restartingOr, TURN_FAILED } from "@/lib/chat-errors";
 import { failureFallback, parseTurnStatus, type TurnStatus } from "@/lib/turn-status";
-import { batchQueued, hasWritten, insertBefore, isSteer, placeSplit, splitReply, steerText, unreadSteerCount } from "@/lib/chat-queue";
+import { batchQueued, hasWritten, insertBefore, isSteer, placeSplit, splitReply, steerText, takeWaiting, unreadSteerCount } from "@/lib/chat-queue";
 import { profileQuery } from "@/lib/profile-id";
 import { toolPhrase } from "@/lib/tool-steps";
 import { isNetworkError, newMessageKey, withoutRunningTurn } from "@/lib/turn-idempotency";
@@ -579,8 +579,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
         frames.flush();
         if (sawTerminal) forgetRunningTurn(run.responseId);
         // Not named before it ended: the waiting messages go out as the next turn.
-        const unnamed = run.waiting?.splice(0) ?? [];
-        if (unnamed.length) run.steered = run.steered.filter((q) => !unnamed.includes(q));
+        const unnamed = takeWaiting(run);
         // A part opened by an added message that stayed empty leaves no blank bubble.
         const emptyPart = run.earlier.some((e) => e.role === "assistant") && !hasWritten(run.assistant) && !run.assistant.approvals?.length;
         if (emptyPart && isViewed(run)) setMessages((prev) => prev.filter((m) => m.id !== run.assistant.id));
@@ -862,10 +861,9 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
         if (hasWritten(live.assistant)) {
           // The reply already shows something: it stays, the message follows, the reply goes on below (Leslie B, 08/12).
           frames.flush();
-          const said = live.assistant.content.trim();
-          if (said) live.narration.push(said);
-          live.live = "";
-          const { frozen, next } = splitReply(live.assistant, uid("a"));
+          const { frozen, next, tail } = splitReply(live.assistant, uid("a"), live.live ?? live.assistant.content);
+          if (frozen.content.trim()) live.narration.push(frozen.content.trim());
+          live.live = tail;
           const added = { ...user, queued: undefined, steered: undefined };
           live.earlier.push(frozen, added);
           live.assistant = next;
@@ -895,9 +893,11 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
       turns.cancel(run);
       const current = runsRef.current.get(sid);
       const live = current && !current.done ? current : startReattach(sid, responseId);
-      const ids = new Set(batch.map((q) => q.user.id));
+      // What the member added while this send waited for its answer follows the batch into the running turn.
+      const all = [...batch, ...takeWaiting(run), ...run.queue.splice(0)];
+      const ids = new Set(all.map((q) => q.user.id));
       if (isViewed(live)) setMessages((prev) => [...prev.filter((m) => !ids.has(m.id) && m.id !== run.assistant.id && m.id !== live.assistant.id), live.assistant]);
-      for (const q of batch) handOff(live, q.user, q.settings);
+      for (const q of all) handOff(live, q.user, q.settings);
     },
     [forgetRun, turns, startReattach, isViewed, handOff]
   );
@@ -990,7 +990,8 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
           turns.end(run, "failed", chatFailureMessage((e as Error).message, "", isOnline()));
           reportTiming(run, profile, "failed");
         }
-        const next = !aborted && run.sessionId ? run.queue.splice(0) : [];
+        // Messages added before the turn was named never reached it: they lead the next turn, ahead of the queue.
+        const next = !aborted && run.sessionId ? [...takeWaiting(run), ...run.queue.splice(0)] : [];
         // consume() may already have handed the queue to a newer turn: leave its state alone.
         const current = run.sessionId ? runsRef.current.get(run.sessionId) : newChatRunRef.current;
         if (viewed && !(current && current !== run && !current.done)) {

@@ -1,6 +1,7 @@
 // Messages sent while an expert answers are steered into its turn; those it cannot take go out together
-// as ONE next turn, in order, their files merged (each keeps its own bubble and chips). No imports, for
-// `node --test`.
+// as ONE next turn, in order, their files merged (each keeps its own bubble and chips). Pure, for `node --test`.
+
+import { maskLive } from "./turn-reply.ts";
 
 export const FOLLOW_UP_HEADER = "Compléments envoyés pendant ta réponse :";
 
@@ -45,6 +46,14 @@ export function insertBefore<T extends { id: string }>(list: readonly T[], befor
   return i < 0 ? [...list, item] : [...list.slice(0, i), item, ...list.slice(i)];
 }
 
+/** The steers still waiting for their turn to be named, taken out of it: on any end of that turn (named or not,
+ *  failed, refused as busy) they go elsewhere — the next turn, or the running one joined — never nowhere. */
+export function takeWaiting<T>(run: { waiting?: T[]; steered: T[] }): T[] {
+  const waiting = run.waiting?.splice(0) ?? [];
+  if (waiting.length) run.steered = run.steered.filter((q) => !waiting.includes(q));
+  return waiting;
+}
+
 /** A reply in progress, as far as the split needs it. */
 export interface ReplyPart {
   id: string;
@@ -61,15 +70,35 @@ export function hasWritten(m: ReplyPart): boolean {
   return Boolean(m.content.trim() || m.said?.length || m.tools?.length);
 }
 
-/** A message added during a reply that has written something (Leslie B, 08/12): what is written stays, the
- *  message follows, and the reply goes on below it. Running tools and open cards move to the new part. */
-export function splitReply<T extends ReplyPart>(m: T, nextId: string): { frozen: T; next: T } {
+// A sentence or line end (closing quotes and brackets kept with it), then the spaces after it.
+const SENTENCE_BREAK = /[.!?…](?:\s?["'»”’)\]])*\s+|\n\s*/g;
+// The text ends on a sentence's end, not on a number being written (« 3. » may become « 3.5 »).
+const ENDS_SENTENCE = /[^\d\s][.!?…](?:\s?["'»”’)\]])*$/;
+
+/** Where a reply being written may be cut without breaking a sentence: after its last sentence or line, else
+ *  after its last whole word; the whole text when it has neither. */
+export function sentenceCut(text: string): number {
+  if (ENDS_SENTENCE.test(text)) return text.length;
+  let cut = -1;
+  for (const m of text.matchAll(SENTENCE_BREAK)) cut = m.index + m[0].length;
+  if (cut > 0) return cut;
+  const word = text.search(/\s+\S*$/);
+  return word > 0 ? word + (/\s+/.exec(text.slice(word))?.[0].length ?? 0) : text.length;
+}
+
+/** A message added during a reply that has written something (Leslie B, 08/12): what is written stays up to its
+ *  last whole sentence, the message follows, and the reply goes on below it from there. `raw` is the unmasked text
+ *  written since the last tool (`m.content` is its mask); `tail` is what the new part's text goes on from. Running
+ *  tools and open cards move to the new part. */
+export function splitReply<T extends ReplyPart>(m: T, nextId: string, raw: string = m.content): { frozen: T; next: T; tail: string } {
   const running = (t: { status: string }) => t.status === "running";
   const open = (a: { state: string }) => a.state === "pending" || a.state === "sending";
-  const frozen = { ...m, status: undefined, compacting: false, tools: m.tools?.filter((t) => !running(t)), approvals: m.approvals?.filter((a) => !open(a)) };
+  const at = sentenceCut(raw);
+  const tail = raw.slice(at);
+  const frozen = { ...m, content: maskLive(raw.slice(0, at)).trimEnd(), status: undefined, compacting: false, tools: m.tools?.filter((t) => !running(t)), approvals: m.approvals?.filter((a) => !open(a)) };
   const moved = m.approvals?.filter(open);
-  const next = { ...m, id: nextId, content: "", said: undefined, tools: m.tools?.filter(running) ?? [], approvals: moved?.length ? moved : undefined };
-  return { frozen, next };
+  const next = { ...m, id: nextId, content: maskLive(tail), said: undefined, tools: m.tools?.filter(running) ?? [], approvals: moved?.length ? moved : undefined };
+  return { frozen, next, tail };
 }
 
 /** The list once a reply is split: `oldId` becomes `frozen`, followed by the message and the new part. */
