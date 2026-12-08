@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ExternalLink, Pin } from "lucide-react";
 import { GOOGLE_LABEL, cleanName, docName, type GoogleDoc, type GoogleKind } from "@/lib/google-docs";
+import { FAILURE_RETRY_MS, stillFresh, type FoundTitle } from "@/lib/google-title";
 import { cn } from "@/lib/utils";
 
 // Google Sheets, Docs and Slides in the chat (Leslie, 31/10): a card under the reply that made or
@@ -79,11 +80,11 @@ function subscribe(fn: () => void) {
 
 // ── The document's own name (Leslie, 07/12) ─────────────────────────────────────────────────────────────
 // Asked once per document to Google through our route (a file shared by link gives its name, a private one
-// nothing), kept in this browser; the member's own name still comes first. A miss is asked again a day later.
+// nothing), kept in this browser; the member's own name still comes first. A "no name" is asked again a day
+// later, a failure (Google slow or down) five minutes later.
 
 const FOUND_KEY = "yelema.documents-titres";
-const RETRY_MS = 24 * 60 * 60 * 1000;
-type Found = Record<string, { t: string | null; at: number }>;
+type Found = Record<string, FoundTitle>;
 let foundCache: Found | null = null;
 let mergedCache: { own: Record<string, string>; found: Found; merged: Record<string, string> } | null = null;
 const asked = new Set<string>();
@@ -110,13 +111,15 @@ function readMerged(): Record<string, string> {
 }
 
 function askTitle(d: Pick<GoogleDoc, "id" | "kind">) {
-  const had = readFound()[d.id];
-  if (asked.has(d.id) || (had && (had.t || Date.now() - had.at < RETRY_MS))) return;
+  if (asked.has(d.id) || stillFresh(readFound()[d.id], Date.now())) return;
   asked.add(d.id);
   fetch(`/api/google-title?kind=${d.kind}&id=${encodeURIComponent(d.id)}`)
-    .then((r) => (r.ok ? r.json() : { title: null }))
-    .then((b: { title?: unknown }) => {
-      foundCache = { ...readFound(), [d.id]: { t: typeof b.title === "string" && b.title ? b.title : null, at: Date.now() } };
+    .then((r) => (r.ok ? r.json() : { title: null, failed: true }))
+    .then((b: { title?: unknown; failed?: unknown }) => {
+      const t = typeof b.title === "string" && b.title ? b.title : null;
+      const failed = !t && b.failed === true;
+      if (failed) setTimeout(() => asked.delete(d.id), FAILURE_RETRY_MS);
+      foundCache = { ...readFound(), [d.id]: failed ? { t, at: Date.now(), failed } : { t, at: Date.now() } };
       try {
         localStorage.setItem(FOUND_KEY, JSON.stringify(foundCache));
       } catch {

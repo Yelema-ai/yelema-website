@@ -33,3 +33,20 @@ export function titleFromGoogleHtml(html: string): string | null {
   }
   return null;
 }
+
+export const TITLE_KEEP_MS = 24 * 60 * 60 * 1000;
+export const FAILURE_RETRY_MS = 5 * 60 * 1000;
+
+/** Google slow, unreachable or erring (no status, 429, 5xx): no answer, asked again soon. A 3xx/401/404 is one. */
+export function isTransientFailure(status: number | null): boolean {
+  return status === null || status === 429 || status >= 500;
+}
+
+export type FoundTitle = { t: string | null; at: number; failed?: boolean };
+
+/** Whether a kept answer still holds: a name always, a "no name" for a day, a failure five minutes. */
+export function stillFresh(f: FoundTitle | undefined, now: number): boolean {
+  if (!f) return false;
+  if (f.t) return true;
+  return now - f.at < (f.failed ? FAILURE_RETRY_MS : TITLE_KEEP_MS);
+}

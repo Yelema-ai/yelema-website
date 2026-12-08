@@ -1,5 +1,5 @@
 import { requireBackofficeToken } from "@/lib/auth";
-import { googlePage, titleFromGoogleHtml } from "@/lib/google-title";
+import { googlePage, isTransientFailure, titleFromGoogleHtml } from "@/lib/google-title";
 import { handleError, json } from "@/lib/http";
 
 // `GET /api/google-title?kind=slides&id=…` — the name of a Google Sheets, Docs or Slides an Expert linked
@@ -19,12 +19,16 @@ export async function GET(request: Request) {
     const had = seen.get(page);
     if (had && Date.now() - had.at < KEEP_MS) return withCache(json({ title: had.title }));
     let title: string | null = null;
+    let status: number | null = null;
     try {
       const res = await fetch(page, { redirect: "manual", signal: AbortSignal.timeout(6000), headers: { "User-Agent": "Mozilla/5.0", "Accept-Language": "fr" } });
+      status = res.status;
       if (res.ok) title = titleFromGoogleHtml((await res.text()).slice(0, 200_000));
     } catch {
-      /* Google slow or unreachable: no name this time */
+      /* Google slow or unreachable: no answer this time */
     }
+    // A failure is not an answer: never kept, so the next ask tries Google again.
+    if (isTransientFailure(status)) return noStore(json({ title: null, failed: true }));
     if (seen.size > 2000) seen.clear();
     seen.set(page, { title, at: Date.now() });
     return withCache(json({ title }));
@@ -35,5 +39,10 @@ export async function GET(request: Request) {
 
 function withCache<T extends Response>(res: T): T {
   res.headers.set("Cache-Control", "private, max-age=3600");
+  return res;
+}
+
+function noStore<T extends Response>(res: T): T {
+  res.headers.set("Cache-Control", "no-store");
   return res;
 }

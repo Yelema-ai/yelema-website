@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { googlePage, titleFromGoogleHtml } from "./google-title.ts";
+import { FAILURE_RETRY_MS, TITLE_KEEP_MS, googlePage, isTransientFailure, stillFresh, titleFromGoogleHtml } from "./google-title.ts";
 
 test("l'adresse de la page Google, seulement pour un vrai document", () => {
   assert.equal(googlePage("slides", "1Abc_def-ghiJKLmnopQRstuvWXyz0123"), "https://docs.google.com/presentation/d/1Abc_def-ghiJKLmnopQRstuvWXyz0123/edit");
@@ -22,4 +22,26 @@ test("pas de nom pour une page de connexion ou le format seul", () => {
   assert.equal(titleFromGoogleHtml("<title>Google Docs</title>"), null);
   assert.equal(titleFromGoogleHtml('<meta property="og:title" content="Google Sheets">'), null);
   assert.equal(titleFromGoogleHtml(""), null);
+});
+
+test("un échec (délai dépassé, réseau, 429, 5xx) n'est pas une réponse ; 3xx/401/404 en sont une", () => {
+  assert.equal(isTransientFailure(null), true);
+  assert.equal(isTransientFailure(429), true);
+  assert.equal(isTransientFailure(500), true);
+  assert.equal(isTransientFailure(503), true);
+  assert.equal(isTransientFailure(200), false);
+  assert.equal(isTransientFailure(302), false);
+  assert.equal(isTransientFailure(401), false);
+  assert.equal(isTransientFailure(404), false);
+});
+
+test("un échec n'est gardé que 5 minutes, un « pas de nom » un jour, un nom toujours", () => {
+  const at = 1_000_000;
+  assert.equal(stillFresh(undefined, at), false);
+  assert.equal(stillFresh({ t: null, at, failed: true }, at + FAILURE_RETRY_MS - 1), true);
+  assert.equal(stillFresh({ t: null, at, failed: true }, at + FAILURE_RETRY_MS), false);
+  assert.ok(FAILURE_RETRY_MS <= 5 * 60 * 1000);
+  assert.equal(stillFresh({ t: null, at }, at + FAILURE_RETRY_MS), true);
+  assert.equal(stillFresh({ t: null, at }, at + TITLE_KEEP_MS), false);
+  assert.equal(stillFresh({ t: "Bilan 2027", at }, at + 10 * TITLE_KEEP_MS), true);
 });
