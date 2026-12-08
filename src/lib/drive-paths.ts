@@ -137,3 +137,6 @@ export function deliveryNotices(entries: readonly { name: string; path: string }
     };
   });
 }
+
+/** The same drive path without accents (« Livrables/Djénéba » → « Livrables/Djeneba »): older packs wrote their folder so. */
+export const withoutAccents = (path: string): string => path.normalize("NFD").replace(/[̀-ͯ]/g, "").normalize("NFC");
