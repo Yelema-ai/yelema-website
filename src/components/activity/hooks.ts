@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { conversationStatus, convKey, expertActivity, type ConversationStatus, type Outcome } from "@/lib/activity";
+import type { ApprovalChoice } from "@/lib/approval";
 import type { ChatSession } from "@/components/chat/types";
 import { useActivityActions, useActivityState } from "./ActivityProvider";
 
@@ -45,7 +46,7 @@ export function useTurnReporter(agentId: string, profile: string | null) {
         if (id) actions?.detach(id);
       },
       // An agreement the expert waits for, for the bell; `shown` when its card is on screen where it was asked.
-      asked(run: ReportedRun, a: { requestId: string; message: string; expiresAt: number }, shown: boolean) {
+      asked(run: ReportedRun, a: { requestId: string; message: string; expiresAt: number; choices?: readonly ApprovalChoice[] }, shown: boolean) {
         if (!actions || !run.responseId) return;
         actions.asked({ ...a, agentId: where.current.agentId, profile: where.current.profile, sessionId: run.sessionId, responseId: run.responseId, askedAt: Date.now() }, shown);
       },

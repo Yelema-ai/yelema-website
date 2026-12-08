@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addApproval, answerOutcome, approvalKind, autoApproves, expireOpen, groupApprovals, isApprovalChoice, isOpen, parseApproval, settleApproval, timeLeft } from "./approval.ts";
+import { addApproval, alwaysLabel, answerOutcome, offeredAlways, approvalKind, autoApproves, expireOpen, groupApprovals, isApprovalChoice, isOpen, parseApproval, settleApproval, timeLeft } from "./approval.ts";
 
 const NOW = Date.parse("2026-11-08T10:00:00Z");
 
@@ -106,4 +106,21 @@ test("temps restant : heure fixe, minutes qui baissent, alerte sous 5 min, rien 
   assert.equal(timeLeft(NOW, NOW, tz), null);
   // A parked send waits for days: the day, not a count of hours.
   assert.deepEqual(timeLeft(NOW + 3 * 86_400_000 + 30 * 60_000, NOW, tz), { text: "Répondez avant le mercredi 11 novembre à 10:30", soon: false });
+});
+
+test("« Toujours » de la page À valider : selon ce qui est demandé, jamais pour une routine", () => {
+  assert.equal(alwaysLabel("send"), "Toujours pour ce destinataire");
+  assert.equal(alwaysLabel("action"), "Toujours autoriser");
+  assert.equal(alwaysLabel("routine"), null);
+});
+
+test("« Toujours » hors de la conversation : seulement si la demande l'offre (moteur yelema-hermes #125)", () => {
+  const send = "Envoyer un e-mail à awa@exemple.com";
+  assert.equal(offeredAlways(send, ["once", "always", "deny"]), "Toujours pour ce destinataire");
+  assert.equal(offeredAlways(send, ["once", "deny"]), null);
+  assert.equal(offeredAlways(send, undefined), null);
+  assert.equal(offeredAlways("Laisser la routine du lundi envoyer", ["once", "always", "deny"]), null);
+  const parsed = parseApproval({ request_id: "r1", message: send, choices: ["once", "deny"] }, NOW);
+  assert.equal(offeredAlways(send, parsed?.choices), null);
+  assert.equal(offeredAlways(send, parseApproval({ request_id: "r2", message: send, choices: ["once", "always", "deny"] }, NOW)?.choices), "Toujours pour ce destinataire");
 });

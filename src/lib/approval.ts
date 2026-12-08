@@ -105,6 +105,16 @@ export type ApprovalKind = "send" | "routine" | "action";
 const ROUTINE = /^(?:Laisser la routine|Ne plus laisser la routine|Changer les routines)\b/;
 const SENDING = /^(?:Envoyer|Écrire|Répondre|Transférer|Réagir)\b/;
 
+/** The « always » button of a request, by what it asks; none for a routine (its yes already holds). */
+export function alwaysLabel(kind: ApprovalKind): string | null {
+  return kind === "send" ? "Toujours pour ce destinataire" : kind === "action" ? "Toujours autoriser" : null;
+}
+
+/** The « always » button outside the conversation: only when the request offers it, labelled by what it asks. */
+export function offeredAlways(message: string, choices: readonly ApprovalChoice[] | undefined): string | null {
+  return choices?.includes("always") ? alwaysLabel(approvalKind(message)) : null;
+}
+
 export function approvalKind(message: string): ApprovalKind {
   const head = message.trim().split("\n")[0].trim();
   if (ROUTINE.test(head)) return "routine";

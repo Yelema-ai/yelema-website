@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AlertTriangle, Ban, Check, ChevronDown, ChevronUp, Clock, Loader2, Paperclip, RotateCcw, ShieldCheck } from "lucide-react";
-import { approvalKind, isOpen, timeLeft, type ApprovalChoice, type ApprovalKind, type ApprovalRequest } from "@/lib/approval";
+import { alwaysLabel, approvalKind, isOpen, timeLeft, type ApprovalChoice, type ApprovalKind, type ApprovalRequest } from "@/lib/approval";
 import { boldRuns, mailPreview } from "@/lib/mail-preview";
 import { cn } from "@/lib/utils";
 import { MailFrame } from "./MailFrame";
@@ -11,7 +11,7 @@ import { MailFrame } from "./MailFrame";
 const WORDS: Record<ApprovalKind, { yes: string; always: string | null; done: Record<ApprovalChoice, string>; expired: string }> = {
   send: {
     yes: "Envoyer",
-    always: "Toujours pour ce destinataire",
+    always: alwaysLabel("send"),
     done: {
       once: "Envoyé : l’Expert poursuit.",
       always: "Autorisé pour ce destinataire : l’Expert ne redemandera plus.",
@@ -31,7 +31,7 @@ const WORDS: Record<ApprovalKind, { yes: string; always: string | null; done: Re
   },
   action: {
     yes: "Autoriser",
-    always: "Toujours autoriser",
+    always: alwaysLabel("action"),
     done: {
       once: "Autorisé : l’Expert poursuit.",
       always: "Autorisé : l’Expert ne redemandera plus pour cette action.",
