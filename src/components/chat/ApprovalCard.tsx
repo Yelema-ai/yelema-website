@@ -149,6 +149,16 @@ export function ApprovalCard({
 
   // Once answered, the card folds to one line; a click shows again what was agreed.
   const answered = approval.state === "answered";
+  if (approval.state === "replaced") {
+    // The member wrote while it waited (yelema-hermes L14): nothing left, the expert asks again if it still holds.
+    return (
+      <p className="my-1.5 flex min-w-0 items-center gap-2 text-[13px] text-ink-3" title={firstLine(approval.message)}>
+        <Ban className="size-3.5 shrink-0" aria-hidden />
+        <span className="shrink-0 font-semibold">Remplacée par votre message</span>
+        <span className="min-w-0 truncate">rien n’est parti</span>
+      </p>
+    );
+  }
   if (answered && !unfolded) {
     const denied = approval.choice === "deny";
     const request = firstLine(approval.message);

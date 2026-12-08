@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addApproval, answerOutcome, approvalKind, autoApproves, expireOpen, groupApprovals, isApprovalChoice, isOpen, parseApproval, settleApproval, timeLeft } from "./approval.ts";
+import { addApproval, answerOutcome, approvalKind, autoApproves, expireOpen, groupApprovals, hasOpenApproval, isApprovalChoice, isOpen, parseApproval, replaceOpen, settleApproval, timeLeft } from "./approval.ts";
 
 const NOW = Date.parse("2026-11-08T10:00:00Z");
 
@@ -106,4 +106,19 @@ test("temps restant : heure fixe, minutes qui baissent, alerte sous 5 min, rien 
   assert.equal(timeLeft(NOW, NOW, tz), null);
   // A parked send waits for days: the day, not a count of hours.
   assert.deepEqual(timeLeft(NOW + 3 * 86_400_000 + 30 * 60_000, NOW, tz), { text: "Répondez avant le mercredi 11 novembre à 10:30", soon: false });
+});
+
+test("a message sent while a card waits withdraws it; answered or expired cards stay as they were (L14)", () => {
+  const base = { message: "Envoyer un e-mail : a@b.ci", choices: ["once", "deny"] as const, expiresAt: Date.now() + 60_000 };
+  const list = [
+    { ...base, requestId: "1", choices: [...base.choices], state: "pending" as const },
+    { ...base, requestId: "2", choices: [...base.choices], state: "answered" as const, choice: "once" as const },
+    { ...base, requestId: "3", choices: [...base.choices], state: "expired" as const },
+  ];
+  assert.equal(hasOpenApproval(list), true);
+  const after = replaceOpen(list);
+  assert.deepEqual(after?.map((a) => a.state), ["replaced", "answered", "expired"]);
+  assert.equal(hasOpenApproval(after), false);
+  assert.equal(isOpen(after![0]), false);
+  assert.equal(replaceOpen(undefined), undefined);
 });
