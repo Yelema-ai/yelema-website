@@ -2,8 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { checkRegistration, LIMITS } from "@/lib/coffret";
-import { GOLD_BUTTON, NoelHeading } from "./NoelShell";
-import { INPUT } from "./NoelForm";
+import { GOLD_BUTTON, INPUT, NoelHeading } from "./NoelShell";
 
 // Le portail : l'entreprise s'inscrit une fois ; ses 6 codes partent par e-mail après confirmation de l'adresse.
 

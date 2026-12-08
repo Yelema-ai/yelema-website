@@ -3,6 +3,8 @@ import type { CardExpert } from "@/lib/coffret";
 
 // Le décor du coffret : nuit violette, accents or, carte noir et or. Pensé d'abord pour un téléphone (360–430 px).
 
+export const INPUT =
+  "h-12 w-full rounded-xl border border-white/20 bg-white/10 px-4 text-[16px] text-white placeholder:text-white/40 outline-none focus:border-[#E8C766] focus:ring-2 focus:ring-[#E8C766]/40 aria-[invalid=true]:border-[#FF8A7A]";
 export const GOLD = "text-[#E8C766]";
 export const GOLD_BUTTON =
   "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-b from-[#F1D98A] to-[#C9A23F] px-5 text-[16px] font-bold text-[#1A1030] shadow-[0_10px_30px_-12px_rgba(232,199,102,.7)] transition-opacity hover:opacity-95 disabled:opacity-60";

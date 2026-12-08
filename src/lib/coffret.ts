@@ -84,55 +84,10 @@ export function memberCards(raw: unknown): MemberCard[] {
   });
 }
 
-// ---- L'inscription -------------------------------------------------------------------------------
-
-export interface Child { name: string; age: number }
-export interface Signup { firstName: string; lastName: string; email: string; company: string; jobTitle: string; whatsapp?: string; children?: Child[]; consent: true }
-export type Checked = { ok: true; value: Signup } | { ok: false; field: string; message: string };
-
-export const LIMITS = { name: 60, company: 120, job: 80, children: 3 } as const;
+export const LIMITS = { name: 60, company: 120 } as const;
 const EMAIL = /^[^\s@]{1,64}@[^\s@.]+(\.[^\s@.]+)+$/;
-const WHATSAPP = /^\+?[0-9 ]{8,20}$/;
 // Lettres, espaces, apostrophes et traits d'union : pas de balise ni de lien dans un nom.
 const NAME = /^[\p{L}\p{M}][\p{L}\p{M}' .’-]*$/u;
-
-const fail = (field: string, message: string): Checked => ({ ok: false, field, message });
-
-/** Le formulaire tel que le back-office l'accepte (mêmes bornes) ; `askChildren` : la carte du Père Noël. */
-export function checkSignup(raw: unknown, askChildren: boolean): Checked {
-  const r = (raw && typeof raw === "object" ? raw : {}) as Raw;
-  const s = (v: unknown) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ") : "");
-  const firstName = s(r.firstName);
-  const lastName = s(r.lastName);
-  const email = s(r.email).toLowerCase();
-  const company = s(r.company);
-  const jobTitle = s(r.jobTitle);
-  const whatsapp = s(r.whatsapp);
-  if (!firstName || firstName.length > LIMITS.name || !NAME.test(firstName)) return fail("firstName", "Écris ton prénom (60 caractères au plus).");
-  if (!lastName || lastName.length > LIMITS.name || !NAME.test(lastName)) return fail("lastName", "Écris ton nom (60 caractères au plus).");
-  if (email.length > 254 || !EMAIL.test(email)) return fail("email", "Écris une adresse e-mail valide.");
-  // L'entreprise est celle de l'inscription : le back-office la reprend, la page ne la demande plus.
-  if (company.length > LIMITS.company) return fail("company", "Le nom de l’entreprise fait 120 caractères au plus.");
-  if (jobTitle.length > LIMITS.job || (!askChildren && !jobTitle)) return fail("jobTitle", "Écris ton poste (80 caractères au plus).");
-  if (whatsapp && !WHATSAPP.test(whatsapp)) return fail("whatsapp", "Ton numéro WhatsApp : des chiffres, avec l’indicatif (ex. +225 07 00 00 00 00).");
-  const children: Child[] = [];
-  if (askChildren && Array.isArray(r.children)) {
-    for (const c of r.children.slice(0, LIMITS.children + 1)) {
-      const name = s((c as Raw | null)?.name);
-      const age = Number((c as Raw | null)?.age);
-      if (!name && !(c as Raw | null)?.age) continue;
-      if (!name || name.length > LIMITS.name || !NAME.test(name)) return fail("children", "Écris le prénom de chaque enfant.");
-      if (!Number.isInteger(age) || age < 1 || age > 14) return fail("children", "L’âge d’un enfant va de 1 à 14 ans.");
-      children.push({ name, age });
-    }
-    if (children.length > LIMITS.children) return fail("children", "Trois enfants au plus.");
-  }
-  if (r.consent !== true) return fail("consent", "Coche la case pour accepter que ton Expert reçoive ces informations.");
-  return {
-    ok: true,
-    value: { firstName, lastName, email, company, jobTitle, ...(whatsapp ? { whatsapp } : {}), ...(askChildren && children.length ? { children } : {}), consent: true },
-  };
-}
 
 // ---- L'inscription d'une entreprise ------------------------------------------------------------------
 
@@ -196,18 +151,12 @@ export function stepOf(view: Pick<CardView, "state" | "ready">, hasSession: bool
 export const POLL_MS = 2_000;
 export const POLL_DEADLINE_MS = 3 * 60_000;
 
-/** Une fois l'espace prêt, sans session : la demander au serveur, ou attendre le lien reçu par e-mail. */
-export function afterReady(signIn: SignIn, hasSession: boolean): "go" | "session" | "email" {
-  if (hasSession) return "go";
-  return signIn === "email" ? "email" : "session";
-}
-
-/** La réponse de `/session` : la session ouverte, encore attendre, le lien de l'e-mail, ou se connecter. */
-export function sessionOutcome(status: number, code: string | null): "go" | "wait" | "email" | "login" {
+/** La réponse de `/session` : la session ouverte, encore attendre, l'accès terminé, ou un échec à réessayer. */
+export function sessionOutcome(status: number, code: string | null): "go" | "wait" | "ended" | "retry" {
   if (status >= 200 && status < 300) return "go";
   if (status === 409 && code === "not_ready") return "wait";
-  if (status === 409 && code === "sign_in_by_email") return "email";
-  return "login";
+  if (status === 410) return "ended";
+  return "retry";
 }
 
 /** Les refus de l'activation que la personne peut réessayer (service plein, indisponible, occupé). */
