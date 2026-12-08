@@ -6,7 +6,7 @@ import { usePendingApprovals } from "@/components/activity/ActivityProvider";
 import { ExpertAvatar } from "@/components/experts/ExpertAvatar";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { expertKey } from "@/lib/activity";
-import { timeLeft } from "@/lib/approval";
+import { alwaysLabel, approvalKind, timeLeft, type ApprovalChoice } from "@/lib/approval";
 import { expertDisplayName } from "@/lib/experts";
 import { relativeFr } from "@/lib/fr-dates";
 import { pendingLine, type PendingApproval } from "@/lib/pending-approvals";
@@ -30,7 +30,8 @@ export function ApprovalRow({ p, large = false }: { p: PendingApproval; large?: 
   const face = useApprovalFace();
   const [busy, setBusy] = useState(false);
   const who = face(p);
-  const answer = async (choice: "once" | "deny") => {
+  const always = alwaysLabel(approvalKind(p.message));
+  const answer = async (choice: ApprovalChoice) => {
     setBusy(true);
     await approvals.answer(p, choice);
     setBusy(false);
@@ -57,6 +58,12 @@ export function ApprovalRow({ p, large = false }: { p: PendingApproval; large?: 
             <button type="button" disabled={busy} onClick={() => void answer("once")} className="inline-flex min-h-9 items-center gap-1.5 rounded-full bg-brand px-3.5 text-[13px] font-semibold text-on-brand disabled:opacity-60 pointer-coarse:min-h-11">
               {busy && <Loader2 className="size-3.5 animate-spin" />}
               Accepter
+            </button>
+          )}
+          {/* Once for all, as on the card in the conversation (Leslie, 08/12: « pour ne pas l'avoir en plusieurs fois »). */}
+          {!p.sendId && always && (
+            <button type="button" disabled={busy} onClick={() => void answer("always")} className="inline-flex min-h-9 items-center rounded-full border border-line bg-surface px-3.5 text-[13px] font-semibold text-ink hover:bg-soft disabled:opacity-60 pointer-coarse:min-h-11">
+              {always}
             </button>
           )}
           {p.sessionId && (

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addApproval, answerOutcome, approvalKind, autoApproves, expireOpen, groupApprovals, isApprovalChoice, isOpen, parseApproval, settleApproval, timeLeft } from "./approval.ts";
+import { addApproval, alwaysLabel, answerOutcome, approvalKind, autoApproves, expireOpen, groupApprovals, isApprovalChoice, isOpen, parseApproval, settleApproval, timeLeft } from "./approval.ts";
 
 const NOW = Date.parse("2026-11-08T10:00:00Z");
 
@@ -106,4 +106,10 @@ test("temps restant : heure fixe, minutes qui baissent, alerte sous 5 min, rien 
   assert.equal(timeLeft(NOW, NOW, tz), null);
   // A parked send waits for days: the day, not a count of hours.
   assert.deepEqual(timeLeft(NOW + 3 * 86_400_000 + 30 * 60_000, NOW, tz), { text: "Répondez avant le mercredi 11 novembre à 10:30", soon: false });
+});
+
+test("« Toujours » de la page À valider : selon ce qui est demandé, jamais pour une routine", () => {
+  assert.equal(alwaysLabel("send"), "Toujours pour ce destinataire");
+  assert.equal(alwaysLabel("action"), "Toujours autoriser");
+  assert.equal(alwaysLabel("routine"), null);
 });

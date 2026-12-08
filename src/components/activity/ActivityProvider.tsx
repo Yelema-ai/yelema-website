@@ -42,7 +42,7 @@ import { useRoutinePoll } from "./useRoutinePoll";
 import { useTurnWatch } from "./useTurnWatch";
 import { alertInTab } from "./DeliverableWatcher";
 import { responsePath } from "@/lib/api-paths";
-import { answerOutcome } from "@/lib/approval";
+import { answerOutcome, type ApprovalChoice } from "@/lib/approval";
 import { addPending, dropPending, openPending, pendingLine, replaceHeld, type PendingApproval } from "@/lib/pending-approvals";
 import { systemNotify } from "./system-notify";
 
@@ -79,7 +79,7 @@ export interface ActivityActions {
 /** The agreements waiting, for the bell: answered from it, wherever the member is (Leslie, 26/11). */
 export interface PendingApprovals {
   items: PendingApproval[];
-  answer: (p: PendingApproval, choice: "once" | "deny") => Promise<void>;
+  answer: (p: PendingApproval, choice: ApprovalChoice) => Promise<void>;
   open: (p: PendingApproval) => void;
 }
 
