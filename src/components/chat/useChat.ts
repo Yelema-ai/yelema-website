@@ -7,10 +7,11 @@ import { cached, cachedFetch, forget, remember, whenKept } from "@/lib/client-ca
 import { finishTiming, keepLast, mark, startTiming, type TurnTiming } from "@/lib/chat-timing";
 import { chatFailureMessage, OFFLINE, restartingOr, TURN_FAILED } from "@/lib/chat-errors";
 import { failureFallback, parseTurnStatus, type TurnStatus } from "@/lib/turn-status";
-import { batchQueued, insertBefore, isSteer, steerText, unreadSteerCount } from "@/lib/chat-queue";
+import { batchQueued, hasWritten, insertBefore, isSteer, placeSplit, splitReply, steerText, takeWaiting, unreadSteerCount } from "@/lib/chat-queue";
 import { profileQuery } from "@/lib/profile-id";
 import { toolPhrase } from "@/lib/tool-steps";
 import { isNetworkError, newMessageKey, withoutRunningTurn } from "@/lib/turn-idempotency";
+import { forgetRunningTurn, keepRunningTurn, runningTurn } from "@/lib/running-turns";
 import { maskLive, finalReply } from "@/lib/turn-reply";
 import { visibleHistory } from "@/lib/compaction";
 import { attachedFiles, cleanUserMessage } from "@/lib/chat-errors";
@@ -143,6 +144,11 @@ interface LiveRun {
   done: boolean;
   /** Messages steered into this turn (in flight or accepted), shown before the reply they join. */
   steered: Queued[];
+  /** Steers written before the engine named the turn: they leave at response.created. */
+  waiting?: Queued[];
+  /** What the member sees between their first bubbles and the reply in progress: the parts of the reply
+   *  written before a message was added, and the messages added (Leslie B, 08/12). */
+  earlier: ChatMessage[];
   /** Steer requests still in flight: the turn's end waits for them before dispatching the queue. */
   steers: Set<Promise<void>>;
   /** Messages the turn could not take, sent together as the next turn on the same session. */
@@ -202,7 +208,7 @@ function mapHistory(history: SessionDetail["history"]): ChatMessage[] {
 // running turn (it writes as it goes); once the run is done, the transcript holds the whole turn and wins.
 function mergeLiveRun(history: ChatMessage[], run: LiveRun): ChatMessage[] {
   if (run.done) return history;
-  return [...withoutRunningTurn(history, run.sent), ...run.users, ...run.steered.map((q) => q.user), run.assistant, ...run.queue.map((q) => q.user)];
+  return [...withoutRunningTurn(history, run.sent), ...run.users, ...run.earlier, run.assistant, ...run.queue.map((q) => q.user)];
 }
 
 // A request cut before any answer is sent again with the same key: the gateway joins the turn it started.
@@ -214,6 +220,13 @@ function takeUnread(run: LiveRun, pending: string): Queued[] {
   if (n) return run.steered.splice(-n);
   const settings = run.steered[run.steered.length - 1]?.settings ?? {};
   return [{ user: { id: uid("u"), role: "user", content: pending.trim() }, settings }];
+}
+
+// The member's bubbles of a running turn, kept on the device for a reopening mid-turn (see running-turns).
+function keepTurn(run: LiveRun): void {
+  if (!run.responseId || !run.sessionId) return;
+  const users = [...run.users, ...run.steered.map((q) => q.user)].map((u) => ({ id: u.id, content: u.content, at: u.at, files: u.files }));
+  keepRunningTurn(run.responseId, { sessionId: run.sessionId, sent: run.sent, users });
 }
 
 // One thread's history as last read in this tab. The instance belongs to one member, so its id
@@ -301,6 +314,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
   const startTurnRef = useRef<(sessionId: string | null, batch: Queued[]) => void>(() => {});
   // Follows a turn whose stream was cut; behind a ref because consume() is defined before startReattach.
   const resumeRef = useRef<(cut: LiveRun, waiting: Queued[]) => void>(() => {});
+  const steerRef = useRef<(run: LiveRun, item: Queued) => void>(() => {});
 
   // Latest provider callbacks behind stable refs, so the long-lived stream consumers and the
   // load effect don't churn identity when the provider re-renders (e.g. on tab flips).
@@ -420,6 +434,12 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
                   onSessionCreatedRef.current(sid, run.users[0]?.content.slice(0, 80) ?? "New chat", { promote });
                 }
                 turns.bind(run);
+                keepTurn(run);
+                // Messages added while the turn was not yet named go into it now.
+                for (const item of run.waiting?.splice(0) ?? []) {
+                  run.steered = run.steered.filter((q) => q !== item);
+                  steerRef.current(run, item);
+                }
                 break;
               }
               case "response.reasoning.delta": {
@@ -516,7 +536,11 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
               case "response.completed": {
                 sawTerminal = true;
                 const final = str(data.output_text);
-                patchRun(run, (m) => ({ ...m, compacting: false, status: undefined, said: undefined, ...(final ? { content: finalReply(final, run.narration) } : {}) }));
+                // After a split the final text may be the part already shown above the added message: not twice.
+                const shownBefore = run.earlier.filter((e) => e.role === "assistant").map((e) => e.content.trim());
+                const reply = final ? finalReply(final, run.narration) : null;
+                const content = reply != null && shownBefore.includes(reply.trim()) ? "" : reply;
+                patchRun(run, (m) => ({ ...m, compacting: false, status: undefined, said: undefined, ...(content != null ? { content } : {}) }));
                 pendingSteer = str(data.pending_steer) ?? "";
                 break;
               }
@@ -558,12 +582,18 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
         }));
         // The end shows at once, before the streaming flag drops.
         frames.flush();
+        if (sawTerminal) forgetRunningTurn(run.responseId);
+        // Not named before it ended: the waiting messages go out as the next turn.
+        const unnamed = takeWaiting(run);
+        // A part opened by an added message that stayed empty leaves no blank bubble.
+        const emptyPart = run.earlier.some((e) => e.role === "assistant") && !hasWritten(run.assistant) && !run.assistant.approvals?.length;
+        if (emptyPart && isViewed(run)) setMessages((prev) => prev.filter((m) => m.id !== run.assistant.id));
         // The queued messages go out together on the same session — unless the user stopped or
         // deleted the thread. A stream that died without a terminal event may leave the session
         // busy a while longer; startTurn waits out the 409.
         // Steers Hermes did not read (pending_steer) lead the next turn, ahead of the queue.
         const unread = pendingSteer ? takeUnread(run, pendingSteer) : [];
-        const next = !run.abort.signal.aborted && run.sessionId ? [...unread, ...run.queue.splice(0)] : [];
+        const next = !run.abort.signal.aborted && run.sessionId ? [...unread, ...unnamed, ...run.queue.splice(0)] : [];
         if (!sawTerminal && !run.abort.signal.aborted) {
           // The stream died without a terminal event: the turn still runs upstream. Follow it again at once
           // (the gateway replays it from the start), its waiting messages with it; past the bound, the next
@@ -605,10 +635,17 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
         assistant: { id: uid("a"), role: "assistant", content: "", tools: [] },
         done: false,
         steered: [],
+        earlier: [],
         steers: new Set(),
         queue: [],
         narration: [],
       };
+      // The stream carries only the answer: what the member wrote comes back from this device.
+      const kept = runningTurn(responseId, sid);
+      if (kept) {
+        run.users = kept.users.map((u): ChatMessage => ({ id: u.id, role: "user", content: u.content, at: u.at, files: u.files }));
+        run.sent = kept.sent;
+      }
       turns.start(run);
       runsRef.current.set(sid, run);
       void (async () => {
@@ -752,7 +789,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
             // keep the run's bubbles (or refetch when a reattached run has no user bubble).
             if (res.active_response_id === run.responseId) {
               if (run.users.length) {
-                setMessages([...history, ...run.users, ...run.steered.map((q) => q.user), run.assistant]);
+                setMessages([...history, ...run.users, ...run.earlier, run.assistant]);
               } else {
                 setMessages(history);
                 void refreshHistory(sessionId);
@@ -792,8 +829,15 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
   const steer = useCallback(
     (run: LiveRun, item: Queued) => {
       run.steered.push(item);
+      keepTurn(run);
+      if (!run.responseId) {
+        (run.waiting ??= []).push(item);
+        return;
+      }
       const toQueue = () => {
         run.steered = run.steered.filter((q) => q !== item);
+        run.earlier = run.earlier.filter((m) => m.id !== item.user.id);
+        keepTurn(run);
         const queued = { ...item.user, queued: true, steered: false };
         run.queue.push({ ...item, user: queued });
         // Not part of this reply after all: it waits after it, as the next turn.
@@ -813,13 +857,28 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
     },
     [agentId, isViewed]
   );
+  steerRef.current = steer;
 
   // A message for a turn already running: into it as text (steer), else waiting after it (queue).
   const handOff = useCallback(
     (live: LiveRun, user: ChatMessage, settings: SendSettings) => {
       const shown = isViewed(live);
-      if (joinMode(!!live.responseId, (settings.files ?? []).length, live.queue.length) === "steer") {
+      if (joinMode((settings.files ?? []).length, live.queue.length) === "steer") {
+        if (hasWritten(live.assistant)) {
+          // The reply already shows something: it stays, the message follows, the reply goes on below (Leslie B, 08/12).
+          frames.flush();
+          const { frozen, next, tail } = splitReply(live.assistant, uid("a"), live.live ?? live.assistant.content);
+          if (frozen.content.trim()) live.narration.push(frozen.content.trim());
+          live.live = tail;
+          const added = { ...user, queued: undefined, steered: undefined };
+          live.earlier.push(frozen, added);
+          live.assistant = next;
+          if (shown) setMessages((prev) => placeSplit(prev, frozen.id, frozen, added, next));
+          steer(live, { user: added, settings });
+          return;
+        }
         const added = { ...user, queued: undefined, steered: true };
+        live.earlier.push(added);
         if (shown) setMessages((prev) => insertBefore(prev, live.assistant.id, added));
         steer(live, { user: added, settings });
         return;
@@ -828,7 +887,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
       live.queue.push({ user: queued, settings });
       if (shown) setMessages((prev) => [...prev, queued]);
     },
-    [isViewed, steer]
+    [isViewed, steer, frames]
   );
 
   // A send refused because a turn still runs on the session (409 session_busy): that turn is followed, and the
@@ -840,9 +899,11 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
       turns.cancel(run);
       const current = runsRef.current.get(sid);
       const live = current && !current.done ? current : startReattach(sid, responseId);
-      const ids = new Set(batch.map((q) => q.user.id));
+      // What the member added while this send waited for its answer follows the batch into the running turn.
+      const all = [...batch, ...takeWaiting(run), ...run.queue.splice(0)];
+      const ids = new Set(all.map((q) => q.user.id));
       if (isViewed(live)) setMessages((prev) => [...prev.filter((m) => !ids.has(m.id) && m.id !== run.assistant.id && m.id !== live.assistant.id), live.assistant]);
-      for (const q of batch) handOff(live, q.user, q.settings);
+      for (const q of all) handOff(live, q.user, q.settings);
     },
     [forgetRun, turns, startReattach, isViewed, handOff]
   );
@@ -856,7 +917,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
       const startedAt = Date.now();
       const users = batch.map((q): ChatMessage => ({ ...q.user, at: startedAt, queued: undefined, steered: undefined }));
       const assistant: ChatMessage = { id: uid("a"), role: "assistant", content: "", tools: [] };
-      const run: LiveRun = { sessionId, responseId: null, abort: new AbortController(), users, assistant, done: false, steered: [], steers: new Set(), queue: [], sent: { role: "user", content: text, at: startedAt }, narration: [], timing: startTiming(performance.now()), model: settings.model ?? null };
+      const run: LiveRun = { sessionId, responseId: null, abort: new AbortController(), users, assistant, done: false, steered: [], earlier: [], steers: new Set(), queue: [], sent: { role: "user", content: text, at: startedAt }, narration: [], timing: startTiming(performance.now()), model: settings.model ?? null };
       turns.start(run);
       if (sessionId) {
         runsRef.current.set(sessionId, run);
@@ -944,7 +1005,8 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
           turns.end(run, "failed", chatFailureMessage((e as Error).message, "", isOnline()));
           reportTiming(run, profile, "failed");
         }
-        const next = !aborted && run.sessionId ? run.queue.splice(0) : [];
+        // Messages added before the turn was named never reached it: they lead the next turn, ahead of the queue.
+        const next = !aborted && run.sessionId ? [...takeWaiting(run), ...run.queue.splice(0)] : [];
         // consume() may already have handed the queue to a newer turn: leave its state alone.
         const current = run.sessionId ? runsRef.current.get(run.sessionId) : newChatRunRef.current;
         if (viewed && !(current && current !== run && !current.done)) {

@@ -201,9 +201,15 @@ export function ChatView({
   // The distance from the bottom kept while earlier messages load above; dropped as soon as the user scrolls.
   const holdRef = useRef<number | null>(null);
 
+  // Only a move up lets go of the bottom: a reply that grows by a long card between two frames
+  // leaves the same scrollTop, and must not read as the member scrolling away.
+  const topRef = useRef(0);
   const onScroll = () => {
     const el = scrollRef.current;
-    if (el) stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    if (!el) return;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 80) stickRef.current = true;
+    else if (el.scrollTop < topRef.current - 1) stickRef.current = false;
+    topRef.current = el.scrollTop;
   };
   const release = () => {
     holdRef.current = null;
@@ -237,6 +243,13 @@ export function ChatView({
     stickRef.current = false;
     holdRef.current = el.scrollHeight - el.scrollTop;
   }, []);
+
+  // What the member posts always shows: sending goes back to the bottom of the thread.
+  const post = useCallback<typeof send>((...args) => {
+    stickRef.current = true;
+    holdRef.current = null;
+    return send(...args);
+  }, [send]);
 
   const showWelcome = !loadingHistory && messages.length === 0;
   const centered = showWelcome && !profile;
@@ -398,7 +411,7 @@ export function ChatView({
             </div>
           )}
           <div ref={contentRef}>
-            <ChatMessages messages={messages} isStreaming={isStreaming} sends={sends} face={face} driveFolder={driveFolder} onReply={(text) => void send(text)} onShowEarlier={showEarlier} onUnqueue={unqueue} onApproval={(id, rid, c) => void answerApproval(id, rid, c)} onModifyApproval={modifyApproval} onDocs={setDocs} onGoogle={setGoogle} routine={sessions.find((s) => s.session_id === activeSessionId)?.routine ?? null} pronoun={pronoun} />
+            <ChatMessages messages={messages} isStreaming={isStreaming} sends={sends} face={face} driveFolder={driveFolder} onReply={(text) => void post(text)} onShowEarlier={showEarlier} onUnqueue={unqueue} onApproval={(id, rid, c) => void answerApproval(id, rid, c)} onModifyApproval={modifyApproval} onDocs={setDocs} onGoogle={setGoogle} routine={sessions.find((s) => s.session_id === activeSessionId)?.routine ?? null} pronoun={pronoun} />
           </div>
           </>
         ) : (
@@ -435,7 +448,7 @@ export function ChatView({
             profileId={profile}
             expertName={agentName}
             pronoun={pronoun}
-            onCommand={(text) => void send(text)}
+            onCommand={(text) => void post(text)}
             onOpenTools={() => router.push("/integrations/connecteurs")}
             className={cn("mb-3", centered && "max-w-2xl")}
           />
@@ -445,7 +458,7 @@ export function ChatView({
         {showWelcome && showIntro && (
           <button
             type="button"
-            onClick={() => void send("/onboarding")}
+            onClick={() => void post("/onboarding")}
             data-faire-connaissance
             className="mb-3 flex w-full items-center gap-3.5 rounded-[18px] border-[1.5px] border-brand bg-tint p-3.5 text-left text-ink transition-colors hover:bg-brand/15"
           >
@@ -459,7 +472,7 @@ export function ChatView({
         {!centered && !coffret.closed && (
           <ApprovalAllowances
             messages={messages}
-            onRevoke={(line) => void send(`Ne fais plus sans me demander : ${line}`)}
+            onRevoke={(line) => void post(`Ne fais plus sans me demander : ${line}`)}
           />
         )}
         {coffret.closed ? (
@@ -470,7 +483,7 @@ export function ChatView({
           agentId={agentId}
           isStreaming={isStreaming}
           att={att}
-          onSend={send}
+          onSend={post}
           onStop={stop}
           large={centered}
           focusToken={composerFocusToken}
