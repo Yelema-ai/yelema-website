@@ -19,7 +19,7 @@ import { requestTailnetClient } from "@/lib/tailnet-client";
 import type { BuzzOverview } from "@/lib/buzz";
 import type { GuestFile, GuestParticipant, GuestSessionView } from "@/lib/guest-access";
 import type { GuestRefusal, SalonGuest } from "@/lib/salon-guests";
-import type { Registration, Signup } from "@/lib/coffret";
+import type { Registration } from "@/lib/coffret";
 import type { ClaudeAuth, ClaudeAuthStatus, ClaudeLogin, ClaudeUsage } from "@/lib/claude-code-auth";
 import type { TourPrefs, TourUpdate } from "@/lib/tour-state";
 import type { ChatSettings } from "@/components/chat/types";
@@ -776,8 +776,7 @@ export const backoffice = {
   guestLogout: (session: string, ip: string) => guestCall<unknown>("/guest/logout", { ip, session, method: "POST" }),
   // Le coffret de Noël : la carte (QR) est la preuve ; `member` = la session de ce navigateur, si elle existe.
   noelCard: (card: string, ip: string) => guestCall<unknown>(`/noel/cards/${encodeURIComponent(card)}`, { ip }),
-  noelActivate: (card: string, body: Signup, ip: string, member: string | null) =>
-    guestCall<unknown>(`/noel/cards/${encodeURIComponent(card)}/activate`, { ip, method: "POST", body, timeoutMs: 30_000, headers: member ? { "X-Yelema-Member-Token": member } : {} }),
+  noelActivate: (card: string, ip: string) => guestCall<unknown>(`/noel/cards/${encodeURIComponent(card)}/activate`, { ip, method: "POST", body: {}, timeoutMs: 30_000 }),
   noelSession: (card: string, ip: string) => guestCall<BoOpenedSession>(`/noel/cards/${encodeURIComponent(card)}/session`, { ip, method: "POST" }),
   noelRegister: (body: Registration, ip: string) => guestCall<{ ok: true }>("/noel/register", { ip, method: "POST", body }),
   noelConfirm: (token: string, ip: string) => guestCall<unknown>("/noel/register/confirm", { ip, method: "POST", body: { token }, timeoutMs: 30_000 }),

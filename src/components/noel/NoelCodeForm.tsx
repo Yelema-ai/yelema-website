@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { canonicalCode } from "@/lib/coffret";
-import { GOLD_BUTTON, GHOST_LINK } from "./NoelShell";
-import { INPUT } from "./NoelForm";
+import { GHOST_LINK, GOLD_BUTTON, INPUT } from "./NoelShell";
 
 // « Ton code » : le code reçu par e-mail ouvre la page de son Expert. `compact` : la petite version en haut d'un accueil.
 export function NoelCodeForm({ compact = false }: { compact?: boolean }) {

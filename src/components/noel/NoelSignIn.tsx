@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { INPUT } from "./NoelForm";
-import { GHOST_LINK, GOLD, GOLD_BUTTON, NoelHeading, NoelShell } from "./NoelShell";
+import { GHOST_LINK, GOLD, GOLD_BUTTON, INPUT, NoelHeading, NoelShell } from "./NoelShell";
 
 // Retrouver son Expert sans la carte : son e-mail, puis le lien reçu. Le lien est consommé par un POST de cette page,
 // jamais par la simple ouverture de l'adresse (les antivirus de messagerie l'ouvrent avant la personne).
