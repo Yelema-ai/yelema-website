@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isMailPhotoSource, mailPhotoUrl } from "./email-icons.ts";
+import { isMailPhotoSource, mailPhotoUrl, mayFetchFace } from "./email-icons.ts";
 
 test("la photo du compte rendu passe par notre PNG, seulement depuis un hôte Yelema (Leslie 07/12)", () => {
   const face = "https://back-office.yelema.ai/api/public/experts/djeneba/avatar.png";
@@ -15,4 +15,13 @@ test("la photo du compte rendu passe par notre PNG, seulement depuis un hôte Ye
   assert.equal(isMailPhotoSource("http://back-office.yelema.ai/x.png"), false);
   assert.equal(isMailPhotoSource("https://user:pw@back-office.yelema.ai/x.png"), false);
   assert.equal(mailPhotoUrl("https://a.yelema.ai", "https://cdn.example.com/face.png", "DJ", "#301667"), "https://cdn.example.com/face.png");
+});
+
+test("photo du compte rendu : au-delà du débit, les initiales plutôt qu'un 429 ; jamais un hôte étranger", () => {
+  const face = "https://back-office.yelema.ai/api/public/experts/djeneba/avatar.png";
+  const never = () => assert.fail("débit consulté à tort");
+  assert.equal(mayFetchFace(face, () => false, () => true), true);
+  assert.equal(mayFetchFace(face, () => false, () => false), false);
+  assert.equal(mayFetchFace(face, () => true, never), true);
+  assert.equal(mayFetchFace("https://cdn.example.com/face.png", () => true, never), false);
 });

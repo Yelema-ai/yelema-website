@@ -1,7 +1,7 @@
 import sharp from "sharp";
 import { clientIp, rateWindow } from "@/lib/guest-access";
 import { memo } from "@/lib/memo";
-import { isMailPhotoSource } from "@/lib/meetings/email-icons";
+import { isMailPhotoSource, mayFetchFace } from "@/lib/meetings/email-icons";
 import { isHexColor } from "@/lib/meetings/minutes-palette";
 
 // `GET /api/meetings/photo/visage.png?u=…&n=DJ&c=301667` — the Expert's face in a compte rendu, as a real PNG
@@ -38,12 +38,12 @@ export async function GET(request: Request): Promise<Response> {
   const color = `#${q.get("c") ?? ""}`.toLowerCase();
   const fill = isHexColor(color) ? color : "#301667";
   const letters = q.get("n") ?? "";
-  if (!isMailPhotoSource(source)) return png(await initialsFace(letters, fill));
+  // An <img> in a mail: past the rate, the initials (never cached) rather than a 429 shown as a broken image.
+  const withinRate = () => newFaces(clientIp(request.headers, process.env.VERCEL === "1") || "?", Date.now()).ok;
+  if (!mayFetchFace(source, (s) => faces.peek(s) !== undefined, withinRate)) {
+    return png(await initialsFace(letters, fill), isMailPhotoSource(source) ? "no-store" : undefined);
+  }
   try {
-    if (!faces.peek(source)) {
-      const hit = newFaces(clientIp(request.headers, process.env.VERCEL === "1") || "?", Date.now());
-      if (!hit.ok) return new Response(null, { status: 429, headers: { "Cache-Control": "no-store", "Retry-After": String(hit.retryAfter) } });
-    }
     return png(await faces.get(source, () => fromSource(source)));
   } catch (e) {
     console.error("[meetings] photo:", e instanceof Error ? e.message : e);

@@ -31,6 +31,11 @@ export function isMailPhotoSource(url: string): boolean {
   }
 }
 
+/** Whether the photo route fetches the face: a Yelema host, and already cached or within the rate (asked last). */
+export function mayFetchFace(source: string, cached: (s: string) => boolean, withinRate: () => boolean): boolean {
+  return isMailPhotoSource(source) && (cached(source) || withinRate());
+}
+
 /** The face as the mail shows it: through our PNG route when we may fetch it, else as given. */
 export function mailPhotoUrl(origin: string, photo: string, initials: string, color: string): string {
   if (!isMailPhotoSource(photo)) return photo;
