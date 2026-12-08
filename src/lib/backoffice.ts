@@ -21,6 +21,7 @@ import type { GuestFile, GuestParticipant, GuestSessionView } from "@/lib/guest-
 import type { GuestRefusal, SalonGuest } from "@/lib/salon-guests";
 import type { ClaudeAuth, ClaudeAuthStatus, ClaudeLogin, ClaudeUsage } from "@/lib/claude-code-auth";
 import type { TourPrefs, TourUpdate } from "@/lib/tour-state";
+import type { ChatSettings } from "@/components/chat/types";
 
 // The Yelema back office's API for this app (`/api/v1/app/*`, guide: yelema-platform
 // docs/specs/client-api-v1/app.md). It signs users in and says what they may see: their account,
@@ -433,11 +434,11 @@ function usageQuery(filter: BoUsageFilter, page?: number): string {
   return query ? `?${query}` : "";
 }
 
-/** `/app/me/preferences` : épinglé, archivé et notifications du membre, gardés par le back-office. `tour` is
- * absent until the back office keeps the guided tour (docs/plans/visite-guidee.md). */
-export type MemberPrefs = { chatMarks: { pinned: string[]; archived: string[] }; notify: Record<string, boolean>; tour?: TourPrefs };
-/** A `PUT` replaces the sections it carries; `tour` takes `{ done }`, the back office sets the date. */
-export type MemberPrefsPatch = Partial<Pick<MemberPrefs, "chatMarks" | "notify">> & { tour?: TourUpdate };
+/** `/app/me/preferences` : épinglé, archivé, notifications et modèle du chat du membre, gardés par le back-office. `tour`
+ * and `chatSettings` are absent from an older back office (docs/plans/visite-guidee.md for the tour). */
+export type MemberPrefs = { chatMarks: { pinned: string[]; archived: string[] }; notify: Record<string, boolean>; tour?: TourPrefs; chatSettings?: ChatSettings | null };
+/** A `PUT` replaces the sections it carries; `tour` takes `{ done }`, the back office sets the date; `chatSettings: null` resets. */
+export type MemberPrefsPatch = Partial<Pick<MemberPrefs, "chatMarks" | "notify" | "chatSettings">> & { tour?: TourUpdate };
 
 export const backoffice = {
   login: (email: string, password: string) =>

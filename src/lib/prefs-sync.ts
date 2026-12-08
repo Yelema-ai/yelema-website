@@ -1,15 +1,19 @@
-// Pinned/archived conversations and notification kinds: the browser keeps a copy for instant reads,
+// Pinned/archived conversations, notification kinds and the chat's model: the browser keeps a copy for instant reads,
 // the back office keeps the truth so they follow the member to another computer or the mobile app.
+import { adoptSettings, rememberedSettings } from "@/components/chat/rememberedSettings";
+import type { ChatSettings } from "@/components/chat/types";
 import { apiFetch } from "@/lib/api";
 import { bootstrap } from "@/lib/bootstrap-client";
 import { parseMarks, type ChatMarks } from "@/lib/chat-marks";
+import { parseChatSettings } from "@/lib/chat-settings";
 import { DEFAULT_NOTIFY_PREFS, readNotifyPrefs, storeNotifyPrefs, type NotifyPrefs } from "@/lib/notify-prefs";
 
 export const MARKS_KEY = "yelema.chat-marks";
 export const MARKS_EVENT = "yelema:chat-marks";
 const URL = "/api/account/preferences";
 
-type Prefs = { chatMarks: ChatMarks; notify: Partial<NotifyPrefs> };
+// `chatSettings` absent: an older back office, the browser's copy stays the only one.
+type Prefs = { chatMarks: ChatMarks; notify: Partial<NotifyPrefs>; chatSettings?: ChatSettings | null };
 let synced: Promise<void> | null = null;
 
 export function readLocalMarks(): ChatMarks {
@@ -45,6 +49,12 @@ export function syncPrefs(): Promise<void> {
     const localNotify = readNotifyPrefs();
     if (sameNotify(notify, DEFAULT_NOTIFY_PREFS) && !sameNotify(localNotify, DEFAULT_NOTIFY_PREFS)) pushPrefs({ notify: localNotify });
     else storeNotifyPrefs(notify);
+    // Nothing chosen on the account (null or all-null): this browser's earlier choice goes up instead of being erased.
+    const chat = parseChatSettings(server.chatSettings);
+    const localChat = rememberedSettings();
+    const chosen = (c: ChatSettings | null | undefined): c is ChatSettings => !!c && !!(c.model || c.reasoningEffort);
+    if (chosen(chat)) adoptSettings(chat);
+    else if (chat !== undefined && chosen(localChat)) pushPrefs({ chatSettings: localChat });
   })();
   return synced;
 }

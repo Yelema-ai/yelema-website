@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 
-import { conversationSettings, rememberSettings, rememberedSettings } from "./rememberedSettings.ts";
+import { adoptSettings, conversationSettings, rememberedFor, rememberSettings, rememberedSettings } from "./rememberedSettings.ts";
+import type { ChatSettings, ModelGroup } from "./types.ts";
 
 const store = new Map<string, string>();
 Object.assign(globalThis, {
@@ -47,5 +48,41 @@ describe("modèle d'une conversation", () => {
   it("un changement fait exprès dans la conversation part", () => {
     const opus = { model: "claude-opus-5-5", provider: "anthropic", reasoningEffort: null };
     assert.deepEqual(conversationSettings(opus, sonnet, true), opus);
+  });
+});
+
+describe("le choix suit le membre (web et mobile)", () => {
+  beforeEach(() => store.clear());
+  const opus: ChatSettings = { model: "claude-opus-5-5", provider: "anthropic", reasoningEffort: "high" };
+
+  it("un choix fait ici part au compte, une seule fois tant qu'il ne change pas", () => {
+    const sent: ChatSettings[] = [];
+    rememberSettings(opus, (s) => sent.push(s));
+    rememberSettings({ ...opus }, (s) => sent.push(s));
+    rememberSettings({ ...opus, reasoningEffort: "low" }, (s) => sent.push(s));
+    assert.deepEqual(sent, [opus, { ...opus, reasoningEffort: "low" }]);
+  });
+
+  it("le choix du compte est gardé ici sans être renvoyé", () => {
+    const sent: ChatSettings[] = [];
+    adoptSettings(opus);
+    assert.deepEqual(rememberedSettings(), opus);
+    rememberSettings(opus, (s) => sent.push(s));
+    assert.deepEqual(sent, []);
+  });
+
+  it("Opus choisi sous l'alias de la passerelle est reconnu sur une instance qui liste l'identifiant Anthropic, et l'inverse", () => {
+    const anthropic: ModelGroup[] = [{ provider: "anthropic", models: [{ id: "claude-opus-5-5", label: "Opus 5.5", provider: "anthropic" }] }];
+    const gateway: ModelGroup[] = [{ provider: "custom:Yelema", models: [{ id: "anthropic/claude-opus-5.5", label: "Opus 5.5", provider: "custom:Yelema" }] }];
+    adoptSettings({ model: "anthropic/claude-opus-5.5", provider: "custom:Yelema", reasoningEffort: "high" });
+    assert.deepEqual(rememberedFor(anthropic), opus);
+    adoptSettings(opus);
+    assert.deepEqual(rememberedFor(gateway), { model: "anthropic/claude-opus-5.5", provider: "custom:Yelema", reasoningEffort: "high" });
+  });
+
+  it("un modèle que l'Expert ne propose pas revient à son défaut, l'effort est gardé", () => {
+    adoptSettings({ model: "claude-haiku-5-5", provider: "anthropic", reasoningEffort: "low" });
+    const onlyOpus: ModelGroup[] = [{ provider: "anthropic", models: [{ id: "claude-opus-5-5", label: "Opus 5.5", provider: "anthropic" }] }];
+    assert.deepEqual(rememberedFor(onlyOpus), { model: null, provider: null, reasoningEffort: "low" });
   });
 });

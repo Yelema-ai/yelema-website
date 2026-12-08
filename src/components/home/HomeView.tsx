@@ -19,7 +19,7 @@ import { ModelMenu } from "@/components/chat/ModelMenu";
 import { EffortMenu } from "@/components/chat/EffortMenu";
 import { useChatModels } from "@/components/chat/useChatModels";
 import { findModel, prettyModelLabel, type ChatSettings } from "@/components/chat/types";
-import { rememberSettings, rememberedSettings } from "@/components/chat/rememberedSettings";
+import { onAdoptedSettings, rememberSettings, rememberedFor } from "@/components/chat/rememberedSettings";
 import { expertCycle, expertRank, isDjeneba } from "@/lib/expert-cycle";
 import { agentTabPath } from "@/lib/expert-tabs";
 import { useChatHandoff } from "@/components/home/useChatHandoff";
@@ -173,12 +173,11 @@ function ExpertsHome() {
   // The model and effort of whoever gets the message, as they were last chosen (any screen).
   const { groups, defaultModel, loading: modelsLoading } = useChatModels(to?.agentId ?? ownAgentId ?? "", to?.profileId ?? null);
   const [settings, setSettings] = useState<ChatSettings>({ model: null, provider: null, reasoningEffort: null });
+  const [adopted, setAdopted] = useState(0);
+  useEffect(() => onAdoptedSettings(() => setAdopted((n) => n + 1)), []);
   useEffect(() => {
-    if (modelsLoading) return;
-    const r = rememberedSettings();
-    const known = findModel(groups, r.model, r.provider);
-    setSettings({ model: known ? r.model : null, provider: known ? r.provider : null, reasoningEffort: r.reasoningEffort });
-  }, [modelsLoading, groups]);
+    if (!modelsLoading) setSettings(rememberedFor(groups));
+  }, [modelsLoading, groups, adopted]);
   const choose = (next: ChatSettings) => {
     setSettings(next);
     rememberSettings(next);

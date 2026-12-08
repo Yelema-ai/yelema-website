@@ -38,7 +38,8 @@ import { usePendingSends } from "./usePendingSends";
 import { MODIFY_PREFIX } from "@/lib/approval";
 import { wakeInstance } from "@/components/app/wake";
 import { useChatAttachments } from "./useChatAttachments";
-import { rememberedSettings } from "./rememberedSettings";
+import { rememberedFor, rememberedSettings } from "./rememberedSettings";
+import { useChatModels } from "./useChatModels";
 import type { Handoff } from "@/lib/chat-handoff";
 import { drivePathFault } from "@/lib/drive-paths";
 
@@ -172,6 +173,7 @@ export function ChatView({
   // thread, and dropped from the URL so a refresh does not send it again. A `?q=` our own screens
   // did not hand over is only written in the field, for the member to read and send.
   const sentInitial = useRef(false);
+  const models = useChatModels(agentId, profile);
   useEffect(() => {
     if (!initialMessage || sentInitial.current) return;
     if (initialMessage.send && activeSessionId) return;
@@ -181,10 +183,9 @@ export function ChatView({
     url.searchParams.delete("n");
     window.history.replaceState(window.history.state, "", url);
     if (!initialMessage.send) return setDraft((d) => ({ text: initialMessage.text, token: (d?.token ?? 0) + 1 }));
-    // Sent with the model and effort chosen on the home's chat bar.
-    const { model, provider, reasoningEffort } = rememberedSettings();
-    void send(initialMessage.text, { model, provider, reasoningEffort });
-  }, [initialMessage, activeSessionId, send]);
+    // Sent with the model and effort chosen on the home's chat bar, named as this Expert lists it (the home read its list).
+    void send(initialMessage.text, models.groups.length ? rememberedFor(models.groups) : rememberedSettings());
+  }, [initialMessage, activeSessionId, send, models.groups]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
