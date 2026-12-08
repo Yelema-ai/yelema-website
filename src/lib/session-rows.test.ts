@@ -53,6 +53,16 @@ describe("session rows", () => {
     assert.deepEqual(rail.map((s) => [s.routine ?? null, s.background ?? false]), [["Tâche de fond : Info à retenir : accès au Drive BYD CI", true]]);
   });
 
+  it("rail: a conversation that only mentions a task sheet stays a conversation", () => {
+    const quoted = "Peux-tu relire ceci ?\n# Kanban task t_42b5741e: Accès au Drive\nAssignee: koffi";
+    const inline = "La fiche # Kanban task t_42b5741e: Accès au Drive est vide";
+    const rail = railOf([
+      { id: "q", title: null, preview: quoted, last_active: 2 },
+      { id: "i", title: null, preview: inline, last_active: 1 },
+    ], new Map());
+    assert.deepEqual(rail.map((s) => s.background ?? false), [false, false]);
+  });
+
   it("runs: outcome known says silent or not; unknown is pending; capped", () => {
     const data = Array.from({ length: 30 }, (_, i) => routineSession(`r${i}`, i));
     const runs = runsOf([...data, { id: "chat", title: "Bonjour" }], new Map<string, RunOutcome>([["cron_veille_r29", "sent"], ["cron_veille_r28", "failed"]]));

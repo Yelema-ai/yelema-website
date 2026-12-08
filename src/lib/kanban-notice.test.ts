@@ -67,3 +67,14 @@ test("after ## Body, what the expert writes once the sheet ends stays (Sélim, r
   assert.equal(withoutTaskSheet(onlyBody), "C'est parti.");
   assert.equal(kanbanTask(after)?.detail, "Envoyer le contrat SACRI en signature à la DG avant vendredi.");
 });
+
+test("kanbanTaskOpening: only a sheet that opens the text, never one mentioned further down", async () => {
+  const { kanbanTaskOpening } = await import("./kanban-notice.ts");
+  assert.deepEqual(kanbanTaskOpening("# Kanban task t_42b5741e: Accès au Drive BYD CI\n\nAssignee: koffi"), { taskId: "t_42b5741e", title: "Accès au Drive BYD CI" });
+  assert.deepEqual(kanbanTaskOpening("\n  # Kanban task t_ab12: \nStatus: ready"), { taskId: "t_ab12", title: "Tâche" });
+  assert.equal(kanbanTaskOpening("Regarde la fiche # Kanban task t_42b5741e: Accès au Drive"), null);
+  assert.equal(kanbanTaskOpening("Bonjour Koffi,\n# Kanban task t_42b5741e: Accès au Drive\nAssignee: koffi"), null);
+  assert.equal(kanbanTaskOpening("> # Kanban task t_42b5741e: Accès au Drive"), null);
+  assert.equal(kanbanTaskOpening("# Kanban task: sans identifiant"), null);
+  assert.equal(kanbanTaskOpening("On parle du tableau kanban ?"), null);
+});
