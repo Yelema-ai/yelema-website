@@ -77,7 +77,8 @@ test("what a card asks: a sending, a routine's right to send, another action", (
   assert.equal(approvalKind("Laisser la routine « Veille » envoyer seule, sans vous redemander, à x@y.ci"), "routine");
   assert.equal(approvalKind("Ne plus laisser la routine « Veille » envoyer seule"), "routine");
   assert.equal(approvalKind("Changer les routines qui envoient sans vous redemander"), "routine");
-  assert.equal(approvalKind("Supprimer un fichier avec l'outil « drive » de votre entreprise"), "action");
+  assert.equal(approvalKind("Supprimer un fichier avec l'outil « drive » de votre entreprise"), "delete");
+  assert.equal(approvalKind("Supprimer 2 fichiers ou éléments avec Google Drive : « a.docx », « b.docx »"), "delete");
 });
 
 test("standingApprovals : chaque « toujours » une fois, le plus récent d'abord, en nom court", async () => {
@@ -112,6 +113,8 @@ test("« Toujours » de la page À valider : selon ce qui est demandé, jamais p
   assert.equal(alwaysLabel("send"), "Toujours pour ce destinataire");
   assert.equal(alwaysLabel("action"), "Toujours autoriser");
   assert.equal(alwaysLabel("routine"), null);
+  assert.equal(alwaysLabel("delete"), null);
+  assert.equal(offeredAlways("Supprimer avec Google Drive : « a.docx »", ["once", "always", "deny"]), null);
 });
 
 test("« Toujours » hors de la conversation : seulement si la demande l'offre (moteur yelema-hermes #125)", () => {

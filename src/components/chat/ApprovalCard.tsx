@@ -29,6 +29,16 @@ const WORDS: Record<ApprovalKind, { yes: string; always: string | null; done: Re
     },
     expired: "Demande expirée : rien n’a changé.",
   },
+  delete: {
+    yes: "Supprimer",
+    always: null,
+    done: {
+      once: "Autorisé : l’Expert supprime.",
+      always: "Autorisé : l’Expert supprime.",
+      deny: "Annulé : rien n’a été supprimé.",
+    },
+    expired: "Demande expirée : rien n’a été supprimé.",
+  },
   action: {
     yes: "Autoriser",
     always: alwaysLabel("action"),
