@@ -116,11 +116,27 @@ export function routinePlainText(content: string): string | null {
 // line: Hermes's own rule (gateway/response_filters.py), which then sends nothing.
 const SILENT_LINE = /^\[?(SILENT|NO[_ ]REPLY)\]?[.!]?$/i;
 
+// A run that only says it found nothing (Leslie, 09/12: « Après chaque réunion » every 30 minutes, a list of
+// conversations « inutile tout ça car y'a rien dedans »): the Expert wrote a sentence instead of [SILENT].
+// Short, and every sentence says nothing: « Aucune nouvelle réunion. », « Rien à signaler depuis 17 h. ».
+const NOTHING = /^(?:rien|aucune?|pas|personne|néant|tout|toujours)\b/i;
+// What the « nothing » is about: never a person or a reply (« Aucune réponse de Konan » is news).
+const NOTHING_ABOUT = /(?:à\s+(?:signaler|traiter|remonter|ajouter|faire)|de\s+(?:neuf|nouveau)|déjà\s+traitée?s?|à\s+jour|réunions?|traces?|comptes?\s+rendus?|passage|changement)/i;
+const NOTHING_MAX = 220;
+
+function saysNothing(text: string): boolean {
+  const plain = text.replace(/[*_`>#]/g, "").replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]\uFE0F?/gu, "").trim();
+  if (/^ras[.!]?$/i.test(plain)) return true;
+  if (!plain || plain.length > NOTHING_MAX || /https?:\/\/|\?|\s:\s/.test(plain)) return false;
+  const sentences = plain.split(/(?<=[.!])\s+|\n+/).map((x) => x.replace(/^[-•\d.)\s]+/, "").trim()).filter(Boolean);
+  return sentences.length > 0 && sentences.length <= 3 && sentences.every((x) => NOTHING.test(x) && NOTHING_ABOUT.test(x));
+}
+
 export function isSilentRun(answer: string): boolean {
   const text = answer.trim();
   if (!text) return false;
   const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
-  return text.toUpperCase().startsWith("[SILENT]") || [text, lines[0], lines[lines.length - 1]].some((l) => SILENT_LINE.test(l));
+  return text.toUpperCase().startsWith("[SILENT]") || [text, lines[0], lines[lines.length - 1]].some((l) => SILENT_LINE.test(l)) || saysNothing(text);
 }
 
 export const SILENT_RUN_LABEL = "Rien à signaler : la routine n’a rien envoyé.";
