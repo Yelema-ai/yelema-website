@@ -269,8 +269,19 @@ export function frTime(time: string): string {
 // « 17 7-21 * * * », the memory routines' hourly runs, read « Toutes les heures de 7 h à 21 h »
 // rather than « Horaire : 17 7-21 * * * ».
 function hourlyLabel(f: string[]): string | null {
-  if (!/^\d{1,2}$/.test(f[0]) || f[2] !== "*" || f[3] !== "*" || !["*", "1-5"].includes(f[4])) return null;
+  if (f[2] !== "*" || f[3] !== "*" || !["*", "1-5"].includes(f[4])) return null;
   const days = f[4] === "1-5" ? ", du lundi au vendredi" : "";
+  // « */30 * * * * » : toutes les 30 minutes (veille de la boîte e-mail), jamais l'expression brute.
+  const every = /^\*\/(\d{1,2})$/.exec(f[0]);
+  if (every) {
+    const span = /^(\d{1,2})-(\d{1,2})$/.exec(f[1]);
+    const min = Number(every[1]);
+    const head = min === 1 ? "Chaque minute" : `Toutes les ${min} minutes`;
+    if (f[1] === "*") return `${head}${days}`;
+    if (span) return `${head} de ${frTime(span[1])} à ${frTime(span[2])}${days}`;
+    return null;
+  }
+  if (!/^\d{1,2}$/.test(f[0])) return null;
   const range = /^(\d{1,2})-(\d{1,2})$/.exec(f[1]);
   if (range) return `Toutes les heures de ${frTime(range[1])} à ${frTime(range[2])}${days}`;
   const step = /^\*\/(\d{1,2})$/.exec(f[1]);
