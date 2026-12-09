@@ -40,6 +40,12 @@ describe("🔒 jeton de l'app mobile sur les routes d'instance", () => {
       assert.ok(bearerRoute(m, "/api/agents/inst00001/chat/sessions/20261118_101200_ab12cd"), m);
       for (const p of ["chat/sessions", "chat/by-profile", "chat/responses/resp_abc123", "files/content", "experts/unifood__fatima/jour-zero"]) assert.ok(!bearerRoute(m, `/api/agents/inst00001/${p}`), `${m} ${p}`);
     }
+    // The parked sends (09/12): read the list, answer one; never delete, never another id shape.
+    assert.ok(bearerRoute("GET", "/api/agents/inst00001/chat/pending-approvals"));
+    assert.ok(bearerRoute("POST", "/api/agents/inst00001/chat/pending-approvals/0123456789abcdef"));
+    assert.ok(!bearerRoute("POST", "/api/agents/inst00001/chat/pending-approvals"));
+    assert.ok(!bearerRoute("DELETE", "/api/agents/inst00001/chat/pending-approvals/0123456789abcdef"));
+    assert.ok(!bearerRoute("POST", "/api/agents/inst00001/chat/pending-approvals/../../files"));
     for (const p of ["/api/uploads", "/api/uploads/up_abc123/parts/0", "/api/uploads/up_abc123/parts/8", "/api/uploads/up_abc123/complete"]) assert.ok(bearerRoute("POST", p), p);
     for (const p of ["/api/uploads/up_abc123", "/api/uploads/up_abc123/parts/100", "/api/uploads/up_abc123/file"]) assert.ok(!bearerRoute("POST", p), p);
     for (const [m, p] of [

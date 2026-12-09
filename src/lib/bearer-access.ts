@@ -22,11 +22,17 @@ const UPLOAD_WRITE = new RegExp(`^\\/api\\/uploads(\\/${ID}\\/(parts\\/\\d{1,2}|
 // Renaming or deleting a conversation from the phone, as the web's « … » menu does (Leslie, 09/12 : the phone's
 // « Conversations précédentes » page). Only one session, never the list.
 const SESSION_EDIT = new RegExp(`${AGENT}chat\\/sessions\\/${ID}$`);
+// The sends an Expert parked because nobody answered its card in time: the phone reads them and answers one, as the
+// web's « Envoi en attente de votre accord » card (inventaire n° 4).
+const PENDING_SENDS = new RegExp(`${AGENT}chat\\/pending-approvals$`);
+const PENDING_SEND = new RegExp(`${AGENT}chat\\/pending-approvals\\/[0-9a-f]{16}$`);
 
 export const bearerRoute = (method: string, pathname: string): boolean =>
   ((method === "GET" || method === "HEAD") && (READ.test(pathname) || BUZZ_READ.test(pathname))) ||
   (method === "POST" && (WRITE.test(pathname) || BUZZ_WRITE.test(pathname) || UPLOAD_WRITE.test(pathname))) ||
-  ((method === "PATCH" || method === "DELETE") && SESSION_EDIT.test(pathname));
+  ((method === "PATCH" || method === "DELETE") && SESSION_EDIT.test(pathname)) ||
+  ((method === "GET" || method === "HEAD") && PENDING_SENDS.test(pathname)) ||
+  (method === "POST" && PENDING_SEND.test(pathname));
 
 export interface BearerRequest {
   method: string;
