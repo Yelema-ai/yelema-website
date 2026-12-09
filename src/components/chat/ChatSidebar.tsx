@@ -161,7 +161,7 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     // unread one still shows in « Non lues » and the bell. A search still finds them.
     if (filter === "all" && !q) found = found.filter((s) => !s.background);
     const arranged = arrangeWithProjects(found, (s) => convKey(agentId, profile, s.session_id), marks, space);
-    // Projects head « Tout » (Leslie, 06/12, option A); a search or a filter lists what it finds by date.
+    // Projects head « Tout »; a search or a filter lists what it finds by date.
     const inProjects = filter === "all" && !q;
     const { pinned, rest } = inProjects ? arranged : { pinned: [...arranged.pinned, ...arranged.projects.flatMap((p) => p.items)], rest: arranged.rest };
     return { projects: inProjects ? arranged.projects : [], dated: [...(pinned.length ? [{ label: PINNED, items: pinned }] : []), ...groupSessions(rest)] };

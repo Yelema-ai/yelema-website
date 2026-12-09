@@ -24,6 +24,7 @@ test("🔒 déconnexion : ce qui parle du compte part, les préférences de l'ap
     "yelema.chat.list-hidden": "1",
     "yelema.notify-prefs": "{}",
     "yelema-voice": "{}",
+    "yelema.chat-marks": "{\"projects\":[{\"name\":\"Rachat confidentiel\"}]}",
   });
   eraseMetadata(s, null, undefined);
   assert.deepEqual(s.keys(), ["yap", "yelema-voice", "yelema.chat.list-hidden", "yelema.notify-prefs", "yelema:rail-folded"]);

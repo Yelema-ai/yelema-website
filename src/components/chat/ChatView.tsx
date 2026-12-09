@@ -338,7 +338,7 @@ export function ChatView({
           {face && !profile && <ExpertAvatar expert={face} size="sm" />}
           <div className="min-w-0">
             <h1 className="flex min-w-0 items-center gap-1.5 text-sm font-semibold leading-tight text-ink">
-              {/* The project the conversation sits in, before its title (Leslie, 06/12): SACRI › Organigramme SACRI. */}
+              {/* The project the conversation sits in, before its title: SACRI › Organigramme SACRI. */}
               {activeProject && (
                 <>
                   <span className="grid size-4 shrink-0 place-items-center rounded-[5px] text-white" style={{ background: activeProject.color }} aria-hidden>

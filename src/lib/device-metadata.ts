@@ -3,7 +3,7 @@
 // the rest (lib/device-cache-client). Pure: tested.
 // Preferences of the device itself (theme, folded panels, notification choices) are not listed and stay.
 
-const EXACT = ["agent37wl_workspace", "yelema.documents-noms", "yelema.q", "yelema:latence", "yelema:running-turns"];
+const EXACT = ["agent37wl_workspace", "yelema.chat-marks", "yelema.documents-noms", "yelema.q", "yelema:latence", "yelema:running-turns"];
 const PREFIXES = ["yele-session:", "yelema.activity.", "yelema.documents-epingles.", "yelema:tableau-auto:", "yelema-install:", "yelema:channels:"];
 
 type Store = Pick<Storage, "length" | "key" | "removeItem">;
