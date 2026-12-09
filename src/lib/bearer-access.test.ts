@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { describe, it } from "node:test";
 
-import { bearerDecision, bearerRoute, type BearerRequest } from "./bearer-access.ts";
+import { BEARER_HEADER, bearerDecision, bearerRoute, routinePatchAllowed, type BearerRequest } from "./bearer-access.ts";
 import { verifyEs256, type Jwk } from "./jwt.ts";
 
 const ISS = "https://ref.supabase.co/auth/v1";
@@ -35,18 +35,18 @@ describe("🔒 jeton de l'app mobile sur les routes d'instance", () => {
   it("le chat du téléphone : lire les conversations, écrire un tour, l'arrêter, répondre à une demande d'accord", () => {
     for (const p of ["chat/sessions", "chat/sessions/20261118_101200_ab12cd", "chat/by-profile", "chat/responses/resp_abc123/stream"]) assert.ok(bearerRoute("GET", `/api/agents/inst00001/${p}`), p);
     for (const p of ["chat/open", "chat/responses", "chat/responses/resp_abc123/cancel", "chat/responses/resp_abc123/approval", "chat/responses/resp_abc123/steer", "chat/files"]) assert.ok(bearerRoute("POST", `/api/agents/inst00001/${p}`), p);
-    // The phone renames or deletes one conversation (09/12), never the list nor anything else.
+    // The phone renames or deletes one conversation, never the list nor anything else.
     for (const m of ["PATCH", "DELETE"]) {
       assert.ok(bearerRoute(m, "/api/agents/inst00001/chat/sessions/20261118_101200_ab12cd"), m);
       for (const p of ["chat/sessions", "chat/by-profile", "chat/responses/resp_abc123", "files/content", "experts/unifood__fatima/jour-zero"]) assert.ok(!bearerRoute(m, `/api/agents/inst00001/${p}`), `${m} ${p}`);
     }
-    // The parked sends (09/12): read the list, answer one; never delete, never another id shape.
+    // The parked sends: read the list, answer one; never delete, never another id shape.
     assert.ok(bearerRoute("GET", "/api/agents/inst00001/chat/pending-approvals"));
     assert.ok(bearerRoute("POST", "/api/agents/inst00001/chat/pending-approvals/0123456789abcdef"));
     assert.ok(!bearerRoute("POST", "/api/agents/inst00001/chat/pending-approvals"));
     assert.ok(!bearerRoute("DELETE", "/api/agents/inst00001/chat/pending-approvals/0123456789abcdef"));
     assert.ok(!bearerRoute("POST", "/api/agents/inst00001/chat/pending-approvals/../../files"));
-    // Routines (09/12): list, and the on/off switch; never create, delete, run.
+    // Routines: list, and the on/off switch (the route refuses an edit); never create, delete, run.
     assert.ok(bearerRoute("GET", "/api/agents/inst00001/routines"));
     assert.ok(bearerRoute("PATCH", "/api/agents/inst00001/routines/abc123"));
     assert.ok(!bearerRoute("POST", "/api/agents/inst00001/routines"));
@@ -55,7 +55,6 @@ describe("🔒 jeton de l'app mobile sur les routes d'instance", () => {
     for (const p of ["/api/uploads", "/api/uploads/up_abc123/parts/0", "/api/uploads/up_abc123/parts/8", "/api/uploads/up_abc123/complete"]) assert.ok(bearerRoute("POST", p), p);
     for (const p of ["/api/uploads/up_abc123", "/api/uploads/up_abc123/parts/100", "/api/uploads/up_abc123/file"]) assert.ok(!bearerRoute("POST", p), p);
     for (const [m, p] of [
-      // DELETE et PATCH d'une conversation : ouverts au téléphone le 09/12 (Renommer, Supprimer), voir plus haut.
       ["POST", "chat/sessions/s1/share"],
       ["GET", "chat/sessions/s1/share"],
       ["GET", "chat/files"],
@@ -65,6 +64,16 @@ describe("🔒 jeton de l'app mobile sur les routes d'instance", () => {
       ["POST", "chat/sessions"],
       ["GET", "chat/sessions/../../x"],
     ] as const) assert.equal(bearerRoute(m, `/api/agents/inst00001/${p}`), false, `${m} ${p}`);
+  });
+
+  it("🔒 une routine : le jeton du téléphone l'allume ou l'éteint, jamais ne la réécrit", () => {
+    const phone = new Headers({ [BEARER_HEADER]: "1" });
+    assert.ok(routinePatchAllowed(phone, { enabled: false }));
+    const edit = { name: "x", task: "nouveau prompt", schedule: "*/5 * * * *" };
+    const sneaky = { enabled: "true", task: "nouveau prompt" };
+    assert.ok(!routinePatchAllowed(phone, edit));
+    assert.ok(!routinePatchAllowed(phone, sneaky));
+    assert.ok(routinePatchAllowed(new Headers(), edit));
   });
 
   it("les salons du téléphone : l'aperçu Buzz, la clé du téléphone, ouvrir un salon, prévenir qu'on a écrit", () => {
