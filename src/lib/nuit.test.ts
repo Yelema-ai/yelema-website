@@ -39,4 +39,15 @@ test("un blocage technique se lit en une phrase simple (Leslie, 09/12)", () => {
   assert.equal(blockReason(raw), STOPPED_REASON);
   assert.equal(blockReason("En attente du fichier des tarifs de Hyper Lagune."), "En attente du fichier des tarifs de Hyper Lagune.");
   assert.equal(blockReason(null), "Raison non donnée.");
+  // An Expert's own reason, even with a file name, a bracket or an English word, is kept as written (autotest 09/12).
+  for (const own of [
+    "J'attends le fichier budget_2027_v2.xlsx d'Aïcha pour finir.",
+    "Il manque l'accord de Konan sur le devis (sauf exception).",
+    "Le site emploi.ci ne répond pas (timeout), je réessaie demain.",
+    "Accès refusé au tableau Kanban de l'équipe marketing.",
+    "Le PDF est protégé par un mot de passe [demandé à Konan].",
+  ])
+    assert.equal(blockReason(own), own);
+  for (const raw of ["Traceback (most recent call last): File x.py", "ECONNREFUSED 127.0.0.1:8642", "HTTP 502 from gateway", "status 500 on /v1/runs"])
+    assert.equal(blockReason(raw), STOPPED_REASON);
 });

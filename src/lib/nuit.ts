@@ -49,7 +49,9 @@ const parse = (iso: string | null) => (iso && !Number.isNaN(Date.parse(iso)) ? D
 const line = (t: string | null) => (t ?? "").replace(/\s+/g, " ").trim().slice(0, 220) || null;
 // What the engine wrote when a task's worker died (« pid 32255 exited with code 1 [managed worker lost…] Session: local-0f3f… »)
 // is no reason a member can read (Leslie, 09/12: « pas compréhensible, trop tech »): it becomes one plain sentence.
-const TECHNICAL = /\b(pid \d+|exited with code|worker|traceback|exception|errno|stack|session:|kanban|ENOENT|ECONN\w*|timed? ?out|HTTP \d{3}|status \d{3})\b|[0-9a-f]{24,}|[\[\]{}]|\w+_\w+_\w+/i;
+// Only what the engine itself writes counts (autotest 09/12: an Expert's own reason, « le fichier budget_2027_v2.xlsx »,
+// « sauf exception », « le tableau Kanban », « (timeout) », « [demandé à Konan] », stays as written).
+const TECHNICAL = /\bpid \d+|exited with code|worker lost|managed worker|traceback \(most recent|\bsession: ?local-|\berrno\b|\bE(NOENT|CONN\w+|PIPE|ACCES)\b|\bHTTP \d{3}\b|\bstatus(?: code)? \d{3}\b|[0-9a-f]{24,}/i;
 export const STOPPED_REASON = "La tâche s’est arrêtée en cours de route. Ouvrez sa conversation pour la relancer.";
 export function blockReason(t: string | null): string {
   const l = line(t);
