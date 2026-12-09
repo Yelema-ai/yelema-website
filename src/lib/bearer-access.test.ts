@@ -46,6 +46,12 @@ describe("🔒 jeton de l'app mobile sur les routes d'instance", () => {
     assert.ok(!bearerRoute("POST", "/api/agents/inst00001/chat/pending-approvals"));
     assert.ok(!bearerRoute("DELETE", "/api/agents/inst00001/chat/pending-approvals/0123456789abcdef"));
     assert.ok(!bearerRoute("POST", "/api/agents/inst00001/chat/pending-approvals/../../files"));
+    // Routines (09/12): list, and the on/off switch; never create, delete, run.
+    assert.ok(bearerRoute("GET", "/api/agents/inst00001/routines"));
+    assert.ok(bearerRoute("PATCH", "/api/agents/inst00001/routines/abc123"));
+    assert.ok(!bearerRoute("POST", "/api/agents/inst00001/routines"));
+    assert.ok(!bearerRoute("DELETE", "/api/agents/inst00001/routines/abc123"));
+    assert.ok(!bearerRoute("POST", "/api/agents/inst00001/routines/abc123/run"));
     for (const p of ["/api/uploads", "/api/uploads/up_abc123/parts/0", "/api/uploads/up_abc123/parts/8", "/api/uploads/up_abc123/complete"]) assert.ok(bearerRoute("POST", p), p);
     for (const p of ["/api/uploads/up_abc123", "/api/uploads/up_abc123/parts/100", "/api/uploads/up_abc123/file"]) assert.ok(!bearerRoute("POST", p), p);
     for (const [m, p] of [

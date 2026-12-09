@@ -26,13 +26,18 @@ const SESSION_EDIT = new RegExp(`${AGENT}chat\\/sessions\\/${ID}$`);
 // web's « Envoi en attente de votre accord » card (inventaire n° 4).
 const PENDING_SENDS = new RegExp(`${AGENT}chat\\/pending-approvals$`);
 const PENDING_SEND = new RegExp(`${AGENT}chat\\/pending-approvals\\/[0-9a-f]{16}$`);
+// An Expert's routines: the phone lists them and turns one on or off (inventaire n° 20), never edits nor deletes.
+const ROUTINES = new RegExp(`${AGENT}routines$`);
+const ROUTINE = new RegExp(`${AGENT}routines\\/${ID}$`);
 
 export const bearerRoute = (method: string, pathname: string): boolean =>
   ((method === "GET" || method === "HEAD") && (READ.test(pathname) || BUZZ_READ.test(pathname))) ||
   (method === "POST" && (WRITE.test(pathname) || BUZZ_WRITE.test(pathname) || UPLOAD_WRITE.test(pathname))) ||
   ((method === "PATCH" || method === "DELETE") && SESSION_EDIT.test(pathname)) ||
   ((method === "GET" || method === "HEAD") && PENDING_SENDS.test(pathname)) ||
-  (method === "POST" && PENDING_SEND.test(pathname));
+  (method === "POST" && PENDING_SEND.test(pathname)) ||
+  ((method === "GET" || method === "HEAD") && ROUTINES.test(pathname)) ||
+  (method === "PATCH" && ROUTINE.test(pathname));
 
 export interface BearerRequest {
   method: string;
