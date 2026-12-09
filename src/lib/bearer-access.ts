@@ -19,8 +19,14 @@ const BUZZ_WRITE = /^\/api\/buzz\/(devices|salons|sent)$/;
 // A file over 4 MB from the phone, in parts (lib/upload-parts.ts): started, each part, then where it goes.
 const UPLOAD_WRITE = new RegExp(`^\\/api\\/uploads(\\/${ID}\\/(parts\\/\\d{1,2}|complete))?$`);
 
+// Renaming or deleting a conversation from the phone, as the web's « … » menu does (Leslie, 09/12 : the phone's
+// « Conversations précédentes » page). Only one session, never the list.
+const SESSION_EDIT = new RegExp(`${AGENT}chat\\/sessions\\/${ID}$`);
+
 export const bearerRoute = (method: string, pathname: string): boolean =>
-  ((method === "GET" || method === "HEAD") && (READ.test(pathname) || BUZZ_READ.test(pathname))) || (method === "POST" && (WRITE.test(pathname) || BUZZ_WRITE.test(pathname) || UPLOAD_WRITE.test(pathname)));
+  ((method === "GET" || method === "HEAD") && (READ.test(pathname) || BUZZ_READ.test(pathname))) ||
+  (method === "POST" && (WRITE.test(pathname) || BUZZ_WRITE.test(pathname) || UPLOAD_WRITE.test(pathname))) ||
+  ((method === "PATCH" || method === "DELETE") && SESSION_EDIT.test(pathname));
 
 export interface BearerRequest {
   method: string;
