@@ -88,8 +88,11 @@ function sheetRange(lines: string[]): [number, number] | null {
     if (!l) {
       // A blank line ends a section's text: what follows belongs to the sheet only if it is another section or a
       // field. Otherwise it is what the expert wrote after the sheet, and it stays (Sélim, revue #247).
+      // A brief in several paragraphs is still the sheet when another of its sections comes further down (« ## Recent
+      // work by @koffi » under a long « ## Body », Koffi's Travel Blue task, Leslie 09/12).
       const next = lines.slice(i + 1).find((x) => x.trim())?.trim() ?? "";
-      if (section && next && !SHEET_SECTIONS.test(next) && !SHEET_FIELD.test(next)) break;
+      const moreSheet = lines.slice(i + 1).some((x) => SHEET_SECTIONS.test(x.trim()));
+      if (section && next && !SHEET_SECTIONS.test(next) && !SHEET_FIELD.test(next) && !moreSheet) break;
       continue;
     }
     if (section || SHEET_FIELD.test(l)) continue;
