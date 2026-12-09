@@ -161,8 +161,9 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     // with the routines' runs (Leslie, 23/11). An unread one still shows in « Non lues » and the bell.
     // unread one still shows in « Non lues » and the bell. A search still finds them.
     if (filter === "all" && !q) found = found.filter((s) => !s.background);
-    // What the expert proposes on its own waits in Updates until the member takes it up (Leslie, 09/12, C).
-    if (filter === "all" && !q) found = found.filter((s) => !inUpdates(s, convKey(agentId, profile, s.session_id), marks));
+    // What the expert proposes on its own waits in Updates until the member takes it up; without a profile there is
+    // no Updates row, so it stays in the list.
+    if (profile && filter === "all" && !q) found = found.filter((s) => !inUpdates(s, convKey(agentId, profile, s.session_id), marks));
     const arranged = arrangeWithProjects(found, (s) => convKey(agentId, profile, s.session_id), marks, space);
     // Projects head « Tout » (Leslie, 06/12, option A); a search or a filter lists what it finds by date.
     const inProjects = filter === "all" && !q;

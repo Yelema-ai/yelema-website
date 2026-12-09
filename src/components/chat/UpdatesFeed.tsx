@@ -16,7 +16,7 @@ import { useChatContext } from "./ChatProvider";
 import { lastAnswer } from "./thread-peek";
 import type { ChatSession } from "./types";
 
-// « Updates » (Leslie, 09/12, option C): the Expert's proposals as cards, newest first, by day. « Oui, vas-y » and
+// « Updates »: the Expert's proposals as cards, newest first, by day. « Oui, vas-y » and
 // « Creuser » open the proposal's own conversation (filed in the project it names), which joins the list; the card
 // stays here as a link to it. « Plus tard » puts it aside at the bottom.
 
@@ -59,7 +59,8 @@ export function UpdatesFeed() {
           const { text } = await lastAnswer(agentId, profile, sid);
           texts.set(`${agentId}|${sid}`, cleanReply(text));
         } catch {
-          texts.set(`${agentId}|${sid}`, "");
+          // Not kept: the next opening reads it again.
+          continue;
         }
         if (!off) setRead((n) => n + 1);
       }
