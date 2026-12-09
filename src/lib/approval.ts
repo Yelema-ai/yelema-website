@@ -2,7 +2,8 @@
 // answered by POST …/responses/{id}/approval. Its text comes from the model: shown as text, never as HTML.
 
 export type ApprovalChoice = "once" | "always" | "deny";
-export type ApprovalState = "pending" | "sending" | "answered" | "expired";
+// "replaced": the member wrote while it waited; the image (yelema-hermes L14) withdrew it, nothing left.
+export type ApprovalState = "pending" | "sending" | "answered" | "expired" | "replaced";
 
 export interface ApprovalRequest {
   requestId: string;
@@ -96,6 +97,13 @@ export function settleApproval(list: ApprovalRequest[] | undefined, requestId: s
 export function expireOpen(list: ApprovalRequest[] | undefined): ApprovalRequest[] | undefined {
   return list?.map((a) => (a.state === "pending" || a.state === "sending" ? { ...a, state: "expired" } : a));
 }
+
+/** The member wrote while these waited: the image withdrew them (yelema-hermes L14), the expert asks again if it still holds. */
+export function replaceOpen(list: ApprovalRequest[] | undefined): ApprovalRequest[] | undefined {
+  return list?.map((a) => (a.state === "pending" ? { ...a, state: "replaced" } : a));
+}
+
+export const hasOpenApproval = (list: ApprovalRequest[] | undefined): boolean => !!list?.some((a) => a.state === "pending");
 
 export const isOpen = (a: ApprovalRequest, now = Date.now()): boolean => a.state === "pending" && now < a.expiresAt;
 
