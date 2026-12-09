@@ -140,5 +140,12 @@ test("every choice of the « Récurrent » list makes a schedule the instance ac
 
 test("toutes les N minutes en mots, jamais l’expression brute (09/12)", () => {
   assert.equal(scheduleLabel("*/30 * * * *"), "Toutes les 30 minutes");
+  // Interval routines as the engine stores them (autotest 09/12).
+  assert.equal(scheduleLabel("every 30m"), "Toutes les 30 minutes");
+  assert.equal(scheduleLabel("30m"), "Toutes les 30 minutes");
+  assert.equal(scheduleLabel("every 2h"), "Toutes les 2 heures");
+  assert.equal(scheduleLabel("every 60m"), "Toutes les heures");
+  assert.equal(scheduleLabel("1d"), "Tous les jours");
+  assert.equal(scheduleLabel("every 0m"), "Horaire : every 0m");
   assert.match(scheduleLabel("*/15 8-18 * * 1-5"), /^Toutes les 15 minutes de 8\sh à 18\sh, du lundi au vendredi$/);
 });

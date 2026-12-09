@@ -322,6 +322,19 @@ function fixedTimeLabel(f: string[]): string | null {
 }
 
 // "Chaque lundi à 7 h 30", "Le 6 octobre à 9 h, une fois".
+// The engine's interval routines (« every 30m », « 30m », « every 2h », « 1d »), as an Expert creates them:
+// « Toutes les 30 minutes », never « Horaire : every 30m » (autotest 09/12).
+function intervalLabel(schedule: string): string | null {
+  const m = /^(?:every\s+)?(\d{1,4})\s*(m|min|minutes?|h|hours?|d|days?)$/i.exec(schedule.trim());
+  if (!m) return null;
+  const n = Number(m[1]);
+  if (!n) return null;
+  const unit = m[2][0].toLowerCase();
+  if (unit === "m") return n === 1 ? "Chaque minute" : n % 60 === 0 ? (n === 60 ? "Toutes les heures" : `Toutes les ${n / 60} heures`) : `Toutes les ${n} minutes`;
+  if (unit === "h") return n === 1 ? "Toutes les heures" : n % 24 === 0 ? (n === 24 ? "Tous les jours" : `Tous les ${n / 24} jours`) : `Toutes les ${n} heures`;
+  return n === 1 ? "Tous les jours" : `Tous les ${n} jours`;
+}
+
 export function scheduleLabel(schedule: string): string {
   if (isOneOff(schedule)) {
     const d = new Date(schedule);
@@ -331,6 +344,8 @@ export function scheduleLabel(schedule: string): string {
   }
   const parts = cronParts(schedule);
   if (parts) return `${recurrenceOf(parts)} à ${frTime(parts.time)}`;
+  const iv = intervalLabel(schedule);
+  if (iv) return iv;
   const f = schedule.trim().split(/\s+/);
   return (f.length === 5 && (hourlyLabel(f) ?? fixedTimeLabel(f))) || `Horaire : ${schedule}`;
 }
