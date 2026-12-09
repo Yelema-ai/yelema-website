@@ -68,6 +68,10 @@ test("salon : la réponse retenue suit la demande, jamais une autre question pos
   assert.deepEqual(turnOf(msgs, ask).map((m) => m.content), ["Voici la fiche."]);
   assert.deepEqual(turnOf([{ role: "user", content: "fais la fiche" }], ask).length, 0, "historique nettoyé : même texte, retrouvé");
   assert.deepEqual(turnOf([{ role: "user", content: "autre" }], ask), []);
+  // Reloaded, the chat folds blank lines: the request is still found.
+  const long = salonPrompt({ salon: "S", people: [], recent: [], request: "@Adjoua fais la fiche\n\n\n\nAvec le salaire", handles: ["Adjoua"] });
+  const reloaded = [{ role: "user", content: cleanUserMessage(long) }, { role: "assistant", content: "Fiche faite." }];
+  assert.deepEqual(turnOf(reloaded, long, cleanUserMessage).map((m) => m.content), ["Fiche faite."]);
 });
 
 test("salon : deux demandes au même Expert passent l'une après l'autre", () => {
@@ -75,4 +79,6 @@ test("salon : deux demandes au même Expert passent l'une après l'autre", () =>
   const runs = [base, { ...base, asked: "m2", askedAt: 130 }, { ...base, key: "k2", asked: "m3", askedAt: 140 }];
   assert.deepEqual(activeRuns(runs).map((r) => r.asked), ["m1", "m3"]);
   assert.deepEqual(activeRuns([{ ...base, posted: true }, runs[1]]).map((r) => r.asked), ["m2"]);
+  // Two requests in the same second: still one at a time.
+  assert.deepEqual(activeRuns([{ ...base, asked: "m9" }, { ...base, asked: "m8" }]).map((r) => r.asked), ["m8"]);
 });
