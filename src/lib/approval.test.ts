@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addApproval, alwaysLabel, answerOutcome, offeredAlways, approvalKind, autoApproves, expireOpen, groupApprovals, isApprovalChoice, isOpen, parseApproval, settleApproval, timeLeft } from "./approval.ts";
+import { addApproval, alwaysLabel, answerOutcome, offeredAlways, approvalKind, autoApproves, expireOpen, groupApprovals, hasOpenApproval, isApprovalChoice, isOpen, parseApproval, replaceOpen, settleApproval, timeLeft } from "./approval.ts";
 
 const NOW = Date.parse("2026-11-08T10:00:00Z");
 
@@ -123,4 +123,19 @@ test("« Toujours » hors de la conversation : seulement si la demande l'offre (
   const parsed = parseApproval({ request_id: "r1", message: send, choices: ["once", "deny"] }, NOW);
   assert.equal(offeredAlways(send, parsed?.choices), null);
   assert.equal(offeredAlways(send, parseApproval({ request_id: "r2", message: send, choices: ["once", "always", "deny"] }, NOW)?.choices), "Toujours pour ce destinataire");
+});
+
+test("a message sent while a card waits withdraws it; answered or expired cards stay as they were (L14)", () => {
+  const base = { message: "Envoyer un e-mail : a@b.ci", choices: ["once", "deny"] as const, expiresAt: Date.now() + 60_000 };
+  const list = [
+    { ...base, requestId: "1", choices: [...base.choices], state: "pending" as const },
+    { ...base, requestId: "2", choices: [...base.choices], state: "answered" as const, choice: "once" as const },
+    { ...base, requestId: "3", choices: [...base.choices], state: "expired" as const },
+  ];
+  assert.equal(hasOpenApproval(list), true);
+  const after = replaceOpen(list);
+  assert.deepEqual(after?.map((a) => a.state), ["replaced", "answered", "expired"]);
+  assert.equal(hasOpenApproval(after), false);
+  assert.equal(isOpen(after![0]), false);
+  assert.equal(replaceOpen(undefined), undefined);
 });

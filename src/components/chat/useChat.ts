@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { apiFetch, readApiError } from "@/lib/api";
-import { addApproval, answerOutcome, autoApproves, expireOpen, isApprovalChoice, parseApproval, settleApproval, type ApprovalChoice, type ApprovalState } from "@/lib/approval";
+import { addApproval, answerOutcome, autoApproves, expireOpen, hasOpenApproval, isApprovalChoice, parseApproval, replaceOpen, settleApproval, type ApprovalChoice, type ApprovalState } from "@/lib/approval";
 import { cached, cachedFetch, forget, remember, whenKept } from "@/lib/client-cache";
 import { finishTiming, keepLast, mark, startTiming, type TurnTiming } from "@/lib/chat-timing";
 import { chatFailureMessage, OFFLINE, restartingOr, TURN_FAILED } from "@/lib/chat-errors";
@@ -850,7 +850,14 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
         .catch((e: unknown) => (isNetworkError(e) ? new Promise((r) => setTimeout(r, RESEND_WAITS_MS[0])).then(post) : Promise.reject(e)))
         .then((r) => r.accepted === true, () => false)
         .then((accepted) => {
-          if (!accepted) toQueue();
+          if (!accepted) return toQueue();
+          // An approval still waiting is withdrawn by the image (yelema-hermes L14): its card says so, no button left.
+          const withdraw = (m: ChatMessage): ChatMessage => (hasOpenApproval(m.approvals) ? { ...m, approvals: replaceOpen(m.approvals) } : m);
+          const touched = new Set([run.assistant, ...run.earlier].filter((m) => hasOpenApproval(m.approvals)).map((m) => m.id));
+          if (!touched.size) return;
+          run.assistant = withdraw(run.assistant);
+          run.earlier = run.earlier.map(withdraw);
+          if (isViewed(run)) setMessages((prev) => prev.map((m) => (touched.has(m.id) ? withdraw(m) : m)));
         })
         .finally(() => run.steers.delete(p));
       run.steers.add(p);
