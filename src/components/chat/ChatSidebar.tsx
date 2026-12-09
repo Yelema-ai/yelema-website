@@ -78,7 +78,7 @@ const PINNED = "Épinglées";
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "Tout" },
   { id: "unread", label: "Non lues" },
-  { id: "routines", label: "Propositions" },
+  { id: "routines", label: "Routines" },
 ];
 
 const BADGES = {
