@@ -276,6 +276,8 @@ function hourlyLabel(f: string[]): string | null {
   if (every) {
     const span = /^(\d{1,2})-(\d{1,2})$/.exec(f[1]);
     const min = Number(every[1]);
+    // cron restarts the count each hour: « */45 » runs at :00 and :45, not every 45 minutes.
+    if (min < 1 || 60 % min !== 0) return null;
     const head = min === 1 ? "Chaque minute" : `Toutes les ${min} minutes`;
     if (f[1] === "*") return `${head}${days}`;
     if (span) return `${head} de ${frTime(span[1])} à ${frTime(span[2])}${days}`;
@@ -321,9 +323,8 @@ function fixedTimeLabel(f: string[]): string | null {
   return days ? `Chaque semaine ${days} ${at}` : null;
 }
 
-// "Chaque lundi à 7 h 30", "Le 6 octobre à 9 h, une fois".
 // The engine's interval routines (« every 30m », « 30m », « every 2h », « 1d »), as an Expert creates them:
-// « Toutes les 30 minutes », never « Horaire : every 30m » (autotest 09/12).
+// « Toutes les 30 minutes », never « Horaire : every 30m ».
 function intervalLabel(schedule: string): string | null {
   const m = /^(?:every\s+)?(\d{1,4})\s*(m|min|minutes?|h|hours?|d|days?)$/i.exec(schedule.trim());
   if (!m) return null;
@@ -335,6 +336,7 @@ function intervalLabel(schedule: string): string | null {
   return n === 1 ? "Tous les jours" : `Tous les ${n} jours`;
 }
 
+// "Chaque lundi à 7 h 30", "Le 6 octobre à 9 h, une fois".
 export function scheduleLabel(schedule: string): string {
   if (isOneOff(schedule)) {
     const d = new Date(schedule);
