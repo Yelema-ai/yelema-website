@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { nightCounts, nightOf, nightStart, nightSummary } from "./nuit.ts";
+import { nightCounts, nightOf, nightStart, nightSummary, blockReason, STOPPED_REASON } from "./nuit.ts";
 
 const NOW = Date.UTC(2026, 10, 21, 7, 30); // samedi 21/11, 7 h 30 à Abidjan
 const s = (h: number) => Math.floor((NOW + h * 3_600_000) / 1000);
@@ -32,4 +32,11 @@ test("tasks and routines of the night, each with its state", () => {
   assert.equal(items.find((i) => i.id === "t1")?.session, "c1");
   assert.equal(nightSummary(nightCounts(items)), "2 faits, 1 bloqué, 1 pas parti, 1 en cours");
   assert.equal(nightSummary(nightCounts([])), "");
+});
+
+test("un blocage technique se lit en une phrase simple (Leslie, 09/12)", () => {
+  const raw = "pid 32255 exited with code 1 [managed worker lost: managed_worker_failed] Worker's last output: 'Session: local-0f3f076fdef40df0a6d17e972418cb15cff87d84502f169d8f0d9c97a154e08d Kanban owner refused: Kanban execution unknown";
+  assert.equal(blockReason(raw), STOPPED_REASON);
+  assert.equal(blockReason("En attente du fichier des tarifs de Hyper Lagune."), "En attente du fichier des tarifs de Hyper Lagune.");
+  assert.equal(blockReason(null), "Raison non donnée.");
 });
