@@ -1,6 +1,6 @@
 // Pinned and archived conversations, by convKey (instance | profile | session). Pinned ones head the
 // lists; archived ones leave them and are found again in « Toutes les conversations ». Projects group an
-// expert's conversations at the top of its rail (Leslie, 06/12, option A): a project belongs to one expert
+// expert's conversations at the top of its rail: a project belongs to one expert
 // (`space`, the convKey prefix instance | profile) and a conversation sits in one project at most. Pure, so
 // `node --test` runs it as is; the browser storage lives in components/conversations/useChatMarks.
 
@@ -49,9 +49,6 @@ export function parseMarks(raw: string | null): ChatMarks {
     return NO_MARKS;
   }
 }
-
-/** The expert a conversation key belongs to: its instance | profile prefix. */
-export const spaceOf = (key: string) => key.split("|").slice(0, 2).join("|");
 
 export function projectsOf(marks: ChatMarks, space: string): ChatProject[] {
   return (marks.projects ?? []).filter((p) => p.space === space);
