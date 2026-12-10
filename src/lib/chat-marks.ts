@@ -17,6 +17,10 @@ export interface ChatMarks {
   projects?: ChatProject[];
   /** convKey → project id. */
   inProject?: Record<string, string>;
+  /** Proposals the member took up from Updates (Creuser, Oui): conversations of the list from then on. */
+  dug?: string[];
+  /** Proposals put aside in Updates (« Plus tard »). */
+  later?: string[];
 }
 
 export const NO_MARKS: ChatMarks = { pinned: [], archived: [] };
@@ -44,6 +48,8 @@ export function parseMarks(raw: string | null): ChatMarks {
       const known = new Set((marks.projects ?? []).map((p) => p.id));
       marks.inProject = Object.fromEntries(Object.entries(v.inProject as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string" && known.has(e[1])));
     }
+    if (Array.isArray(v.dug)) marks.dug = list(v.dug);
+    if (Array.isArray(v.later)) marks.later = list(v.later);
     return marks;
   } catch {
     return NO_MARKS;
@@ -94,8 +100,12 @@ export function placeIn(marks: ChatMarks, key: string, projectId: string | null)
 
 /** A server copy that has never held projects keeps the browser's (an older back office drops the field). */
 export function keepLocalProjects(server: ChatMarks, local: ChatMarks): ChatMarks {
-  if (server.projects !== undefined || !local.projects?.length) return server;
-  return { ...server, projects: local.projects, inProject: local.inProject };
+  // A back office that does not keep them yet drops what it does not know: the browser's copy holds meanwhile.
+  const kept = { ...server };
+  if (server.dug === undefined && local.dug?.length) kept.dug = local.dug;
+  if (server.later === undefined && local.later?.length) kept.later = local.later;
+  if (server.projects !== undefined || !local.projects?.length) return kept;
+  return { ...kept, projects: local.projects, inProject: local.inProject };
 }
 
 /** Pinning brings a conversation back from the archive; archiving unpins it. */

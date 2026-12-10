@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useConversationStatus } from "@/components/activity/hooks";
-import { Archive, Check, ChevronRight, Folder, FolderMinus, FolderPlus, Layers, Link2, Loader2, MoreHorizontal, Palette, Pencil, Pin, PinOff, Plus, RotateCw, Search, Sparkles, Trash2, X } from "lucide-react";
+import { Archive, Check, ChevronRight, CornerDownRight, Folder, FolderMinus, FolderPlus, Layers, Link2, Loader2, MoreHorizontal, Palette, Pencil, Pin, PinOff, Plus, RotateCw, Search, Sparkles, Trash2, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useNotifications, usePendingApprovals } from "@/components/activity/ActivityProvider";
 import { convKey, expertKey } from "@/lib/activity";
@@ -22,6 +22,7 @@ import { intentOf, whenIdle } from "@/components/usePrefetch";
 import type { ChatSession } from "./types";
 import { toMs } from "@/lib/activity";
 import { isProposal, proposalLabel } from "@/lib/proposals";
+import { UPDATES_SESSION, inUpdates, isUpdates } from "@/lib/updates";
 
 // A proposal (a routine run that delivered) by its subject, a background task by its routine, else its title.
 const labelOf = (s: ChatSession) => (s.background ? s.routine ?? "" : isProposal(s) ? proposalLabel(s) : s.title || "Nouvelle conversation");
@@ -159,6 +160,9 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     // « Tout » holds what the expert proposed on its own too; background tasks stay under « Routines » with the routines'
     // runs. An unread one still shows in « Non lues » and the bell. A search still finds them.
     if (filter === "all" && !q) found = found.filter((s) => !s.background);
+    // What the expert proposes on its own waits in Updates until the member takes it up; without a profile there is
+    // no Updates row, so it stays in the list.
+    if (profile && filter === "all" && !q) found = found.filter((s) => !inUpdates(s, convKey(agentId, profile, s.session_id), marks));
     const arranged = arrangeWithProjects(found, (s) => convKey(agentId, profile, s.session_id), marks, space);
     // Projects head « Tout »; a search or a filter lists what it finds by date.
     const inProjects = filter === "all" && !q;
@@ -168,6 +172,16 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   const groups = rail.dated;
   const projects = projectsOf(marks, space);
   const projectOf = (s: ChatSession) => marks.inProject?.[keyOf(s)] ?? null;
+  // Updates, at the head of an expert's rail: its proposals not taken up yet, the unread ones counted.
+  const updates = useMemo(() => {
+    const archived = new Set(marks.archived);
+    const later = new Set(marks.later ?? []);
+    const fresh = sessions
+      .filter((s) => !archived.has(convKey(agentId, profile, s.session_id)) && inUpdates(s, convKey(agentId, profile, s.session_id), marks))
+      .sort((a, b) => activeAt(b) - activeAt(a));
+    const unread = fresh.filter((s) => statusOf(s.session_id) === "unread" && !later.has(convKey(agentId, profile, s.session_id)));
+    return { unread: unread.length, latest: fresh[0] ?? null };
+  }, [sessions, marks, agentId, profile, statusOf]);
 
   function archive(s: ChatSession) {
     const key = keyOf(s);
@@ -388,6 +402,8 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     // A proposal is named after its subject (else its routine) and carries the sparkle and « Proposition ».
     const label = labelOf(s);
     const proposal = isProposal(s);
+    // A proposal taken up from Updates reads as the conversation it became, with the arrow it came by.
+    const taken = proposal && (marks.dug ?? []).includes(keyOf(s));
     // An agreement waits in this conversation: said unless a turn runs there.
     const read = statusOf(s.session_id);
     const status = read !== "running" && waitingIds.has(s.session_id) ? "waiting" : read;
@@ -426,10 +442,10 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
         >
           {/* A pinned thread carries its pin and a light tint (Leslie, 31/10): it stands out from the dates. */}
           {pinned && <Pin className="h-3.5 w-3.5 shrink-0 text-brand-ink" aria-label="Épinglée" />}
-          {s.background ? <Layers className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-label="Tâche de fond" /> : proposal && <Sparkles className="h-3.5 w-3.5 shrink-0 text-brand-ink" aria-hidden />}
+          {s.background ? <Layers className="h-3.5 w-3.5 shrink-0 text-ink-3" aria-label="Tâche de fond" /> : taken ? <CornerDownRight className="h-3.5 w-3.5 shrink-0 text-brand-ink" aria-label="Venue d’Updates" /> : proposal && <Sparkles className="h-3.5 w-3.5 shrink-0 text-brand-ink" aria-hidden />}
           <span className="min-w-0 flex-1">
             <span className={cn("block truncate", status === "unread" && "font-semibold text-ink")}>{label}</span>
-            {proposal && !status && <span className="block text-[11.5px] font-semibold text-brand-ink">Proposition</span>}
+            {proposal && !taken && !status && <span className="block text-[11.5px] font-semibold text-brand-ink">Proposition</span>}
             {status && <ConversationBadge status={status} proposal={proposal} />}
           </span>
           {/* The date gives way to the row's actions on hover, and while « … » holds the focus (back from its menu). */}
@@ -601,6 +617,32 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
             <p className="px-2.5 py-2 text-[13px] text-ink-3">Aucune conversation pour l’instant.</p>
           ) : (
             <>
+            {profile && filter === "all" && !query.trim() && (
+              <button
+                type="button"
+                data-updates
+                onClick={() => pick(UPDATES_SESSION)}
+                className={cn(
+                  "mb-1.5 flex min-h-12 w-full items-center gap-2.5 rounded-[12px] px-2.5 py-2 text-left transition-colors",
+                  isUpdates(highlightedSessionId) ? "bg-soft-2" : updates.unread ? "bg-tint hover:bg-brand/15" : "hover:bg-soft"
+                )}
+              >
+                <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-brand text-on-brand" aria-hidden>
+                  <Sparkles className="size-4" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[13.5px] font-bold text-ink">Updates</span>
+                  <span className="block truncate text-[12px] text-ink-3">
+                    {updates.unread > 1 ? `${updates.unread} nouvelles propositions` : updates.latest ? proposalLabel(updates.latest) : "Rien de nouveau"}
+                  </span>
+                </span>
+                {updates.unread > 0 && (
+                  <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-brand px-1.5 text-[11px] font-bold tabular-nums text-on-brand" aria-label={`${updates.unread} non lues`}>
+                    {updates.unread}
+                  </span>
+                )}
+              </button>
+            )}
             {(rail.projects.length > 0 || naming?.kind === "new") && (
               <div className="mb-1.5">
                 <div className="flex min-h-9 items-center px-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">
