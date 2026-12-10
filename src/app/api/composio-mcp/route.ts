@@ -9,6 +9,7 @@ import { asService } from "@/lib/service-call";
 import { backoffice, BackofficeError, type ComposioCallsDeclaration } from "@/lib/backoffice";
 import { composioUserId, hashAppsToken, listConnections, mintMcpSession, rawTools, stageFile, type McpSession } from "@/lib/composio";
 import { accountState, pinnedAccounts } from "@/lib/connection-accounts";
+import { condenseMetaTools } from "@/lib/composio-meta";
 import { addDirectTools, directCall, directTools, directToolsEnabled, runDirectCall, type DirectAccount, type DirectCall, type DirectOutcome, type DirectTool } from "@/lib/direct-tools";
 import { extractComposioCalls } from "@/lib/composio-usage";
 import { formatEmailCalls } from "@/lib/composio-email";
@@ -328,7 +329,7 @@ async function handle(request: Request): Promise<Response> {
     // The tool list gets the bridge (an expert's instance only): read whole, it is a short answer.
     if (found && upstream.ok && isToolsList(text)) {
       const contentType = upstream.headers.get("content-type");
-      const listed = addBridgeTool(await upstream.text(), contentType, wanted);
+      const listed = addBridgeTool(condenseMetaTools(await upstream.text(), contentType), contentType, wanted);
       return new Response(own ? addDirectTools(listed, contentType, (await own).tools) : listed, { status: upstream.status, headers });
     }
     return new Response(upstream.body, { status: upstream.status, headers });

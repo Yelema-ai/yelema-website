@@ -40,7 +40,7 @@ export const DIRECT_READS: Readonly<Record<string, boolean>> = {
 export const MAX_DIRECT_SCHEMA_CHARS = 20_000;
 const MAX_TOOL_CHARS = 3_000;
 const MAX_TOOL_DESCRIPTION = 300;
-const MAX_PROPERTY_DESCRIPTION = 160;
+const MAX_PROPERTY_DESCRIPTION = 90;
 const MAX_DEFAULT_CHARS = 40;
 const MAX_DEPTH = 8;
 
