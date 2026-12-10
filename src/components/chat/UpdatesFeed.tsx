@@ -11,11 +11,11 @@ import { cleanReply } from "@/lib/chat-errors";
 import { isProposal, proposalLabel } from "@/lib/proposals";
 import { DocumentCards } from "@/components/chat/DocumentCards";
 import { turnDocs } from "@/lib/drive-links";
-import { dayLabel, dig, factBody, factKey, projectNamed, setLater, updateFacts, updateSummary } from "@/lib/updates";
+import { dayLabel, dig, factBody, factKey, projectNamed, setLater, splitAvis, updateFacts, updateSummary } from "@/lib/updates";
 import { cn } from "@/lib/utils";
 import { frenchSpacing } from "@/lib/voice";
 import { useChatContext } from "./ChatProvider";
-import { lastAnswer } from "./thread-peek";
+import { passText } from "./thread-peek";
 import type { ChatSession } from "./types";
 
 // « Updates »: the Expert's proposals as cards, newest first, by day. « Oui, vas-y » and
@@ -58,7 +58,7 @@ export function UpdatesFeed() {
         if (off) return;
         if (texts.has(`${agentId}|${sid}`)) continue;
         try {
-          const { text } = await lastAnswer(agentId, profile, sid);
+          const text = await passText(agentId, profile, sid);
           texts.set(`${agentId}|${sid}`, cleanReply(text));
         } catch {
           // Not kept: the next opening reads it again.
@@ -133,7 +133,7 @@ export function UpdatesFeed() {
     const taken = dug.has(it.key);
     const many = it.index >= 0;
     // The work already done shows itself (Leslie, 10/12 : « le livrable quasi prêt, que ça soit plus visuel ») : its first page, then Télécharger.
-    const docs = text ? turnDocs(text, []).slice(0, 1) : [];
+    const docs = text ? turnDocs(text, []) : [];
     const summary = text === undefined ? null : frenchSpacing(many ? factBody(text, title) : updateSummary(text));
     const when = new Date(toMs(s.last_active)).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
     return (
@@ -161,13 +161,10 @@ export function UpdatesFeed() {
           <div className="mt-2 h-4 w-3/4 animate-pulse rounded bg-soft" aria-hidden />
         ) : (
           summary && (() => {
-            // « Mon avis : » on its own line, as the Expert's opinion (Leslie, 10/12)
-            const at = summary.search(/\bMon avis\s*:/);
-            const fact = at > 0 ? summary.slice(0, at).trim() : summary;
-            const avis = at > 0 ? summary.slice(at).replace(/^Mon avis\s*:\s*/, "") : "";
+            const { fact, avis } = splitAvis(summary);
             return (
               <>
-                <p className="mt-1 text-[14.5px] leading-relaxed text-ink-2">{fact}</p>
+                {fact && <p className="mt-1 text-[14.5px] leading-relaxed text-ink-2">{fact}</p>}
                 {avis && (
                   <p className="mt-2 rounded-[10px] bg-soft px-3 py-2 text-[14px] leading-relaxed text-ink-2">
                     <span className="font-semibold text-ink">Mon avis :</span> {avis}
