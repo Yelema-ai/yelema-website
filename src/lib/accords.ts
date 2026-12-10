@@ -90,6 +90,12 @@ export function revokedLabels(list: readonly Accord[], profile: string | null): 
 }
 
 /** Whether this entry is the one in force for its action (a « Toujours » not taken back since). */
+/** A withdrawal reads « retirée » only once the history kept it; a lost write is said, and changes nothing. */
+export async function afterKept(kept: Promise<boolean>, revoked: () => void, failed: () => void): Promise<void> {
+  if (await kept) revoked();
+  else failed();
+}
+
 export function inForce(list: readonly Accord[], a: Accord): boolean {
   return a.choice === "always" && list.find((x) => keyOf(x) === keyOf(a)) === a;
 }

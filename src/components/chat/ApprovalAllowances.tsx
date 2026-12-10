@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ChevronRight, ShieldCheck, X } from "lucide-react";
 import { toast } from "sonner";
 import { keepAccord, useAccords } from "@/components/approvals/useAccords";
-import { revokedLabels } from "@/lib/accords";
+import { afterKept, revokedLabels } from "@/lib/accords";
 import type { ApprovalRequest } from "@/lib/approval";
 import { standingApprovals, standingLabel } from "@/lib/approval";
 
@@ -41,10 +41,15 @@ export function ApprovalAllowances({
 
   const revoke = (line: string) => {
     setAsking(null);
-    setGone((g) => new Set([...g, line]));
-    onRevoke(line);
-    void keepAccord(agentId, profile, line, "revoked");
-    toast.success(`Autorisation retirée. ${expertName} vous redemandera.`);
+    void afterKept(
+      keepAccord(agentId, profile, line, "revoked"),
+      () => {
+        setGone((g) => new Set([...g, line]));
+        onRevoke(line);
+        toast.success(`Autorisation retirée. ${expertName} vous redemandera.`);
+      },
+      () => toast.error("Le retrait n’a pas été enregistré. Réessayez.")
+    );
   };
 
   return (

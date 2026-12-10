@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { accordByline, accordLabel, addAccord, ACCORDS_MAX, dayHeading, filterAccords, inForce, parseAccords, revokedLabels, serializeAccords, standingAccords, type Accord } from "./accords.ts";
+import { accordByline, accordLabel, addAccord, afterKept, ACCORDS_MAX, dayHeading, filterAccords, inForce, parseAccords, revokedLabels, serializeAccords, standingAccords, type Accord } from "./accords.ts";
 
 const a = (at: string, choice: Accord["choice"], label = "Mails à x", profile = "unifood__koffi", by: string | null = "Aïcha Koné"): Accord => ({ at, profile, choice, label, by });
 
@@ -52,5 +52,17 @@ describe("accords (historique, Leslie 10/12)", () => {
     assert.equal(dayHeading("2026-12-08T08:00:00Z", now, "UTC"), "8 décembre");
     assert.equal(accordByline(a("2026-12-10T09:41:00Z", "always"), "UTC"), "Autorisé par Aïcha Koné à 09:41");
     assert.equal(accordByline(a("2026-12-10T10:12:00Z", "revoked", "x", "p", null), "UTC"), "Retiré à 10:12");
+  });
+
+  it("« Autorisation retirée » seulement après l’écriture réussie, sinon une erreur", async () => {
+    const said: string[] = [];
+    let keep!: (ok: boolean) => void;
+    const pending = afterKept(new Promise<boolean>((r) => (keep = r)), () => said.push("retirée"), () => said.push("erreur"));
+    assert.equal(said.length, 0);
+    keep(false);
+    await pending;
+    assert.deepEqual(said, ["erreur"]);
+    await afterKept(Promise.resolve(true), () => said.push("retirée"), () => said.push("erreur"));
+    assert.deepEqual(said, ["erreur", "retirée"]);
   });
 });
