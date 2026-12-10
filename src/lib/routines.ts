@@ -378,7 +378,7 @@ const UPKEEP = [
   /\bbalaie tes connexions\b/i,
   /^synchronise\b/i,
 ];
-// « Ce que j'ai repéré » : active dès l'installation, donc rangée dans Entretien (Leslie, 08/12/2026 ; hermes-experts #183).
+// « Ce que j'ai repéré » : active dès l'installation, donc rangée dans Entretien.
 const UPKEEP_NAME = /^(m[ée]moire\b|r[ée]vision (de la )?m[ée]moire|relecture de moi|pr[ée]paration du matin|rangement du soir|balayage des connexions|ce que j['’]ai rep[ée]r[ée])|\bsynchro\b/i;
 
 export function isUpkeep(r: Pick<Routine, "name" | "task">): boolean {
