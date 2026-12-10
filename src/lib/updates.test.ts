@@ -79,3 +79,14 @@ test("a fact's card text drops its title and starts on a capital", () => {
   assert.equal(factBody("**Vous aviez prévu l’envoi** : je ne trouve rien.", "Vous aviez prévu l’envoi"), "Je ne trouve rien.");
   assert.equal(factBody("Un fait. La suite.", "Un fait."), "La suite.");
 });
+
+test("a fact's icon stays in its title, never in its text", () => {
+  const f = updateFacts("⏰ **La TVA est due le 15 décembre**, dans 5 jours.\n---\n💡 **Salon agro** : inscriptions ouvertes.");
+  assert.equal(f[0].title, "⏰ La TVA est due le 15 décembre");
+  assert.equal(f[1].title, "💡 Salon agro");
+  assert.equal(factBody(f[0].text, f[0].title), "Dans 5 jours.");
+});
+
+test("a deliverable link leaves the card's text, its card shows it", () => {
+  assert.equal(factBody("**Fait**. Le compte rendu est prêt : [Compte rendu](~/Livrables/Fatima/cr.pdf)\nMon avis : envoyez.", "Fait"), "Le compte rendu est prêt. Mon avis : envoyez.");
+});

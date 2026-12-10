@@ -97,17 +97,22 @@ export function updateFacts(text: string, maxTitle = 90): UpdateFact[] {
   if (blocks.length < 2) return [{ title: "", text: text.trim() }];
   return blocks.map((b) => {
     const bold = b.match(BOLD)?.[1]?.trim();
+    // The Expert opens each fact with its family's icon (⏰ ✉️ 💡 📊 📅 ⚠️, Leslie 10/12): the title keeps it.
+    const icon = b.match(/^\s*(\p{Extended_Pictographic}\uFE0F?)/u)?.[1];
     const first = updateSummary(b, maxTitle * 2).split(/(?<=[\p{Ll}\p{N}»)]{2}[.!?…])\s/u)[0] ?? "";
     let title = (bold && bold.length >= 8 ? bold : first).replace(/[\s:;,]+$/, "");
     if (title.length > maxTitle) title = `${title.slice(0, title.lastIndexOf(" ", maxTitle - 1)).trimEnd()}…`;
+    if (icon && !title.startsWith(icon)) title = `${icon} ${title}`;
     return { title, text: b };
   });
 }
 
 /** A fact's card text: its summary without the title it already shows, starting on a capital. */
 export function factBody(text: string, title: string, max = 260): string {
-  const t = title.replace(/…$/, "");
-  let out = updateSummary(text, max + title.length);
+  const t = title.replace(/…$/, "").replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, "");
+  // A deliverable link shows as its card under the text: its words are not repeated in the text.
+  const bare = text.replace(/\s*:?\s*\[[^\]]*\]\((?:<)?(?:file:\/\/|sandbox:)?(?:\/home\/node|~)?\/?Livrables\/[^)]*\)/g, ".").replace(/\.\s*\./g, ".");
+  let out = updateSummary(bare, max + title.length).replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, "");
   if (t && out.startsWith(t)) out = out.slice(t.length).replace(/^[\s,;:.!?–-]+/, "");
   out = out.charAt(0).toUpperCase() + out.slice(1);
   if (out.length <= max) return out;

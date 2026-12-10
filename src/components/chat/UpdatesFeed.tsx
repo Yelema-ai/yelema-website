@@ -9,6 +9,8 @@ import { convKey, expertKey, toMs } from "@/lib/activity";
 import { projectsOf, type ChatProject } from "@/lib/chat-marks";
 import { cleanReply } from "@/lib/chat-errors";
 import { isProposal, proposalLabel } from "@/lib/proposals";
+import { DocumentCards } from "@/components/chat/DocumentCards";
+import { turnDocs } from "@/lib/drive-links";
 import { dayLabel, dig, factBody, factKey, projectNamed, setLater, updateFacts, updateSummary } from "@/lib/updates";
 import { cn } from "@/lib/utils";
 import { frenchSpacing } from "@/lib/voice";
@@ -130,6 +132,8 @@ export function UpdatesFeed() {
     const project = projectOf(s, text ?? "");
     const taken = dug.has(it.key);
     const many = it.index >= 0;
+    // The work already done shows itself (Leslie, 10/12 : « le livrable quasi prêt, que ça soit plus visuel ») : its first page, then Télécharger.
+    const docs = text ? turnDocs(text, []).slice(0, 1) : [];
     const summary = text === undefined ? null : frenchSpacing(many ? factBody(text, title) : updateSummary(text));
     const when = new Date(toMs(s.last_active)).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
     return (
@@ -156,8 +160,24 @@ export function UpdatesFeed() {
         {summary === null ? (
           <div className="mt-2 h-4 w-3/4 animate-pulse rounded bg-soft" aria-hidden />
         ) : (
-          summary && <p className="mt-1 text-[14.5px] leading-relaxed text-ink-2">{summary}</p>
+          summary && (() => {
+            // « Mon avis : » on its own line, as the Expert's opinion (Leslie, 10/12)
+            const at = summary.search(/\bMon avis\s*:/);
+            const fact = at > 0 ? summary.slice(0, at).trim() : summary;
+            const avis = at > 0 ? summary.slice(at).replace(/^Mon avis\s*:\s*/, "") : "";
+            return (
+              <>
+                <p className="mt-1 text-[14.5px] leading-relaxed text-ink-2">{fact}</p>
+                {avis && (
+                  <p className="mt-2 rounded-[10px] bg-soft px-3 py-2 text-[14px] leading-relaxed text-ink-2">
+                    <span className="font-semibold text-ink">Mon avis :</span> {avis}
+                  </p>
+                )}
+              </>
+            );
+          })()
         )}
+        {docs.length > 0 && <DocumentCards agentId={agentId} docs={docs} />}
         {taken ? (
           <button
             type="button"
