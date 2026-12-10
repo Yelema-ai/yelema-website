@@ -3,15 +3,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, Plus } from "lucide-react";
 import { toast } from "sonner";
-import { apiFetch } from "@/lib/api";
+import { apiFetch, ApiFetchError } from "@/lib/api";
 import { routineBulkMessage, runPool } from "@/lib/bulk";
-import type { Routine } from "@/lib/routines";
+import { isUpkeep, type Routine } from "@/lib/routines";
+import type { GrantView, PermissionChoice } from "@/lib/routine-sends";
 import { cn } from "@/lib/utils";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { ExpertTriggers } from "./ExpertTriggers";
 import { RoutineDialog, type RoutineExpert } from "./RoutineDialog";
 import { RoutineHistoryDialog } from "./RoutineHistoryDialog";
+import { RoutineSendDialog } from "./RoutineSendDialog";
 import { EVENT_TRIGGERS, RoutineKindDialog } from "./RoutineKindDialog";
 import { RoutinesList } from "./RoutinesList";
 import { SendDialog } from "./SendDialog";
@@ -43,6 +45,16 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
   const [choosing, setChoosing] = useState(false);
   const [newTrigger, setNewTrigger] = useState<number | null>(null);
   const [sendingRoutine, setSendingRoutine] = useState(false);
+  // Each routine's agreement to send on its own; `null`: nothing to show or ask (an instance without it).
+  const [grants, setGrants] = useState<Record<string, GrantView> | null>(null);
+  const [asking, setAsking] = useState<{ routine: Routine; activating: boolean } | null>(null);
+  // The window shows the prompt as last read: a prompt read again (changed elsewhere) replaces it there too.
+  useEffect(() => {
+    setAsking((a) => {
+      const fresh = a && routines?.find((r) => r.id === a.routine.id);
+      return a && fresh && fresh !== a.routine ? { ...a, routine: fresh } : a;
+    });
+  }, [routines]);
   const router = useRouter();
 
   const base = `/api/agents/${agentId}/routines`;
@@ -57,21 +69,59 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
     }
   }, [base, expertKey]);
 
+  const loadGrants = useCallback(async () => {
+    try {
+      const res = await apiFetch<{ grants: Record<string, GrantView> | null }>(`${base}/send-permissions?expert=${encodeURIComponent(expertKey)}`);
+      setGrants(res.grants);
+    } catch {
+      setGrants(null);
+    }
+  }, [base, expertKey]);
+
   useEffect(() => {
     void load();
-  }, [load]);
+    void loadGrants();
+  }, [load, loadGrants]);
 
   // The tab stays mounted once opened: read again on each return to it, so a routine the expert set up
   // in the chat or on a call meanwhile is there (Leslie, 29/10).
   const wasShown = useRef(shown);
   useEffect(() => {
-    if (shown && !wasShown.current) void load();
+    if (shown && !wasShown.current) {
+      void load();
+      void loadGrants();
+    }
     wasShown.current = shown;
-  }, [shown, load]);
+  }, [shown, load, loadGrants]);
 
   const replace = (r: Routine) => setRoutines((list) => list && (list.some((x) => x.id === r.id) ? list.map((x) => (x.id === r.id ? r : x)) : [...list, r]));
 
-  async function toggle(r: Routine, enabled: boolean) {
+  // Turning a routine on asks whether it may send on its own, unless it already holds an agreement.
+  function toggle(r: Routine, enabled: boolean) {
+    if (enabled && grants && !isUpkeep(r) && !grants[r.id]) setAsking({ routine: r, activating: true });
+    else void setEnabled(r, enabled);
+  }
+
+  // The agreement is set (or withdrawn) first: a routine is never on with less than the member chose.
+  async function answerSends(r: Routine, choice: PermissionChoice | null, activating: boolean) {
+    const path = routinePath(agentId, r.id, "send-permission");
+    if (choice) {
+      // The hash of the prompt this tab shows: a prompt changed since is refused, and read again.
+      const res = await apiFetch<{ grant: GrantView }>(path, { method: "POST", body: JSON.stringify({ expert: expertKey, consigneSha256: r.promptSha256, ...choice }) }).catch((e: unknown) => {
+        if (e instanceof ApiFetchError && e.code === "consigne_changed") void load();
+        throw e;
+      });
+      setGrants((g) => ({ ...g, [r.id]: res.grant }));
+    } else if (grants?.[r.id] && !activating) {
+      await apiFetch(`${path}?expert=${encodeURIComponent(expertKey)}`, { method: "DELETE" });
+      setGrants((g) => g && Object.fromEntries(Object.entries(g).filter(([k]) => k !== r.id)));
+      toast.success(`« ${r.name} » ne peut plus envoyer seule hors de votre entreprise.`);
+    }
+    if (activating) await setEnabled(r, true);
+    else if (choice) toast.success(`« ${r.name} » peut envoyer seule.`);
+  }
+
+  async function setEnabled(r: Routine, enabled: boolean) {
     setBusyId(r.id);
     try {
       const res = await apiFetch<{ routine: Routine }>(routinePath(agentId, r.id), {
@@ -129,7 +179,9 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
 
   const actions = {
     busyId,
-    onToggle: (r: Routine, enabled: boolean) => void toggle(r, enabled),
+    onToggle: toggle,
+    grants,
+    onSends: (r: Routine) => setAsking({ routine: r, activating: false }),
     onRunNow: (r: Routine) => void runNow(r),
     onHistory: setHistory,
     onEdit: (r: Routine) => setEditing({ routine: r, key: Date.now() }),
@@ -242,6 +294,19 @@ export function ExpertRoutines({ agentId, expert, active: shown = true }: { agen
             replace(r);
             toast.success(editing.routine ? "Routine enregistrée." : `Routine créée : ${r.name}.`);
           }}
+        />
+      )}
+
+      {asking && (
+        <RoutineSendDialog
+          agentId={agentId}
+          profileId={expertKey}
+          routineName={asking.routine.name}
+          routineTask={asking.routine.task}
+          grant={grants?.[asking.routine.id] ?? null}
+          activating={asking.activating}
+          onClose={() => setAsking(null)}
+          onConfirm={(choice) => answerSends(asking.routine, choice, asking.activating)}
         />
       )}
 

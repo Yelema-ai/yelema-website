@@ -20,6 +20,8 @@ export interface Routine {
   nextRunAt: string | null;
   /** Where Hermes sends the result: « telegram:…,local », « local », « origin », or null. */
   deliver?: string | null;
+  /** Hex sha256 of the prompt the member was shown: what an agreement to send signs (Hermes routines only). */
+  promptSha256?: string;
 }
 
 // The time zone schedules are read in. The instances run on UTC, which is Abidjan's time all year.

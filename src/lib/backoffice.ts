@@ -23,6 +23,7 @@ import type { Registration } from "@/lib/coffret";
 import type { ClaudeAuth, ClaudeAuthStatus, ClaudeLogin, ClaudeUsage } from "@/lib/claude-code-auth";
 import type { TourPrefs, TourUpdate } from "@/lib/tour-state";
 import type { ChatSettings } from "@/components/chat/types";
+import { APPROVE_PATH, PERMISSION_PATH, type permissionBody } from "@/lib/routine-sends";
 
 // The Yelema back office's API for this app (`/api/v1/app/*`, guide: yelema-platform
 // docs/specs/client-api-v1/app.md). It signs users in and says what they may see: their account,
@@ -479,6 +480,12 @@ export const backoffice = {
   // The tab's first read in one call (contract §3): each block has the shape of its own route. A back
   // office without it answers 404, and the app asks the routes one by one.
   bootstrap: (token: string) => call<{ me?: unknown; preferences?: MemberPrefs; platform?: BoPlatform; instance?: unknown }>("/app/bootstrap", { token, timeoutMs: 4_000 }),
+  // A routine's agreement to send on its own, signed for the member's instance (plan routines-envois-autorises).
+  routineSendPermission: (token: string, body: ReturnType<typeof permissionBody>) => call<unknown>(PERMISSION_PATH, { method: "POST", token, body }),
+  // The member withdraws it: noted first, so the nightly renewal never signs it again.
+  revokeRoutineSendPermission: (token: string, body: { profil: string; job: string }) => call<unknown>(PERMISSION_PATH, { method: "DELETE", token, body }),
+  // « Envoyer cette fois » on a parked send, signed so that the expert cannot approve its own send.
+  approvePendingSend: (token: string, body: { profil: string; id: string; fingerprint: string }) => call<unknown>(APPROVE_PATH, { method: "POST", token, body }),
   me: (token: string) => call<BoMe>("/app/me", { token }),
   updateMe: (token: string, patch: MePatch) => call<BoMe>("/app/me", { method: "PATCH", token, body: patch }),
   // The member's own photo (multipart, field `file`): the back office checks the type and the size,
