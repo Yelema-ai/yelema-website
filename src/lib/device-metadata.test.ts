@@ -15,6 +15,8 @@ test("🔒 déconnexion : ce qui parle du compte part, les préférences de l'ap
     "yelema.documents-noms": "{\"doc\":\"Budget 2027\"}",
     "yelema.documents-epingles.abc:awa:s1": "[]",
     "yelema:tableau-auto:abc:awa": "1",
+    "yelema:salon-runs": "[{\"prompt\":\"Derniers messages du salon : Konan : le budget 2027\"}]",
+    "yelema:salon-sessions": "{\"salon1:awa\":\"s1\"}",
     "yelema.q": "{}",
     "yelema:channels:abc": "{\"channels\":[]}",
     "yelema:latence": "[]",

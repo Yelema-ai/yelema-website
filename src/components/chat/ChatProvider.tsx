@@ -334,3 +334,37 @@ export function ChatProvider({
 
   return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
 }
+
+const none = () => {};
+/**
+ * One thread of an expert shown outside its page (a salon's request, salon-runs): what ChatMessages reads of the
+ * chat (whose instance, which expert), without the rail, its polling or its presence.
+ */
+export function ThreadOnlyChat({ agentId, profile, sessionId, children }: { agentId: string; profile: string | null; sessionId: string | null; children: ReactNode }) {
+  const value = useMemo<ChatContextValue>(
+    () => ({
+      agentId,
+      profile,
+      agents: [],
+      sessions: [],
+      activeSessionId: sessionId,
+      onChatTab: false,
+      composerFocusToken: 0,
+      requestComposerFocus: none,
+      loadingSessions: false,
+      reloadSessions: none,
+      refreshingSessions: false,
+      sessionsError: null,
+      threadVersion: 0,
+      selectSession: none,
+      startNewChat: none,
+      onSessionCreated: none,
+      registerRunKiller: () => none,
+      deleteSession: async () => {},
+      renameSession: async () => {},
+      bumpSession: none,
+    }),
+    [agentId, profile, sessionId]
+  );
+  return <ChatContext.Provider value={value}>{children}</ChatContext.Provider>;
+}
