@@ -138,9 +138,11 @@ test("every choice of the « Récurrent » list makes a schedule the instance ac
   }
 });
 
-test("toutes les N minutes en mots, jamais l’expression brute (09/12)", () => {
+test("toutes les N minutes en mots, jamais l’expression brute", () => {
   assert.equal(scheduleLabel("*/30 * * * *"), "Toutes les 30 minutes");
-  // Interval routines as the engine stores them (autotest 09/12).
+  // A step cron cannot keep evenly stays raw.
+  for (const raw of ["*/0 * * * *", "*/45 * * * *", "*/90 * * * *"]) assert.equal(scheduleLabel(raw), `Horaire : ${raw}`);
+  // Interval routines as the engine stores them.
   assert.equal(scheduleLabel("every 30m"), "Toutes les 30 minutes");
   assert.equal(scheduleLabel("30m"), "Toutes les 30 minutes");
   assert.equal(scheduleLabel("every 2h"), "Toutes les 2 heures");
