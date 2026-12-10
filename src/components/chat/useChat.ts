@@ -28,11 +28,14 @@ import { directStream } from "@/lib/direct-stream";
 import { busyResponseId, joinMode } from "@/lib/turn-busy";
 import { CONVERSATION_CLOSED, EXPERT_STARTING, isConversationClosed, isExpertStarting, retryAfterSeconds } from "@/lib/coffret";
 import { refreshCoffretCards } from "@/components/noel/useCoffret";
+import { turnModelFields } from "./rememberedSettings";
 
 export interface SendSettings extends Partial<ChatSettings> {
   files?: string[];
   // Display metadata for the same files (name/path/isImage) — rendered as chips in the user bubble.
   attachments?: MessageAttachment[];
+  /** Model picked in the menu for this turn (`turnModelFields`). */
+  modelExplicit?: boolean;
   /** L'issue du tour (l'ouverture d'un coffret la suit pour réessayer) ; `retryAfterS` : l'attente demandée. */
   onOutcome?: (o: TurnOutcome) => void;
 }
@@ -949,9 +952,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
           input: text || FILES_ONLY_PROMPT,
           profile: profile ?? undefined,
           session_id: sessionId ?? undefined,
-          model: settings.model ?? undefined,
-          provider: settings.provider ?? undefined,
-          reasoning_effort: settings.reasoningEffort ?? undefined,
+          ...turnModelFields(settings),
           files: files.length ? files : undefined,
           client_message_id: newMessageKey(),
           // `yelema_stream` (image I28): the text word by word, also when the browser talks to the gateway directly;

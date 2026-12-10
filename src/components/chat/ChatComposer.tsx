@@ -70,11 +70,19 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
     if (!loading) setSettingsState(rememberedFor(groups));
   }, [loading, groups, adopted]);
   const [chosenHere, setChosenHere] = useState(false);
+  // A menu pick marks the next turn only (`yelemaModelExplicit`); a remembered model never does.
+  const explicitRef = useRef(false);
+  const takeExplicit = (): boolean => {
+    const v = explicitRef.current;
+    explicitRef.current = false;
+    return v;
+  };
   useEffect(() => setChosenHere(false), [sessionId]);
   const turn = conversationSettings(
     settings,
     sessionModel ? { model: sessionModel, provider: findModel(groups, sessionModel)?.provider ?? null } : null,
-    chosenHere
+    chosenHere,
+    loading || !groups.length ? undefined : (m) => !!findModel(groups, m)
   );
 
   useEffect(() => {
@@ -157,7 +165,7 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
         return;
       }
       const attachments = att.takeAttachments();
-      onSend(`/${c.cmd}`, { ...turn, files: attachments.map((a) => a.path), attachments });
+      onSend(`/${c.cmd}`, { ...turn, modelExplicit: takeExplicit(), files: attachments.map((a) => a.path), attachments });
       if (textareaRef.current) textareaRef.current.style.height = "auto";
       return;
     }
@@ -201,7 +209,7 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
     if (att.blocksSend) return;
     const trimmed = chosen ? `/${chosen.cmd}${typed ? ` ${typed}` : ""}` : typed;
     const attachments = att.takeAttachments();
-    onSend(trimmed, { ...turn, files: attachments.map((a) => a.path), attachments });
+    onSend(trimmed, { ...turn, modelExplicit: takeExplicit(), files: attachments.map((a) => a.path), attachments });
     setText("");
     setChosen(null);
     setDismissed(false);
@@ -210,7 +218,7 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
 
   const askCreation = (message: string) => {
     if (att.blocksSend) return;
-    onSend(message, { ...turn, files: [], attachments: [] });
+    onSend(message, { ...turn, modelExplicit: takeExplicit(), files: [], attachments: [] });
   };
   const describeCreation = () => {
     setChosen(null);
@@ -271,6 +279,7 @@ export function ChatComposer({ agentId, isStreaming, att, onSend, onStop, large 
       defaultLabel={defaultLabel}
       onChange={(model, provider) => {
         setChosenHere(true);
+        explicitRef.current = true;
         setSettings((s) => ({ ...s, model, provider }));
       }}
     />
