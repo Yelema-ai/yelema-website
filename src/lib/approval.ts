@@ -108,12 +108,15 @@ export const hasOpenApproval = (list: ApprovalRequest[] | undefined): boolean =>
 export const isOpen = (a: ApprovalRequest, now = Date.now()): boolean => a.state === "pending" && now < a.expiresAt;
 
 /** What a card is about, for its buttons and its closing line: a sending, a routine's right to send, or another action. */
-export type ApprovalKind = "send" | "routine" | "action";
+export type ApprovalKind = "send" | "routine" | "delete" | "action";
 
 const ROUTINE = /^(?:Laisser la routine|Ne plus laisser la routine|Changer les routines)\b/;
 const SENDING = /^(?:Envoyer|Écrire|Répondre|Transférer|Réagir)\b/;
+// A deletion (Leslie, 09/12: « Toujours autorisé » given three times, a new card anyway): « always » would only
+// cover that one file, never the next, so a deletion offers none.
+const DELETING = /^Supprimer\b/;
 
-/** The « always » button of a request, by what it asks; none for a routine (its yes already holds). */
+/** The « always » button of a request, by what it asks; none for a routine (its yes already holds) nor a deletion. */
 export function alwaysLabel(kind: ApprovalKind): string | null {
   return kind === "send" ? "Toujours pour ce destinataire" : kind === "action" ? "Toujours autoriser" : null;
 }
@@ -126,6 +129,7 @@ export function offeredAlways(message: string, choices: readonly ApprovalChoice[
 export function approvalKind(message: string): ApprovalKind {
   const head = message.trim().split("\n")[0].trim();
   if (ROUTINE.test(head)) return "routine";
+  if (DELETING.test(head)) return "delete";
   return SENDING.test(head) ? "send" : "action";
 }
 
