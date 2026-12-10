@@ -78,7 +78,7 @@ const PINNED = "Épinglées";
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "Tout" },
   { id: "unread", label: "Non lues" },
-  { id: "routines", label: "Propositions" },
+  { id: "routines", label: "Routines" },
 ];
 
 const BADGES = {
@@ -155,9 +155,8 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     let found = q ? sessions.filter((s) => fold(labelOf(s)).includes(q)) : sessions;
     if (filter === "unread") found = found.filter((s) => statusOf(s.session_id) === "unread");
     if (filter === "routines") found = found.filter((s) => s.routine);
-    // « Tout » holds what the expert proposed on its own too (Leslie, 05/12); background tasks stay under « Propositions »
-    // with the routines' runs (Leslie, 23/11). An unread one still shows in « Non lues » and the bell.
-    // unread one still shows in « Non lues » and the bell. A search still finds them.
+    // « Tout » holds what the expert proposed on its own too; background tasks stay under « Routines » with the routines'
+    // runs. An unread one still shows in « Non lues » and the bell. A search still finds them.
     if (filter === "all" && !q) found = found.filter((s) => !s.background);
     const { pinned, rest } = arrange(found, (s) => convKey(agentId, profile, s.session_id), marks);
     return [...(pinned.length ? [{ label: PINNED, items: pinned }] : []), ...groupSessions(rest)];
