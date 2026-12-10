@@ -8,10 +8,32 @@ const KEY = "yelema.chat-reglages";
 const EVENT = "yelema:chat-reglages";
 const NONE: ChatSettings = { model: null, provider: null, reasoningEffort: null };
 
+/** Agent37's managed model (`default`, `custom:agent37`): an instance's last resort while its Claude accounts are paused. */
+export const isFallbackModel = (model: string | null | undefined, provider?: string | null): boolean =>
+  model === "default" || /agent37/i.test(provider ?? "") || /agent37/i.test(model ?? "");
+
+/** The model fields of a turn's body. `yelemaModelExplicit` only for a model picked in the menu for this turn: the
+ *  worker (yelema-hermes A1) then keeps it as is, while a remembered fallback starts on the instance's primary. */
+export function turnModelFields(s: Partial<ChatSettings> & { modelExplicit?: boolean }): Record<string, string | true | undefined> {
+  return {
+    model: s.model ?? undefined,
+    provider: s.provider ?? undefined,
+    reasoning_effort: s.reasoningEffort ?? undefined,
+    yelemaModelExplicit: s.modelExplicit && s.model ? true : undefined,
+  };
+}
+
 /** A turn in a conversation: its own model unless changed in it (`chosenHere`), even one Yelema no longer
- *  offers; the last menu choice only opens new conversations. Switching mid-conversation re-sends the whole context. */
-export function conversationSettings(s: ChatSettings, own: { model: string; provider: string | null } | null, chosenHere: boolean): ChatSettings {
-  return own && !chosenHere ? { ...s, model: own.model, provider: own.provider } : s;
+ *  offers; the last menu choice only opens new conversations. Switching mid-conversation re-sends the whole context.
+ *  A fallback, or a model missing from the member's list (`offered`), is never re-sent: the instance's primary returns. */
+export function conversationSettings(
+  s: ChatSettings,
+  own: { model: string; provider: string | null } | null,
+  chosenHere: boolean,
+  offered?: (model: string) => boolean
+): ChatSettings {
+  const keep = own && !chosenHere && !isFallbackModel(own.model, own.provider) && (!offered || offered(own.model));
+  return keep ? { ...s, model: own.model, provider: own.provider } : s;
 }
 
 export function rememberedSettings(): ChatSettings {
@@ -19,7 +41,7 @@ export function rememberedSettings(): ChatSettings {
     const v = JSON.parse(localStorage.getItem(KEY) ?? "null");
     if (!v || typeof v !== "object") return NONE;
     const s: ChatSettings = { ...NONE, ...v };
-    return offeredModel(s.model) ? s : { ...s, model: null, provider: null };
+    return offeredModel(s.model) && !isFallbackModel(s.model, s.provider) ? s : { ...s, model: null, provider: null };
   } catch {
     return NONE;
   }
@@ -48,7 +70,8 @@ const toAccount = (s: ChatSettings): void => {
 
 /** A choice made here: kept, and sent to the account when it changed. */
 export function rememberSettings(s: ChatSettings, push: (s: ChatSettings) => void = toAccount): void {
-  if (store(s)) push(s);
+  const v = isFallbackModel(s.model, s.provider) ? { ...s, model: null, provider: null } : s;
+  if (store(v)) push(v);
 }
 
 /** The account's choice (another device's): kept here, never sent back; open screens pick it up. */
