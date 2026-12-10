@@ -102,7 +102,9 @@ test("schedules and the next run read as a French reader says them", () => {
   assert.equal(sp(scheduleLabel("0 9 1 1 *")), "Le 1er janvier à 9 h");
   assert.equal(sp(scheduleLabel("30 6 * 3,9 *")), "Chaque jour en mars et septembre à 6 h 30");
   assert.equal(sp(scheduleLabel("0 8 * * 2-4")), "Chaque semaine du mardi au jeudi à 8 h");
-  assert.equal(sp(scheduleLabel("*/5 * * * *")), "Horaire : */5 * * * *");
+  assert.equal(sp(scheduleLabel("*/5 * * * *")), "Toutes les 5 minutes");
+  // What still cannot be said in words keeps the raw schedule.
+  assert.equal(sp(scheduleLabel("5-10 * * * *")), "Horaire : 5-10 * * * *");
   const fri = Date.UTC(2026, 9, 30, 20, 43);
   assert.equal(sp(nextRunLabel(Date.UTC(2026, 9, 30, 21, 17), fri)), "aujourd’hui à 21 h 17");
   assert.equal(sp(nextRunLabel(Date.UTC(2026, 9, 31, 8, 0), fri)), "demain à 8 h");
@@ -136,4 +138,18 @@ test("every choice of the « Récurrent » list makes a schedule the instance ac
       assert.equal(recurrenceOf(cronParts(cron)!), r.label);
     }
   }
+});
+
+test("toutes les N minutes en mots, jamais l’expression brute", () => {
+  assert.equal(scheduleLabel("*/30 * * * *"), "Toutes les 30 minutes");
+  // A step cron cannot keep evenly stays raw.
+  for (const raw of ["*/0 * * * *", "*/45 * * * *", "*/90 * * * *"]) assert.equal(scheduleLabel(raw), `Horaire : ${raw}`);
+  // Interval routines as the engine stores them.
+  assert.equal(scheduleLabel("every 30m"), "Toutes les 30 minutes");
+  assert.equal(scheduleLabel("30m"), "Toutes les 30 minutes");
+  assert.equal(scheduleLabel("every 2h"), "Toutes les 2 heures");
+  assert.equal(scheduleLabel("every 60m"), "Toutes les heures");
+  assert.equal(scheduleLabel("1d"), "Tous les jours");
+  assert.equal(scheduleLabel("every 0m"), "Horaire : every 0m");
+  assert.match(scheduleLabel("*/15 8-18 * * 1-5"), /^Toutes les 15 minutes de 8\sh à 18\sh, du lundi au vendredi$/);
 });

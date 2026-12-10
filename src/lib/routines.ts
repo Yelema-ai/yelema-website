@@ -269,8 +269,21 @@ export function frTime(time: string): string {
 // « 17 7-21 * * * », the memory routines' hourly runs, read « Toutes les heures de 7 h à 21 h »
 // rather than « Horaire : 17 7-21 * * * ».
 function hourlyLabel(f: string[]): string | null {
-  if (!/^\d{1,2}$/.test(f[0]) || f[2] !== "*" || f[3] !== "*" || !["*", "1-5"].includes(f[4])) return null;
+  if (f[2] !== "*" || f[3] !== "*" || !["*", "1-5"].includes(f[4])) return null;
   const days = f[4] === "1-5" ? ", du lundi au vendredi" : "";
+  // « */30 * * * * » : toutes les 30 minutes (veille de la boîte e-mail), jamais l'expression brute.
+  const every = /^\*\/(\d{1,2})$/.exec(f[0]);
+  if (every) {
+    const span = /^(\d{1,2})-(\d{1,2})$/.exec(f[1]);
+    const min = Number(every[1]);
+    // cron restarts the count each hour: « */45 » runs at :00 and :45, not every 45 minutes.
+    if (min < 1 || 60 % min !== 0) return null;
+    const head = min === 1 ? "Chaque minute" : `Toutes les ${min} minutes`;
+    if (f[1] === "*") return `${head}${days}`;
+    if (span) return `${head} de ${frTime(span[1])} à ${frTime(span[2])}${days}`;
+    return null;
+  }
+  if (!/^\d{1,2}$/.test(f[0])) return null;
   const range = /^(\d{1,2})-(\d{1,2})$/.exec(f[1]);
   if (range) return `Toutes les heures de ${frTime(range[1])} à ${frTime(range[2])}${days}`;
   const step = /^\*\/(\d{1,2})$/.exec(f[1]);
@@ -310,6 +323,19 @@ function fixedTimeLabel(f: string[]): string | null {
   return days ? `Chaque semaine ${days} ${at}` : null;
 }
 
+// The engine's interval routines (« every 30m », « 30m », « every 2h », « 1d »), as an Expert creates them:
+// « Toutes les 30 minutes », never « Horaire : every 30m ».
+function intervalLabel(schedule: string): string | null {
+  const m = /^(?:every\s+)?(\d{1,4})\s*(m|min|minutes?|h|hours?|d|days?)$/i.exec(schedule.trim());
+  if (!m) return null;
+  const n = Number(m[1]);
+  if (!n) return null;
+  const unit = m[2][0].toLowerCase();
+  if (unit === "m") return n === 1 ? "Chaque minute" : n % 60 === 0 ? (n === 60 ? "Toutes les heures" : `Toutes les ${n / 60} heures`) : `Toutes les ${n} minutes`;
+  if (unit === "h") return n === 1 ? "Toutes les heures" : n % 24 === 0 ? (n === 24 ? "Tous les jours" : `Tous les ${n / 24} jours`) : `Toutes les ${n} heures`;
+  return n === 1 ? "Tous les jours" : `Tous les ${n} jours`;
+}
+
 // "Chaque lundi à 7 h 30", "Le 6 octobre à 9 h, une fois".
 export function scheduleLabel(schedule: string): string {
   if (isOneOff(schedule)) {
@@ -320,6 +346,8 @@ export function scheduleLabel(schedule: string): string {
   }
   const parts = cronParts(schedule);
   if (parts) return `${recurrenceOf(parts)} à ${frTime(parts.time)}`;
+  const iv = intervalLabel(schedule);
+  if (iv) return iv;
   const f = schedule.trim().split(/\s+/);
   return (f.length === 5 && (hourlyLabel(f) ?? fixedTimeLabel(f))) || `Horaire : ${schedule}`;
 }
