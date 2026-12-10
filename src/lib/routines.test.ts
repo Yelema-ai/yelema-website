@@ -20,16 +20,18 @@ test("[SILENT] answers, alone or on their own line, never mid-sentence", () => {
   assert.equal(isSilentRun("  [silent] Rien de neuf"), true);
   assert.equal(isSilentRun("Rien de neuf aujourd’hui.\nNO_REPLY"), true);
   assert.equal(isSilentRun("Le mode [SILENT] est utile."), false);
-  // A run that only says it found nothing (Leslie, 09/12): not a conversation either.
+  // A run that only says it found nothing counts as a silent pass, but its message is still shown.
   for (const nothing of ["Aucune nouvelle réunion terminée depuis mon dernier passage.", "Rien à signaler.", "Rien de neuf depuis 17 h 30.",
     "Pas de nouvelle réunion avec une trace. Tout est déjà traité.", "**Aucune réunion** à traiter pour l’instant.", "RAS", "Tout est déjà traité."]) {
-    assert.equal(isSilentRun(nothing), true, nothing);
+    assert.equal(runOutcome(nothing), "silent", nothing);
+    assert.equal(isSilentRun(nothing), false, nothing);
   }
   for (const real of ["Aucune réunion n’a de compte rendu, mais le comité de 15 h a trois actions : 1. relancer Awa…" + " Détail du point. ".repeat(12),
     "Compte rendu du comité de 15 h : trois actions à répartir.", "Rien de neuf côté prix, mais Hyper Lagune lance une promo : https://exemple.ci/promo",
     "Aucune réponse de Konan depuis lundi : je propose de le relancer demain à 9 h. Je le fais ? Le devis expire vendredi et Prosuma attend notre prix. Dernier point : la facture 112 reste impayée.",
-    "Aucune réponse de Konan depuis lundi.", "Aucune nouvelle de Prosuma sur le devis.", "Pas de réunion demain : le comité est reporté à lundi.", "Pas de réunion demain : le comité est reporté à lundi, je préviens Awa ?"]) {
-    assert.equal(isSilentRun(real), false, real.slice(0, 40));
+    "Aucune réponse de Konan depuis lundi.", "Aucune nouvelle de Prosuma sur le devis.", "Pas de réunion demain : le comité est reporté à lundi.", "Pas de réunion demain : le comité est reporté à lundi, je préviens Awa ?",
+    "Pas de réunion demain, le comité est reporté.", "Rien à signaler sauf la facture 112 impayée.", "Aucune réunion à traiter mais Awa attend le devis."]) {
+    assert.equal(runOutcome(real), "sent", real.slice(0, 40));
   }
   assert.equal(isSilentRun(""), false);
   assert.equal(runOutcome("[SILENT]"), "silent");
