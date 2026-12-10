@@ -7,7 +7,7 @@ import { apiFetch } from "@/lib/api";
 import { routinePath } from "@/lib/api-paths";
 import { agentTabPath } from "@/lib/expert-tabs";
 import { absoluteFr, relativeFr } from "@/lib/fr-dates";
-import { runOpens, type Routine, type RoutineRun, type RunOutcome } from "@/lib/routines";
+import { routineLabel, runOpens, type Routine, type RoutineRun, type RunOutcome } from "@/lib/routines";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -43,7 +43,7 @@ export function RoutineHistoryDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[calc(100vh-2rem)] max-w-lg overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Historique : {routine.name}</DialogTitle>
+          <DialogTitle>Historique : {routineLabel(routine.name)}</DialogTitle>
           <DialogDescription>Ses dernières exécutions. Celles qui ont livré ouvrent leur conversation.</DialogDescription>
         </DialogHeader>
         {error ? (

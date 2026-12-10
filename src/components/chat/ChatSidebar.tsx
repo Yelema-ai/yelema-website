@@ -10,6 +10,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useChatMarks } from "@/components/conversations/useChatMarks";
 import { arrange } from "@/lib/chat-marks";
 import { cn } from "@/lib/utils";
+import { routineLabel } from "@/lib/routines";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
 import { agentTabPath } from "@/lib/expert-tabs";
@@ -24,7 +25,7 @@ import { toMs } from "@/lib/activity";
 import { isProposal, proposalLabel } from "@/lib/proposals";
 
 // A proposal (a routine run that delivered) by its subject, a background task by its routine, else its title.
-const labelOf = (s: ChatSession) => (s.background ? s.routine ?? "" : isProposal(s) ? proposalLabel(s) : s.title || "Nouvelle conversation");
+const labelOf = (s: ChatSession) => routineLabel(s.background ? s.routine ?? "" : isProposal(s) ? proposalLabel(s) : s.title || "Nouvelle conversation");
 
 // Hermes reports seconds or milliseconds depending on the build.
 const activeAt = (s: ChatSession) => toMs(s.last_active);

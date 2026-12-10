@@ -385,3 +385,13 @@ export function isUpkeep(r: Pick<Routine, "name" | "task">): boolean {
   const task = r.task.replace(/^Tu es [^.\n]+\.\s*/, "").trim();
   return UPKEEP.some((re) => re.test(task));
 }
+
+// A routine's name as shown: without the Expert's first name its pack put at the end (« Après chaque réunion
+// (Djénéba) »). The routine already lives in the Expert's space, and a client who renamed the Expert (ALMA at SACRI,
+// 10/12) read the old name everywhere. The stored name keeps it: runs and titles are matched on it.
+const EXPERT_SUFFIX = /\s*\(\p{Lu}[\p{L}'’-]{1,24}\)(?=\s*(?:·|$))/u;
+export function routineLabel(name: string | null | undefined): string {
+  const n = (name ?? "").trim();
+  const out = n.replace(EXPERT_SUFFIX, "").trim();
+  return out && !out.startsWith("·") ? out : n;
+}

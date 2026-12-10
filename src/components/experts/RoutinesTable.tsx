@@ -3,7 +3,7 @@
 import { Fragment, useState } from "react";
 import { ChevronDown, History, Loader2, MoreHorizontal, Paperclip, Pencil, Play, Trash2 } from "lucide-react";
 import { absoluteFr, relativeFr } from "@/lib/fr-dates";
-import { ROUTINE_TIMEZONE, isOneOff, scheduleLabel, type Routine } from "@/lib/routines";
+import { routineLabel, ROUTINE_TIMEZONE, isOneOff, scheduleLabel, type Routine } from "@/lib/routines";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -146,10 +146,10 @@ export function RoutinesTable({ routines, ...act }: { routines: Routine[] } & Ro
                 <Fragment key={r.id}>
                 <tr className={cn("align-top", open.has(r.id) && "[&>td]:pb-1")}>
                   <td className="px-3 py-3.5">
-                    <Check label={`Sélectionner ${r.name}`} on={selected.has(r.id)} onChange={() => setMany([r], !selected.has(r.id))} />
+                    <Check label={`Sélectionner ${routineLabel(r.name)}`} on={selected.has(r.id)} onChange={() => setMany([r], !selected.has(r.id))} />
                   </td>
                   <td className="max-w-[24rem] px-3 py-3">
-                    <p className="font-semibold text-ink">{r.name}</p>
+                    <p className="font-semibold text-ink">{routineLabel(r.name)}</p>
                     {!open.has(r.id) && <p className="line-clamp-2 text-[13px] text-ink-2">{r.task || r.summary}</p>}
                     <button
                       type="button"
@@ -170,7 +170,7 @@ export function RoutinesTable({ routines, ...act }: { routines: Routine[] } & Ro
                       <span className="inline-flex rounded-full bg-tint px-2.5 py-1 text-xs font-semibold text-brand-ink">Proposée</span>
                     ) : (
                       <span className="flex items-center gap-2">
-                        <Switch on={r.enabled} label={`${r.enabled ? "Mettre en pause" : "Activer"} ${r.name}`} disabled={busy} onChange={() => act.onToggle(r, !r.enabled)} />
+                        <Switch on={r.enabled} label={`${r.enabled ? "Mettre en pause" : "Activer"} ${routineLabel(r.name)}`} disabled={busy} onChange={() => act.onToggle(r, !r.enabled)} />
                         <span className={r.enabled ? "text-ink" : "text-ink-3"}>{r.enabled ? "Active" : "En pause"}</span>
                       </span>
                     )}
@@ -234,7 +234,7 @@ export function RowMenu({ routine: r, busy, onRunNow, onHistory, onEdit, onRemov
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={`Actions pour ${r.name}`} disabled={busy}>
+        <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={`Actions pour ${routineLabel(r.name)}`} disabled={busy}>
           {busy ? <Loader2 className="animate-spin" /> : <MoreHorizontal />}
         </Button>
       </DropdownMenuTrigger>

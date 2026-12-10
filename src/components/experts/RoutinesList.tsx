@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ChevronDown, Loader2, Paperclip, Repeat, Sparkles, Wrench } from "lucide-react";
 import { relativeFr } from "@/lib/fr-dates";
-import { deliveryLabel, isUpkeep, nextRunChip, runDayLabel, scheduleLabel, type Routine } from "@/lib/routines";
+import { routineLabel, deliveryLabel, isUpkeep, nextRunChip, runDayLabel, scheduleLabel, type Routine } from "@/lib/routines";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Check, RowMenu, Switch, type RoutineActions } from "./RoutinesTable";
@@ -43,7 +43,7 @@ export function RoutinesList({ routines, expertName, ...act }: { routines: Routi
   async function apply(list: Routine[], enabled: boolean) {
     if (await act.onBulk(enabled ? list : pausable(list), enabled)) setPicked(new Set());
   }
-  const box = (r: Routine) => <Check on={picked.has(r.id)} label={`Sélectionner ${r.name}`} onChange={() => pick(r.id)} />;
+  const box = (r: Routine) => <Check on={picked.has(r.id)} label={`Sélectionner ${routineLabel(r.name)}`} onChange={() => pick(r.id)} />;
   // « Tout activer » while one routine of the section is off, else « Tout mettre en pause ».
   const allButton = (list: Routine[], what: string) => {
     const allOn = list.every((r) => !r.suggested && r.enabled);
@@ -137,7 +137,7 @@ export function RoutinesList({ routines, expertName, ...act }: { routines: Routi
                     <Repeat className="size-[17px]" />
                   </span>
                   <div className="min-w-0 flex-1 leading-tight">
-                    <p className="line-clamp-2 text-[14.5px] font-semibold text-ink sm:truncate">{r.name}</p>
+                    <p className="line-clamp-2 text-[14.5px] font-semibold text-ink sm:truncate">{routineLabel(r.name)}</p>
                     <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-ink-3">
                       <span className="min-w-0 sm:truncate">{scheduleLabel(r.schedule)}</span>
                       {next(r)}
@@ -149,7 +149,7 @@ export function RoutinesList({ routines, expertName, ...act }: { routines: Routi
                     </p>
                   </div>
                   <span className="max-sm:hidden">{voir(r)}</span>
-                  <Switch on={r.enabled} label={`${r.enabled ? "Mettre en pause" : "Activer"} ${r.name}`} disabled={busy} onChange={() => act.onToggle(r, !r.enabled)} />
+                  <Switch on={r.enabled} label={`${r.enabled ? "Mettre en pause" : "Activer"} ${routineLabel(r.name)}`} disabled={busy} onChange={() => act.onToggle(r, !r.enabled)} />
                   <RowMenu routine={r} busy={busy} {...act} />
                 </div>
                 {consigne(r)}
@@ -180,7 +180,7 @@ export function RoutinesList({ routines, expertName, ...act }: { routines: Routi
                       <Sparkles className="size-[17px]" />
                     </span>
                     <div className="min-w-0 flex-1 leading-tight">
-                      <p className="truncate text-[14.5px] font-semibold text-ink">{r.name}</p>
+                      <p className="truncate text-[14.5px] font-semibold text-ink">{routineLabel(r.name)}</p>
                       <p className="mt-0.5 truncate text-[12.5px] text-ink-3">{scheduleLabel(r.schedule)}</p>
                     </div>
                     <span className="max-sm:hidden">{voir(r)}</span>
@@ -232,7 +232,7 @@ export function RoutinesList({ routines, expertName, ...act }: { routines: Routi
                       <Wrench className="size-[17px]" />
                     </span>
                     <div className="min-w-0 flex-1 leading-tight">
-                      <p className="truncate text-[14px] font-medium text-ink-2">{r.name}</p>
+                      <p className="truncate text-[14px] font-medium text-ink-2">{routineLabel(r.name)}</p>
                       <p className="mt-0.5 truncate text-[12.5px] text-ink-3">
                         {scheduleLabel(r.schedule)}
                         {r.suggested ? "" : !r.enabled ? " · en pause" : !Number.isNaN(at) ? ` · faite ${relativeFr(at)}` : ""}
@@ -245,7 +245,7 @@ export function RoutinesList({ routines, expertName, ...act }: { routines: Routi
                       </Button>
                     ) : (
                       <>
-                        <Switch on={r.enabled} label={`${r.enabled ? "Mettre en pause" : "Activer"} ${r.name}`} disabled={busy} onChange={() => act.onToggle(r, !r.enabled)} />
+                        <Switch on={r.enabled} label={`${r.enabled ? "Mettre en pause" : "Activer"} ${routineLabel(r.name)}`} disabled={busy} onChange={() => act.onToggle(r, !r.enabled)} />
                         <RowMenu routine={r} busy={busy} {...act} />
                       </>
                     )}

@@ -15,6 +15,7 @@ import { ExpertAvatar } from "@/components/experts/ExpertAvatar";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { expertDisplayName } from "@/lib/experts";
 import { cn } from "@/lib/utils";
+import { routineLabel } from "@/lib/routines";
 import { agentTabPath } from "@/lib/expert-tabs";
 import { citedFolder, type TurnDoc } from "@/lib/drive-links";
 import { ConversationDocs, PinnedFileRow, fileKey } from "./ConversationDocs";
@@ -258,7 +259,7 @@ export function ChatView({
     () => {
       // A proposal is titled by its subject (else its routine), as in the list, never by Hermes's instructions.
       const s = sessions.find((x) => x.session_id === activeSessionId);
-      return (s && isProposal(s) ? proposalLabel(s) : s?.routine ?? s?.title)?.trim();
+      return routineLabel(s && isProposal(s) ? proposalLabel(s) : s?.routine ?? s?.title) || undefined;
     },
     [sessions, activeSessionId]
   );
