@@ -1,7 +1,7 @@
 import { isProposal, type ProposalRow } from "./proposals.ts";
 import type { ChatMarks, ChatProject } from "./chat-marks.ts";
 
-// « Updates » (Leslie, 09/12, option C): what an Expert brings up on its own lands in one fixed conversation at the
+// « Updates »: what an Expert brings up on its own lands in one fixed conversation at the
 // head of its rail, as cards, instead of a new conversation per proposal. Taking one up (Creuser, Oui) makes it a
 // conversation of the list, filed in the project it names; Updates keeps a link to it. No `@/` imports: tested.
 

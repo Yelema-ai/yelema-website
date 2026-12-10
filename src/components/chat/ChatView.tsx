@@ -101,7 +101,7 @@ export function ChatView({
     loadingSessions,
   } = useChatContext();
   // Updates (?session=updates) is no Hermes conversation: the thread is empty, and a message written there starts a
-  // new conversation (Leslie, 09/12, C).
+  // new conversation.
   const updatesOpen = isUpdates(activeSessionId);
   const threadId = updatesOpen ? null : activeSessionId;
   const { messages: thread, isStreaming, loadingHistory, refreshing, error, send, stop, killRun, unqueue, answerApproval, reload, sessionModel } = useChat({

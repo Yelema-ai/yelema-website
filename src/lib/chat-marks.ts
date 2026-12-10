@@ -17,7 +17,7 @@ export interface ChatMarks {
   projects?: ChatProject[];
   /** convKey → project id. */
   inProject?: Record<string, string>;
-  /** Proposals the member took up from Updates (Creuser, Oui): conversations of the list from then on (Leslie, 09/12, C). */
+  /** Proposals the member took up from Updates (Creuser, Oui): conversations of the list from then on. */
   dug?: string[];
   /** Proposals put aside in Updates (« Plus tard »). */
   later?: string[];
