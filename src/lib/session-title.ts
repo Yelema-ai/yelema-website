@@ -29,7 +29,21 @@ export function sessionTitle(title: string | null | undefined, preview: string |
   const auto = sent && (!t || t.toLowerCase().includes(sent.toLowerCase())) ? sent : undefined;
   const command = (named?.[1] ?? named?.[2]) ?? auto;
   if (command) return COMMANDS[command.toLowerCase()] ?? `Commande ${command.toLowerCase()}`;
+  // A title that says nothing (« Bot Chat », « New chat », Leslie 10/12 : « une idée du contenu ») : its first words.
+  if (GENERIC_TITLE.test(t)) return p ? subjectOf(p) : null;
   return t || p || null;
+}
+
+// What Hermes or a channel names a conversation when it has nothing to say: the channel and « Chat », « New chat ».
+const GENERIC_TITLE = /^(?:(?:bot|web|api|cron|telegram|whatsapp|slack|teams|email|new|untitled|nouvelle?)\s+)?(?:chat|conversation|session|discussion)(?:\s+#?\d+)?$|^untitled$/i;
+const SUBJECT_MAX = 60;
+
+/** A message's subject: its first clause (before « : », « . » or a line break), cut at a word. */
+export function subjectOf(text: string): string {
+  const first = text.replace(/[*_#>`]/g, "").trim().split(/\s+:\s|[.!?](?:\s|$)|\n/)[0]!.trim();
+  if (first.length <= SUBJECT_MAX) return first;
+  const cut = first.slice(0, SUBJECT_MAX);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 30)).trim()}…`;
 }
 
 /**
