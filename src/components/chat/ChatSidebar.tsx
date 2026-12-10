@@ -188,9 +188,10 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     // « Tout » holds what the expert proposed on its own too; background tasks stay under « Routines » with the routines'
     // runs. An unread one still shows in « Non lues » and the bell. A search still finds them.
     if (filter === "all" && !q) found = found.filter((s) => !s.background);
-    // What the expert proposes on its own waits in Updates until the member takes it up; without a profile there is
-    // no Updates row, so it stays in the list.
-    if (profile && filter === "all" && !q) found = found.filter((s) => !inUpdates(s, convKey(agentId, profile, s.session_id), marks));
+    // What the expert proposes on its own waits in Updates until the member takes it up. Without a profile there is
+    // no Updates row: its routine runs stay under « Routines » and « Non lues », never in « Tout » (Leslie, 10/12 :
+    // « les crons, routines ne doivent pas être dans tout, ça pollue »).
+    if (filter === "all" && !q) found = found.filter((s) => !inUpdates(s, convKey(agentId, profile, s.session_id), marks));
     const arranged = arrangeWithProjects(found, (s) => convKey(agentId, profile, s.session_id), marks, space);
     // Projects head « Tout »; a search or a filter lists what it finds by date.
     const inProjects = filter === "all" && !q;
