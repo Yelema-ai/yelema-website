@@ -211,7 +211,7 @@ test("the bridge tool promises a direct path only where direct tools are on; `ch
     assert.ok("chemins" in off.inputSchema.properties);
   }
   for (const on of [served(true), served(true, "text/event-stream")]) {
-    assert.match(on.description, /Inutile pour GOOGLEDRIVE_UPLOAD_FILE.*acceptent directement le chemin/);
+    assert.match(on.description, /Inutile pour GOOGLEDRIVE_UPLOAD_FILE.*directement le chemin/);
     assert.doesNotMatch(on.description, /toujours refusé/);
     assert.deepEqual(on.inputSchema, served().inputSchema);
   }

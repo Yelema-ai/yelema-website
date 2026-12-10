@@ -69,7 +69,7 @@ test("a schema is trimmed: short descriptions, no titles nor examples, long defa
   assert.deepEqual(tool.annotations, { readOnlyHint: true });
   assert.equal(schema.title, undefined);
   assert.deepEqual(schema.required, ["query"]);
-  assert.ok((schema.properties.query.description as string).length <= 160);
+  assert.ok((schema.properties.query.description as string).length <= 90);
   assert.equal(schema.properties.query.examples, undefined);
   assert.equal(schema.properties.query.default, undefined);
   assert.equal(schema.properties.max_results.default, 10);

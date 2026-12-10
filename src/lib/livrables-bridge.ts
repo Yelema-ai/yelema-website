@@ -31,10 +31,9 @@ const BRIDGE_DESCRIPTION =
   `${BRIDGE_USE} Un chemin local passé directement à ces outils est toujours refusé : passe d'abord par ici.`;
 // Served only where the proxy stages a path given to a tool of FILE_FIELDS (direct tools on).
 const BRIDGE_DESCRIPTION_DIRECT =
-  `${BRIDGE_INTRO}. ` +
-  "Inutile pour GOOGLEDRIVE_UPLOAD_FILE (champ file_to_upload), GMAIL_SEND_EMAIL et GMAIL_CREATE_EMAIL_DRAFT (champ attachment) : ils acceptent directement le chemin du fichier. " +
-  "Pour un autre outil, donne son nom exact et le chemin (~/Livrables/<ton prénom>/…), ou plusieurs chemins d'un coup dans « chemins ». " +
-  BRIDGE_USE;
+  `${BRIDGE_INTRO}. Inutile pour GOOGLEDRIVE_UPLOAD_FILE, GMAIL_SEND_EMAIL et GMAIL_CREATE_EMAIL_DRAFT : donne-leur directement le chemin. ` +
+  "Sinon : nom exact de l'outil et chemin (~/Livrables/<ton prénom>/…), ou plusieurs dans « chemins » ; la réponse { name, mimetype, s3key } va telle quelle dans son champ fichier. " +
+  "Un e-mail vers l'extérieur attend toujours l'accord d'un humain.";
 
 export const BRIDGE_TOOL_DEFINITION = {
   name: BRIDGE_TOOL,
