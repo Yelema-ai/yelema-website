@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react";
 import { closestCenter, DndContext, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -12,6 +12,7 @@ import { convKey, expertKey } from "@/lib/activity";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useChatMarks } from "@/components/conversations/useChatMarks";
 import { PROJECT_COLORS, PROJECT_NAME_MAX, addProject, arrangeWithProjects, editProject, movePinned, placeIn, projectsOf, removeProject, type ChatProject } from "@/lib/chat-marks";
+import { startsDrag } from "@/lib/row-drag";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
@@ -82,14 +83,20 @@ const PINNED = "Épinglées";
 
 // A pinned conversation moves by dragging it (Leslie, 10/12): with the mouse after a few pixels, so a click still
 // opens it; on a touch screen after a long press, so the list still scrolls; with the keyboard by Space then the arrows.
-function SortableRow({ id, children }: { id: string; children: ReactNode }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+function SortableRow({ id, disabled, children }: { id: string; disabled: boolean; children: ReactNode }) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id, disabled });
+  const fromRow = Object.fromEntries(
+    Object.entries(listeners ?? {}).map(([name, on]) => [name, (e: SyntheticEvent) => startsDrag(e.currentTarget, e.target as Element, name === "onKeyDown") && on(e)])
+  );
   return (
     <div
-      ref={setNodeRef}
+      ref={(el) => {
+        setNodeRef(el);
+        setActivatorNodeRef(el);
+      }}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       {...attributes}
-      {...listeners}
+      {...fromRow}
       aria-roledescription="conversation déplaçable"
       className={cn("rounded-[10px] outline-none focus-visible:ring-2 focus-visible:ring-brand/40", isDragging && "relative z-10 cursor-grabbing bg-surface shadow-lg")}
     >
@@ -713,7 +720,7 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
                       <SortableContext items={g.items.map(keyOf)} strategy={verticalListSortingStrategy}>
                         <nav className="flex flex-col gap-0.5">
                           {g.items.map((s) => (
-                            <SortableRow key={s.session_id} id={keyOf(s)}>
+                            <SortableRow key={s.session_id} id={keyOf(s)} disabled={editingId === s.session_id}>
                               {renderRow(s)}
                             </SortableRow>
                           ))}
