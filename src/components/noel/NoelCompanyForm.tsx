@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { wipeDevice } from "@/lib/device-cache-client";
+import { within } from "@/lib/first-screen";
 import { GOLD_BUTTON, INPUT } from "./NoelShell";
 
 // « Ton entreprise » : le nom tapé ouvre la session de l'entreprise et mène à ses 6 Experts.
@@ -14,6 +16,8 @@ export function NoelCompanyForm() {
     setBusy(true);
     setError(null);
     try {
+      // Le compte précédent ne laisse rien sur l'appareil avant que celui-ci ouvre sa session.
+      await within(wipeDevice(), 1_000);
       const res = await fetch("/noel/entrer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ company: value }), cache: "no-store" });
       if (res.ok) return window.location.assign("/");
       const body = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
