@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { closestCenter, DndContext, KeyboardSensor, MouseSensor, TouchSensor, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
+import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CSS } from "@dnd-kit/utilities";
 import { useConversationStatus } from "@/components/activity/hooks";
 import { Archive, Check, ChevronRight, CornerDownRight, Folder, FolderMinus, FolderPlus, Layers, Link2, Loader2, MoreHorizontal, Palette, Pencil, Pin, PinOff, Plus, RotateCw, Search, Sparkles, Trash2, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -8,7 +11,7 @@ import { useNotifications, usePendingApprovals } from "@/components/activity/Act
 import { convKey, expertKey } from "@/lib/activity";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useChatMarks } from "@/components/conversations/useChatMarks";
-import { PROJECT_COLORS, PROJECT_NAME_MAX, addProject, arrangeWithProjects, editProject, placeIn, projectsOf, removeProject, type ChatProject } from "@/lib/chat-marks";
+import { PROJECT_COLORS, PROJECT_NAME_MAX, addProject, arrangeWithProjects, editProject, movePinned, placeIn, projectsOf, removeProject, type ChatProject } from "@/lib/chat-marks";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
@@ -76,6 +79,24 @@ function groupSessions(sessions: ChatSession[]): { label: string; items: ChatSes
 // No « Archivées » here (Leslie, 25/10): archived conversations are found under Toutes les conversations.
 type Filter = "all" | "unread" | "routines";
 const PINNED = "Épinglées";
+
+// A pinned conversation moves by dragging it (Leslie, 10/12): with the mouse after a few pixels, so a click still
+// opens it; on a touch screen after a long press, so the list still scrolls; with the keyboard by Space then the arrows.
+function SortableRow({ id, children }: { id: string; children: ReactNode }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+      {...attributes}
+      {...listeners}
+      aria-roledescription="conversation déplaçable"
+      className={cn("rounded-[10px] outline-none focus-visible:ring-2 focus-visible:ring-brand/40", isDragging && "relative z-10 cursor-grabbing bg-surface shadow-lg")}
+    >
+      {children}
+    </div>
+  );
+}
 const FILTERS: { id: Filter; label: string }[] = [
   { id: "all", label: "Tout" },
   { id: "unread", label: "Non lues" },
@@ -170,6 +191,17 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     return { projects: inProjects ? arranged.projects : [], dated: [...(pinned.length ? [{ label: PINNED, items: pinned }] : []), ...groupSessions(rest)] };
   }, [sessions, query, filter, statusOf, marks, agentId, profile, space]);
   const groups = rail.dated;
+  // Pinned rows are put in order by dragging, in « Tout » without a search (a filter shows a part of them).
+  const canSort = filter === "all" && !query.trim();
+  const dndId = useId();
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 350, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
+  );
+  const onPinnedDrop = (shown: string[]) => ({ active, over }: DragEndEvent) => {
+    if (over && active.id !== over.id) update((m) => movePinned(m, shown, String(active.id), String(over.id)));
+  };
   const projects = projectsOf(marks, space);
   const projectOf = (s: ChatSession) => marks.inProject?.[keyOf(s)] ?? null;
   // Updates, at the head of an expert's rail: its proposals not taken up yet, the unread ones counted.
@@ -676,7 +708,21 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
                     {g.label}
                     <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-soft px-1.5 text-[11px] tabular-nums tracking-normal">{g.items.length}</span>
                   </button>
-                  {!shut && <nav className="flex flex-col gap-0.5">{g.items.map(renderRow)}</nav>}
+                  {!shut && g.label === PINNED && canSort && g.items.length > 1 ? (
+                    <DndContext id={dndId} sensors={sensors} collisionDetection={closestCenter} onDragEnd={onPinnedDrop(g.items.map(keyOf))}>
+                      <SortableContext items={g.items.map(keyOf)} strategy={verticalListSortingStrategy}>
+                        <nav className="flex flex-col gap-0.5">
+                          {g.items.map((s) => (
+                            <SortableRow key={s.session_id} id={keyOf(s)}>
+                              {renderRow(s)}
+                            </SortableRow>
+                          ))}
+                        </nav>
+                      </SortableContext>
+                    </DndContext>
+                  ) : (
+                    !shut && <nav className="flex flex-col gap-0.5">{g.items.map(renderRow)}</nav>
+                  )}
                 </div>
               );
             })}

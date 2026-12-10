@@ -122,6 +122,20 @@ export function setMark(marks: ChatMarks, key: string, mark: "pinned" | "archive
   } as ChatMarks;
 }
 
+/** Moves a pinned conversation among the ones a rail shows (Leslie, 10/12: « faire glisser »). `shown` is the
+ * pinned keys in the order the rail shows them; only their slots in `pinned` change, so the pins of other
+ * experts, and the ones a project or an archive hides, keep their place. */
+export function movePinned(marks: ChatMarks, shown: readonly string[], from: string, to: string): ChatMarks {
+  const a = shown.indexOf(from);
+  const b = shown.indexOf(to);
+  if (a < 0 || b < 0 || a === b) return marks;
+  const order = [...shown];
+  order.splice(b, 0, ...order.splice(a, 1));
+  const slots = new Set(shown);
+  let i = 0;
+  return { ...marks, pinned: marks.pinned.map((k) => (slots.has(k) ? order[i++]! : k)) };
+}
+
 /** The rows that stay in a list (archived ones out), the pinned first in the order they were pinned. */
 export function arrange<T>(rows: readonly T[], keyOf: (r: T) => string, marks: ChatMarks): { pinned: T[]; rest: T[] } {
   const archived = new Set(marks.archived);
