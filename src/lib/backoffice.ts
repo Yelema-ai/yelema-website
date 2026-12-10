@@ -435,9 +435,15 @@ function usageQuery(filter: BoUsageFilter, page?: number): string {
   return query ? `?${query}` : "";
 }
 
-/** `/app/me/preferences` : épinglé, archivé, notifications et modèle du chat du membre, gardés par le back-office. `tour`
+/** `/app/me/preferences` : épinglé, archivé, projets, notifications et modèle du chat du membre, gardés par le back-office. `tour`
  * and `chatSettings` are absent from an older back office (docs/plans/visite-guidee.md for the tour). */
-export type MemberPrefs = { chatMarks: { pinned: string[]; archived: string[] }; notify: Record<string, boolean>; tour?: TourPrefs; chatSettings?: ChatSettings | null };
+// chatMarks also carries the rail's projects (`projects`, `inProject`, src/lib/chat-marks.ts); the back office keeps it as is.
+export type MemberPrefs = {
+  chatMarks: { pinned: string[]; archived: string[]; projects?: { id: string; name: string; color: string; space: string }[]; inProject?: Record<string, string> };
+  notify: Record<string, boolean>;
+  tour?: TourPrefs;
+  chatSettings?: ChatSettings | null;
+};
 /** A `PUT` replaces the sections it carries; `tour` takes `{ done }`, the back office sets the date; `chatSettings: null` resets. */
 export type MemberPrefsPatch = Partial<Pick<MemberPrefs, "chatMarks" | "notify" | "chatSettings">> & { tour?: TourUpdate };
 

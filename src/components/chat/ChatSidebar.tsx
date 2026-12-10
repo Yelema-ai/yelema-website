@@ -2,13 +2,13 @@
 
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useConversationStatus } from "@/components/activity/hooks";
-import { Archive, ChevronRight, Layers, Link2, Loader2, MoreHorizontal, Pencil, Pin, PinOff, Plus, RotateCw, Search, Sparkles, Trash2, X } from "lucide-react";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Archive, Check, ChevronRight, Folder, FolderMinus, FolderPlus, Layers, Link2, Loader2, MoreHorizontal, Palette, Pencil, Pin, PinOff, Plus, RotateCw, Search, Sparkles, Trash2, X } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useNotifications, usePendingApprovals } from "@/components/activity/ActivityProvider";
-import { convKey } from "@/lib/activity";
+import { convKey, expertKey } from "@/lib/activity";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useChatMarks } from "@/components/conversations/useChatMarks";
-import { arrange } from "@/lib/chat-marks";
+import { PROJECT_COLORS, PROJECT_NAME_MAX, addProject, arrangeWithProjects, editProject, placeIn, projectsOf, removeProject, type ChatProject } from "@/lib/chat-marks";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { apiFetch } from "@/lib/api";
@@ -144,13 +144,14 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   const unreadIds = sessions.filter((s) => statusOf(s.session_id) === "unread").map((s) => s.session_id);
   const unreadCount = unreadIds.length;
   const { markRead } = useNotifications();
-  const { marks, mark } = useChatMarks();
+  const { marks, mark, update } = useChatMarks();
+  const space = expertKey(agentId, profile);
   const keyOf = (s: ChatSession) => convKey(agentId, profile, s.session_id);
   const pinnedIds = new Set(marks.pinned);
   // Archived conversations leave the rail (Toutes les conversations keeps them under « Archivées »); pinned
   // ones head it, above the dates.
   const archivedIds = new Set(marks.archived);
-  const groups = useMemo(() => {
+  const rail = useMemo(() => {
     const q = fold(query.trim());
     let found = q ? sessions.filter((s) => fold(labelOf(s)).includes(q)) : sessions;
     if (filter === "unread") found = found.filter((s) => statusOf(s.session_id) === "unread");
@@ -158,9 +159,15 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     // « Tout » holds what the expert proposed on its own too; background tasks stay under « Routines » with the routines'
     // runs. An unread one still shows in « Non lues » and the bell. A search still finds them.
     if (filter === "all" && !q) found = found.filter((s) => !s.background);
-    const { pinned, rest } = arrange(found, (s) => convKey(agentId, profile, s.session_id), marks);
-    return [...(pinned.length ? [{ label: PINNED, items: pinned }] : []), ...groupSessions(rest)];
-  }, [sessions, query, filter, statusOf, marks, agentId, profile]);
+    const arranged = arrangeWithProjects(found, (s) => convKey(agentId, profile, s.session_id), marks, space);
+    // Projects head « Tout »; a search or a filter lists what it finds by date.
+    const inProjects = filter === "all" && !q;
+    const { pinned, rest } = inProjects ? arranged : { pinned: [...arranged.pinned, ...arranged.projects.flatMap((p) => p.items)], rest: arranged.rest };
+    return { projects: inProjects ? arranged.projects : [], dated: [...(pinned.length ? [{ label: PINNED, items: pinned }] : []), ...groupSessions(rest)] };
+  }, [sessions, query, filter, statusOf, marks, agentId, profile, space]);
+  const groups = rail.dated;
+  const projects = projectsOf(marks, space);
+  const projectOf = (s: ChatSession) => marks.inProject?.[keyOf(s)] ?? null;
 
   function archive(s: ChatSession) {
     const key = keyOf(s);
@@ -234,6 +241,149 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
     }
   }
 
+  // Projects: a name typed in the rail (« + », or « Nouveau projet » from a conversation's menu, which then
+  // goes in it), renamed in place, recoloured, removed (its conversations go back to the list).
+  const [naming, setNaming] = useState<{ kind: "new"; forKey: string | null } | { kind: "rename"; id: string } | null>(null);
+  const [projectDraft, setProjectDraft] = useState("");
+  const [pendingProject, setPendingProject] = useState<ChatProject | null>(null);
+  // A menu gives the focus back to its « … » as it closes: the name field opened from it keeps it instead.
+  const keepFocus = useRef(false);
+  const startNaming = (n: NonNullable<typeof naming>, current = "") => {
+    keepFocus.current = true;
+    setProjectDraft(current);
+    setNaming(n);
+  };
+  // Focused once the menu is gone (a phone's panel keeps its focus while the menu closes).
+  const nameInput = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (!naming) return;
+    const t = setTimeout(() => nameInput.current?.focus(), 50);
+    return () => clearTimeout(t);
+  }, [naming]);
+  const onMenuClosed = (e: Event) => {
+    if (!keepFocus.current) return;
+    keepFocus.current = false;
+    e.preventDefault();
+  };
+  function commitNaming() {
+    const n = naming;
+    setNaming(null);
+    if (!n) return;
+    if (n.kind === "rename") return update((m) => editProject(m, n.id, { name: projectDraft }));
+    update((m) => {
+      const made = addProject(m, space, projectDraft, crypto.randomUUID());
+      if (!made) return m;
+      setFold(`projet:${made.project.id}`, false);
+      return n.forKey ? placeIn(made.marks, n.forKey, made.project.id) : made.marks;
+    });
+  }
+  const projectInput = (label: string) => (
+    <input
+      ref={nameInput}
+      autoFocus
+      value={projectDraft}
+      maxLength={PROJECT_NAME_MAX}
+      placeholder="Nom du projet"
+      aria-label={label}
+      onChange={(e) => setProjectDraft(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          commitNaming();
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          setNaming(null);
+        }
+      }}
+      onBlur={commitNaming}
+      className="mb-1 w-full rounded-[10px] bg-soft px-2.5 py-2 text-sm text-ink outline-none ring-1 ring-brand/30"
+    />
+  );
+
+  function renderProject({ project, items }: { project: ChatProject; items: ChatSession[] }) {
+    const key = `projet:${project.id}`;
+    // A project starts folded, but never hides the open thread unless the person folded it.
+    const shut = (folded[key] ?? true) && (key in folded || !items.some((s) => s.session_id === highlightedSessionId));
+    if (naming?.kind === "rename" && naming.id === project.id) return <div key={project.id}>{projectInput("Nom du projet")}</div>;
+    return (
+      <div key={project.id} className="mb-0.5">
+        <div className="group relative">
+          <button
+            type="button"
+            onClick={() => setFold(key, !shut)}
+            aria-expanded={!shut}
+            className="flex min-h-10 w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-left text-[13.5px] font-semibold text-ink hover:bg-soft"
+          >
+            <span className="grid size-[22px] shrink-0 place-items-center rounded-[7px] text-white" style={{ background: project.color }} aria-hidden>
+              <Folder className="size-3.5" />
+            </span>
+            <span className="min-w-0 flex-1 truncate">{project.name}</span>
+            <span className="text-[11.5px] font-medium tabular-nums text-ink-3 group-hover:invisible group-has-[[data-state=open]]:invisible pointer-coarse:mr-7 pointer-coarse:group-hover:visible">{items.length}</span>
+            <ChevronRight className={cn("h-3.5 w-3.5 shrink-0 text-ink-3 transition-transform group-hover:invisible group-has-[[data-state=open]]:invisible pointer-coarse:hidden", !shut && "rotate-90")} aria-hidden />
+          </button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              aria-label={`Actions pour le projet ${project.name}`}
+              title="Renommer, changer la couleur ou supprimer"
+              className="absolute right-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-ink-3 opacity-0 transition-opacity hover:bg-soft-2 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60 p-1.5" onCloseAutoFocus={onMenuClosed}>
+              <DropdownMenuItem onSelect={() => startNaming({ kind: "rename", id: project.id }, project.name)} className="gap-2.5 rounded-[10px] px-2.5 py-2 text-sm">
+                <Pencil className="size-4" /> Renommer
+              </DropdownMenuItem>
+              <DropdownMenuSub>
+                <DropdownMenuSubTrigger className="gap-2.5 rounded-[10px] px-2.5 py-2 text-sm">
+                  <Palette className="size-4" /> Couleur
+                </DropdownMenuSubTrigger>
+                <DropdownMenuSubContent className="flex gap-1.5 p-2">
+                  {PROJECT_COLORS.map((c) => (
+                    <DropdownMenuItem
+                      key={c}
+                      onSelect={() => update((m) => editProject(m, project.id, { color: c }))}
+                      aria-label={c === project.color ? "Couleur actuelle" : "Choisir cette couleur"}
+                      className="grid size-8 place-items-center rounded-lg p-0 text-white"
+                      style={{ background: c }}
+                    >
+                      {c === project.color && <Check className="size-4" />}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuSubContent>
+              </DropdownMenuSub>
+              <DropdownMenuItem onSelect={() => setPendingProject(project)} className="gap-2.5 rounded-[10px] px-2.5 py-2 text-sm text-ko">
+                <Trash2 className="size-4" /> Supprimer le projet
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+        {!shut && (
+          <nav className="relative ml-[21px] flex flex-col gap-0.5 border-l-[1.5px] border-line pl-1.5">
+            {items.length ? items.map(renderRow) : <p className="px-2.5 py-2 text-[13px] text-ink-3">Aucune conversation.</p>}
+          </nav>
+        )}
+      </div>
+    );
+  }
+
+  const projectChoices = (s: ChatSession) => (
+    <>
+      {projects.map((p) => (
+        <DropdownMenuItem key={p.id} onSelect={() => update((m) => placeIn(m, keyOf(s), p.id))} className="gap-2.5 rounded-[10px] px-2.5 py-2 text-sm">
+          <span className="grid size-[18px] shrink-0 place-items-center rounded-md text-white" style={{ background: p.color }} aria-hidden>
+            <Folder className="!size-3" />
+          </span>
+          <span className="min-w-0 flex-1 truncate">{p.name}</span>
+          {projectOf(s) === p.id && <Check className="size-4 text-brand-ink" aria-label="Déjà dans ce projet" />}
+        </DropdownMenuItem>
+      ))}
+      {projects.length > 0 && <DropdownMenuSeparator />}
+      <DropdownMenuItem onSelect={() => startNaming({ kind: "new", forKey: keyOf(s) })} className="gap-2.5 rounded-[10px] px-2.5 py-2 text-sm">
+        <FolderPlus className="size-4" /> Nouveau projet
+      </DropdownMenuItem>
+    </>
+  );
+
   function renderRow(s: ChatSession) {
     // A proposal is named after its subject (else its routine) and carries the sparkle and « Proposition ».
     const label = labelOf(s);
@@ -289,12 +439,12 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
         <DropdownMenu>
           <DropdownMenuTrigger
             aria-label={`Actions pour ${label}`}
-            title="Renommer, épingler, copier, archiver ou supprimer"
+            title="Renommer, épingler, ranger, copier, archiver ou supprimer"
             className="absolute right-1 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-lg text-ink-3 opacity-0 transition-opacity hover:bg-soft-2 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100"
           >
             <MoreHorizontal className="h-4 w-4" />
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56 p-1.5">
+          <DropdownMenuContent align="end" className="w-60 p-1.5" onCloseAutoFocus={onMenuClosed}>
             <DropdownMenuItem onSelect={() => startRename(s.session_id, s.title)} className="gap-2.5 rounded-[10px] px-2.5 py-2 text-sm">
               <Pencil className="size-4" /> Renommer
             </DropdownMenuItem>
@@ -309,6 +459,24 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
                 </>
               )}
             </DropdownMenuItem>
+            {/* A computer opens the projects beside the menu; a phone, where a side menu leaves the screen, lists them in it. */}
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger className="gap-2.5 rounded-[10px] px-2.5 py-2 text-sm max-sm:hidden">
+                <Folder className="size-4" /> Ranger dans un projet
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="w-56 p-1.5">{projectChoices(s)}</DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <div className="sm:hidden">
+              <DropdownMenuSeparator />
+              <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">Ranger dans un projet</p>
+              {projectChoices(s)}
+              <DropdownMenuSeparator />
+            </div>
+            {projectOf(s) && (
+              <DropdownMenuItem onSelect={() => update((m) => placeIn(m, keyOf(s), null))} className="gap-2.5 rounded-[10px] px-2.5 py-2 text-sm">
+                <FolderMinus className="size-4" /> Sortir du projet
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onSelect={() => void copyLink(s)} className="gap-2.5 rounded-[10px] px-2.5 py-2 text-sm">
               <Link2 className="size-4" /> Copier le lien
             </DropdownMenuItem>
@@ -432,7 +600,26 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
           ) : sessions.length === 0 ? (
             <p className="px-2.5 py-2 text-[13px] text-ink-3">Aucune conversation pour l’instant.</p>
           ) : (
-            groups.map((g) => {
+            <>
+            {(rail.projects.length > 0 || naming?.kind === "new") && (
+              <div className="mb-1.5">
+                <div className="flex min-h-9 items-center px-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-3">
+                  Projets
+                  <button
+                    type="button"
+                    onClick={() => startNaming({ kind: "new", forKey: null })}
+                    aria-label="Nouveau projet"
+                    title="Nouveau projet"
+                    className="ml-auto grid size-7 place-items-center rounded-md text-ink-3 hover:bg-soft hover:text-ink"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                {naming?.kind === "new" && projectInput("Nom du nouveau projet")}
+                {rail.projects.map(renderProject)}
+              </div>
+            )}
+            {groups.map((g) => {
               const shut = isFolded(g);
               return (
                 <div key={g.label} className="mb-1.5">
@@ -450,9 +637,10 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
                   {!shut && <nav className="flex flex-col gap-0.5">{g.items.map(renderRow)}</nav>}
                 </div>
               );
-            })
+            })}
+            </>
           )}
-          {!loadingSessions && sessions.length > 0 && groups.length === 0 && (
+          {!loadingSessions && sessions.length > 0 && groups.length === 0 && rail.projects.length === 0 && (
             <p className="px-2.5 py-2 text-[13px] text-ink-3">
               {query.trim() ? "Aucune conversation ne correspond." : filter === "unread" ? "Tout est lu." : filter === "all" ? "Aucune conversation pour l’instant." : "Aucune proposition pour l’instant."}
             </p>
@@ -460,6 +648,19 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
         </div>
       </div>
 
+      <ConfirmDialog
+        open={!!pendingProject}
+        onOpenChange={(open) => {
+          if (!open) setPendingProject(null);
+        }}
+        title="Supprimer le projet ?"
+        description={`« ${pendingProject?.name ?? ""} » disparaît. Ses conversations reviennent dans la liste, aucune n’est supprimée.`}
+        confirmText="Supprimer le projet"
+        destructive
+        onConfirm={async () => {
+          if (pendingProject) update((m) => removeProject(m, pendingProject.id));
+        }}
+      />
       <ConfirmDialog
         open={!!pendingDeleteId}
         onOpenChange={(open) => {

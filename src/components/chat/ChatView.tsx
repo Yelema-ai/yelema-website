@@ -5,7 +5,9 @@ import { AiNotice } from "@/components/chat/AiNotice";
 import { ApprovalAllowances } from "@/components/chat/ApprovalAllowances";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowRight, Loader2, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
+import { ArrowRight, ChevronRight, Folder, Loader2, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
+import { useChatMarks } from "@/components/conversations/useChatMarks";
+import { convKey } from "@/lib/activity";
 import { ComputerButton, ComputerDialog, ComputerMenuItem, ComputerPanel } from "@/components/experts/ExpertComputer";
 import { ExpertMoreMenu } from "@/components/experts/ExpertMoreMenu";
 import { DashboardProvider } from "@/components/experts/DashboardProvider";
@@ -263,6 +265,9 @@ export function ChatView({
     [sessions, activeSessionId]
   );
   const headerTitle = activeTitle || (activeSessionId ? "Discussion" : "Nouvelle discussion");
+  const { marks } = useChatMarks();
+  const projectId = activeSessionId ? marks.inProject?.[convKey(agentId, profile, activeSessionId)] : undefined;
+  const activeProject = projectId ? (marks.projects ?? []).find((p) => p.id === projectId) ?? null : null;
   // The expert this chat talks to, dressed by the catalogue (name, portrait); null on the
   // instance's default home or while the list loads.
   const router = useRouter();
@@ -332,7 +337,19 @@ export function ChatView({
           {/* On an expert's page its photo and name already head the page: shown once. */}
           {face && !profile && <ExpertAvatar expert={face} size="sm" />}
           <div className="min-w-0">
-            <h1 className="truncate text-sm font-semibold leading-tight text-ink">{headerTitle}</h1>
+            <h1 className="flex min-w-0 items-center gap-1.5 text-sm font-semibold leading-tight text-ink">
+              {/* The project the conversation sits in, before its title: SACRI › Organigramme SACRI. */}
+              {activeProject && (
+                <>
+                  <span className="grid size-4 shrink-0 place-items-center rounded-[5px] text-white" style={{ background: activeProject.color }} aria-hidden>
+                    <Folder className="size-2.5" />
+                  </span>
+                  <span className="max-w-[14rem] shrink-0 truncate font-medium text-ink-3">{activeProject.name}</span>
+                  <ChevronRight className="size-3 shrink-0 text-ink-3" aria-hidden />
+                </>
+              )}
+              <span className="truncate">{headerTitle}</span>
+            </h1>
             {/* The company chat: never the instance's name (the back office names it after its Experts). */}
             {!profile && <p className="truncate text-xs text-ink-3">{agentName}</p>}
           </div>
