@@ -2,7 +2,7 @@
 
 import { proposalBody, proposalTitle } from "@/lib/proposals";
 import Link from "next/link";
-import { AlertTriangle, Bell, CheckCheck, MessageSquare, Repeat, SquarePen, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Bell, CheckCheck, ChevronRight, MessageSquare, Repeat, ShieldCheck, SquarePen, type LucideIcon } from "lucide-react";
 import { useNotifications, usePendingApprovals } from "@/components/activity/ActivityProvider";
 import { ExpertAvatar } from "@/components/experts/ExpertAvatar";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
@@ -139,6 +139,16 @@ export function NotificationBell() {
             })}
           </div>
         )}
+        {/* The history of every answer, always reachable, even with nothing to approve (Leslie, 10/12). */}
+        <div className="border-t border-line p-1.5">
+          <DropdownMenuItem asChild className="gap-2.5 rounded-xl px-2.5 py-2.5">
+            <Link href="/a-valider?onglet=historique" data-bell-accords>
+              <ShieldCheck className="size-4 shrink-0 text-ok" />
+              <span className="grow text-[13.5px] font-semibold text-ink">Accords</span>
+              <ChevronRight className="size-4 text-ink-3" />
+            </Link>
+          </DropdownMenuItem>
+        </div>
       </DropdownMenuContent>
     </DropdownMenu>
   );

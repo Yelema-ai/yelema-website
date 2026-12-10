@@ -156,14 +156,14 @@ export function answerOutcome(status: number): ApprovalState | "error" {
  * What the member let the expert do without asking again (« Toujours… » on a card), once per action, latest first:
  * shown above the bar so a standing yes is never forgotten (idea taken from OpenBot, Leslie 03/12, A).
  */
-export function standingApprovals(messages: readonly { approvals?: readonly ApprovalRequest[] }[]): string[] {
+export function standingApprovals(messages: readonly { approvals?: readonly ApprovalRequest[] }[], revoked: ReadonlySet<string> = new Set()): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (let i = messages.length - 1; i >= 0; i--) {
     for (const a of messages[i].approvals ?? []) {
       if (a.state !== "answered" || a.choice !== "always") continue;
       const line = a.message.trim().split("\n")[0].trim();
-      if (line && !seen.has(line)) seen.add(line), out.push(line);
+      if (line && !seen.has(line) && !revoked.has(line)) seen.add(line), out.push(line);
     }
   }
   return out;
@@ -175,6 +175,9 @@ export function standingLabel(line: string): string {
   if (mail) return `Mails à ${mail[1]}`;
   const chat = /^(?:Écrire à quelqu'un sur WhatsApp ou LinkedIn|Envoyer un message WhatsApp ou LinkedIn dans une discussion existante) : (.+)$/.exec(line);
   if (chat) return `Messages à ${chat[1]}`;
+  // A Drive folder or file is named by its id (« 1tosv8kOkXHYNG1TVHS6u1NxE7GUHT11z »): unreadable, so left out (Leslie, 10/12).
+  const drive = /^(.+?) avec Google Drive : [A-Za-z0-9_-]{20,}$/.exec(line);
+  if (drive) return `${drive[1]} dans un dossier Drive`;
   return line;
 }
 
