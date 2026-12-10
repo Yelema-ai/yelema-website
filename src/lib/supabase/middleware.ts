@@ -6,7 +6,7 @@ import { memo } from "@/lib/memo";
 import { mfaCookie } from "@/lib/mfa-cookie";
 import { mfaChallenge } from "@/lib/signin-steps";
 import { authViaBackoffice, deploymentWorkspaceId, multiTenant, resolverToken, siteUrl, supabaseAnonKey, supabaseUrl } from "@/lib/runtime-config";
-import { bearerDecision } from "@/lib/bearer-access";
+import { BEARER_HEADER, bearerDecision } from "@/lib/bearer-access";
 import { guestCookieApplies, guestCookieName } from "@/lib/guest-access";
 import { decodeSession, encodeSession, LEGACY_SESSION_COOKIE, secondsLeft, SESSION_COOKIE, sessionCookieOptions, sessionCookieValue, verifiedAccessToken } from "@/lib/session";
 import { renewBefore, tokenLifetime } from "@/lib/session-renewal";
@@ -20,6 +20,7 @@ const loginOrigin = (request: NextRequest): string => requestSiteOrigin(multiTen
 export async function updateSession(request: NextRequest) {
   // Only this proxy writes the resolved client: whatever the browser sent is dropped.
   writeTenantHeader(request.headers, null);
+  request.headers.delete(BEARER_HEADER);
   // An external guest's cookie is for /invite only: no other route ever sees it, even a stray one.
   if (request.cookies.has(GUEST_COOKIE) && !guestCookieApplies(request.nextUrl.pathname)) request.cookies.delete(GUEST_COOKIE);
   // Health checks come from the back-office, carry no session, and must answer even when the
@@ -163,6 +164,7 @@ async function updateBackofficeSession(request: NextRequest, workspace: string |
   if (bearer && "refuse" in bearer) return NextResponse.json({ error: { code: bearer.refuse.code, message: bearer.refuse.message } }, { status: bearer.refuse.status });
   if (bearer) {
     request.cookies.set(SESSION_COOKIE, encodeSession(bearer.session));
+    request.headers.set(BEARER_HEADER, "1");
     return NextResponse.next({ request });
   }
 
