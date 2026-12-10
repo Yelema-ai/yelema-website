@@ -79,7 +79,7 @@ test("kanbanTaskOpening: only a sheet that opens the text, never one mentioned f
   assert.equal(kanbanTaskOpening("On parle du tableau kanban ?"), null);
 });
 
-test("a brief in several paragraphs, then « Recent work by », is all sheet (Koffi, Travel Blue, 09/12)", async () => {
+test("a brief in several paragraphs, then « Recent work by », is all sheet", async () => {
   const { withoutTaskSheet, kanbanTask } = await import("./kanban-notice.ts");
   const sheet = [
     "# Kanban task t_a8473c48: Travel Blue : nouveau site internet",
@@ -102,4 +102,9 @@ test("a brief in several paragraphs, then « Recent work by », is all sheet (Ko
   assert.equal(withoutTaskSheet(`C'est lancé.\n\n${sheet}`), "C'est lancé.");
   assert.equal(withoutTaskSheet(`${sheet}\n\nJe m'y mets.`), "Je m'y mets.");
   assert.equal(kanbanTask(sheet)?.who, "Koffi");
+  // What the Expert writes between two sheets, or under a section the sheet already had, stays.
+  const other = sheet.replace("t_a8473c48", "t_b0000001");
+  assert.equal(withoutTaskSheet(`${sheet}\n\nJe m'y mets.\n\n${other}`).includes("Je m'y mets."), true);
+  const short = ["# Kanban task t_c0000002: Devis", "", "## Body", "Le devis Hyper Lagune.", ""].join("\n");
+  assert.equal(withoutTaskSheet(`${short}\nJe m'y mets, voici mon plan.\n\n## Body\nRésumé du plan.`), "Je m'y mets, voici mon plan.\n\n## Body\nRésumé du plan.");
 });

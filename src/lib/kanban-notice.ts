@@ -79,19 +79,27 @@ function sheetRange(lines: string[]): [number, number] | null {
   if (start < 0) return null;
   let i = start + 1;
   let section = false;
+  const seen = new Set<string>();
+  const sectionOf = (l: string) => SHEET_SECTIONS.exec(l)?.[1].toLowerCase();
   for (; i < lines.length; i++) {
     const l = lines[i].trim();
     if (/^#{1,2}\s/.test(l)) {
-      if (SHEET_SECTIONS.test(l)) { section = true; continue; }
+      const name = sectionOf(l);
+      if (name && !seen.has(name)) { seen.add(name); section = true; continue; }
       break;
     }
     if (!l) {
       // A blank line ends a section's text: what follows belongs to the sheet only if it is another section or a
       // field. Otherwise it is what the expert wrote after the sheet, and it stays (Sélim, revue #247).
       // A brief in several paragraphs is still the sheet when another of its sections comes further down (« ## Recent
-      // work by @koffi » under a long « ## Body », Koffi's Travel Blue task, Leslie 09/12).
+      // work by » under a long « ## Body »), before the next sheet and not one it already had.
       const next = lines.slice(i + 1).find((x) => x.trim())?.trim() ?? "";
-      const moreSheet = lines.slice(i + 1).some((x) => SHEET_SECTIONS.test(x.trim()));
+      const rest = lines.slice(i + 1);
+      const nextHead = rest.findIndex((x) => SHEET_HEAD.test(x.trim()));
+      const moreSheet = rest.slice(0, nextHead < 0 ? undefined : nextHead).some((x) => {
+        const name = sectionOf(x.trim());
+        return Boolean(name && !seen.has(name));
+      });
       if (section && next && !SHEET_SECTIONS.test(next) && !SHEET_FIELD.test(next) && !moreSheet) break;
       continue;
     }
