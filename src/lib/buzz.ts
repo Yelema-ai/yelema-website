@@ -75,7 +75,7 @@ export function myExpertsIn(directory: BuzzEntry[], mine: string[], members: str
  */
 export function relayedFor(directory: BuzzEntry[], m: { author: string; expert?: string | null }): boolean {
   const e = m.expert ? directory.find((d) => d.type === "expert" && d.cles.includes(m.expert as string)) : undefined;
-  return Boolean(e) && directory.some((d) => d.type === "personne" && d.membre === e?.membre && d.cles.includes(m.author));
+  return Boolean(e?.membre) && directory.some((d) => d.type === "personne" && d.membre === e?.membre && d.cles.includes(m.author));
 }
 
 /** The message as the thread may show it: an `expert` tag nobody vouches for is dropped. */

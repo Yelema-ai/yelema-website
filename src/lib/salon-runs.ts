@@ -85,9 +85,10 @@ export function salonAnswer(content: string): string {
  * with exactly its text), up to the next user message. Another question asked in that conversation meanwhile (from
  * « Continuer en conversation ») never gives the salon its answer.
  */
-export function turnOf<T extends { role: string; content: string }>(messages: T[], prompt: string): T[] {
-  const asked = withoutSalonContext(prompt);
-  const start = messages.findLastIndex((m) => m.role === "user" && withoutSalonContext(m.content) === asked);
+export function turnOf<T extends { role: string; content: string }>(messages: T[], prompt: string, clean: (t: string) => string = withoutSalonContext): T[] {
+  // `clean`: how the chat shows a member's message once reloaded (blank lines folded…), applied to both sides.
+  const asked = clean(prompt);
+  const start = messages.findLastIndex((m) => m.role === "user" && clean(m.content) === asked);
   if (start < 0) return [];
   const next = messages.findIndex((m, i) => i > start && m.role === "user");
   return messages.slice(start + 1, next < 0 ? undefined : next);
@@ -95,7 +96,7 @@ export function turnOf<T extends { role: string; content: string }>(messages: T[
 
 /** The run that may go now for this Expert in this salon: the oldest not posted; the others wait their turn. */
 export const activeRuns = (runs: SalonRun[]): SalonRun[] =>
-  runs.filter((r) => !r.posted && !runs.some((o) => !o.posted && o.salon === r.salon && o.key === r.key && o.askedAt < r.askedAt));
+  runs.filter((r) => !r.posted && !runs.some((o) => !o.posted && o.salon === r.salon && o.key === r.key && (o.askedAt < r.askedAt || (o.askedAt === r.askedAt && o.asked < r.asked))));
 
 /** Asked more than ANSWER_WAIT_MS ago (seconds, as the relay dates messages). */
 export const waitedTooLong = (askedAt: number, now = Date.now()): boolean => now - askedAt * 1000 > ANSWER_WAIT_MS;

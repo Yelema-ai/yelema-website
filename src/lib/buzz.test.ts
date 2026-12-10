@@ -136,6 +136,9 @@ test("salon : l'étiquette expert ne vaut que posée par un appareil du membre p
   assert.equal(relayedFor(dir, { author: k("g"), expert: k("e") }), false, "un invité");
   assert.equal(relayedFor(dir, { author: k("a"), expert: k("z") }), false, "un Expert inconnu");
   assert.equal(vouched(dir, { author: k("g"), expert: k("e"), text: "x" }).expert, null);
+  // An Expert with no member on file is vouched for by nobody, not by every person without one.
+  const orphan: BuzzEntry[] = [{ nom: "X", type: "expert", membre: "", cles: [k("x")] }, { nom: "Y", type: "personne", membre: "", cles: [k("y")] }];
+  assert.equal(relayedFor(orphan, { author: k("y"), expert: k("x") }), false);
 });
 
 test("day separators and row times", async () => {

@@ -7,6 +7,7 @@ import { useChat } from "@/components/chat/useChat";
 import { ChatMessages } from "@/components/chat/ChatMessages";
 import { ThreadOnlyChat } from "@/components/chat/ChatProvider";
 import { agentTabPath } from "@/lib/expert-tabs";
+import { cleanUserMessage } from "@/lib/chat-errors";
 import { keepSession, salonAnswer, sessionFor, turnOf, type SalonRun } from "@/lib/salon-runs";
 import type { Expert } from "@/lib/types";
 
@@ -52,7 +53,7 @@ export function SalonExpertRun(p: Props) {
   }, [p, loadingHistory, send]);
 
   // This request's turn: after its own message, up to the next one (never the answer to another question).
-  const turn = useMemo(() => turnOf(messages, p.run.prompt), [messages, p.run.prompt]);
+  const turn = useMemo(() => turnOf(messages, p.run.prompt, cleanUserMessage), [messages, p.run.prompt]);
   const answer = turn.findLast((m) => m.role === "assistant")?.content ?? "";
 
   // The relay down: tried again a minute later, not at every render.
@@ -63,7 +64,11 @@ export function SalonExpertRun(p: Props) {
     if (!p.run.sent || p.run.posted || isStreaming || loadingHistory || !answer.trim() || posting.current) return;
     if (Date.now() - failedAt.current < 60_000) return;
     const text = salonAnswer(answer);
-    if (!text) return;
+    // A finished turn with nothing for the salon (only a card): dropped, else the next request to this Expert waits.
+    if (!text) {
+      p.onDrop(runRef.current);
+      return;
+    }
     posting.current = true;
     void p.onAnswer(runRef.current, text).then((ok) => {
       posting.current = false;
