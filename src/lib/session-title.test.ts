@@ -43,4 +43,10 @@ test("a title that says nothing (« Bot Chat ») gives way to the subject of the
   assert.equal(sessionTitle("Chat avec Awa", "x"), "Chat avec Awa");
   assert.equal(sessionTitle("Bot Chat", "Bonjour"), "Bonjour");
   assert.equal(subjectOf("Les relances des clients du mois de décembre qui n'ont pas encore payé leurs factures"), "Les relances des clients du mois de décembre qui n'ont pas…");
+  assert.equal(sessionTitle("Bot Chat", "Rendez-vous avec M. Konan demain. Il confirme."), "Rendez-vous avec M. Konan demain");
+  assert.equal(sessionTitle("Bot Chat", "Le Dr. Koné a rappelé"), "Le Dr. Koné a rappelé");
+  // A command is never the title: its French name, else the words after it.
+  assert.equal(sessionTitle("Bot Chat", "/tableau"), "Tableau de bord");
+  assert.equal(sessionTitle("New chat", "/brief Prosuma"), "Prosuma");
+  assert.equal(sessionTitle("Bot Chat", "/brief"), "Commande brief");
 });
