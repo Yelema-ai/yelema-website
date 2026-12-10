@@ -77,6 +77,47 @@ export function updateSummary(text: string, max = 260): string {
   return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max / 2)).trimEnd()}…`;
 }
 
+// A routine pass may bring up several facts, one block each between `---` lines (Leslie, 10/12 : « vois si tout ça va
+// dans Updates »): each becomes its own card, named by its first bold words, else its first sentence.
+export interface UpdateFact {
+  title: string;
+  text: string;
+}
+
+const RULE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/m;
+const BOLD = /\*\*([^*\n]{3,}?)\*\*/;
+
+/** The facts of a proposal's text: one per block between `---` lines; a single block gives a single fact. */
+export function updateFacts(text: string, maxTitle = 90): UpdateFact[] {
+  const blocks = text
+    .replace(/```[\s\S]*?(```|$)/g, (m) => m.replace(/^\s*-{3,}\s*$/gm, ""))
+    .split(RULE)
+    .map((b) => b.trim())
+    .filter((b) => b.replace(/[^\p{L}\p{N}]/gu, "").length >= 3);
+  if (blocks.length < 2) return [{ title: "", text: text.trim() }];
+  return blocks.map((b) => {
+    const bold = b.match(BOLD)?.[1]?.trim();
+    const first = updateSummary(b, maxTitle * 2).split(/(?<=[\p{Ll}\p{N}»)]{2}[.!?…])\s/u)[0] ?? "";
+    let title = (bold && bold.length >= 8 ? bold : first).replace(/[\s:;,]+$/, "");
+    if (title.length > maxTitle) title = `${title.slice(0, title.lastIndexOf(" ", maxTitle - 1)).trimEnd()}…`;
+    return { title, text: b };
+  });
+}
+
+/** A fact's card text: its summary without the title it already shows, starting on a capital. */
+export function factBody(text: string, title: string, max = 260): string {
+  const t = title.replace(/…$/, "");
+  let out = updateSummary(text, max + title.length);
+  if (t && out.startsWith(t)) out = out.slice(t.length).replace(/^[\s,;:.!?–-]+/, "");
+  out = out.charAt(0).toUpperCase() + out.slice(1);
+  if (out.length <= max) return out;
+  const cut = out.slice(0, max - 1);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), max / 2)).trimEnd()}…`;
+}
+
+/** A fact's own key, under its conversation's: « Plus tard » and « Oui, vas-y » act on one card, not the whole pass. */
+export const factKey = (key: string, index: number) => `${key}#${index}`;
+
 /** The day heading a card sits under: Aujourd’hui, Hier, else the weekday and date. */
 export function dayLabel(at: number, now = Date.now()): string {
   const start = new Date(now);

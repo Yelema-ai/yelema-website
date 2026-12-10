@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { NO_MARKS, keepLocalProjects, parseMarks } from "./chat-marks.ts";
-import { dayLabel, dig, inUpdates, isUpdates, projectNamed, setLater, updateSummary } from "./updates.ts";
+import { dayLabel, dig, factBody, factKey, inUpdates, isUpdates, projectNamed, setLater, updateFacts, updateSummary } from "./updates.ts";
 
 const P = [
   { id: "p1", name: "Salon Agro Abidjan", color: "#E4765A", space: "i|fatima" },
@@ -55,4 +55,27 @@ test("day headings", () => {
   assert.equal(dayLabel(new Date(2026, 11, 9, 8).getTime(), now), "Aujourd’hui");
   assert.equal(dayLabel(new Date(2026, 11, 8, 18).getTime(), now), "Hier");
   assert.match(dayLabel(new Date(2026, 11, 5, 9).getTime(), now), /^Samedi 5 décembre$/);
+});
+
+test("a pass with several facts gives one card per fact (Leslie, 10/12)", () => {
+  const t = "**La TVA de novembre est due le 15 décembre**, dans 5 jours.\nMon avis : je demanderais les pièces.\n\n---\n\nVous aviez prévu d'envoyer le compte rendu à M. Koné aujourd'hui. Je ne trouve ni envoi ni brouillon.\n\n---\n\n**Salon agro** : inscriptions jusqu'au 18 décembre.";
+  const f = updateFacts(t);
+  assert.equal(f.length, 3);
+  assert.equal(f[0].title, "La TVA de novembre est due le 15 décembre");
+  assert.equal(f[1].title, "Vous aviez prévu d'envoyer le compte rendu à M. Koné aujourd'hui.");
+  assert.equal(f[2].title, "Salon agro");
+  assert.ok(f[1].text.startsWith("Vous aviez prévu"));
+  assert.equal(factKey("i|p|s1", 2), "i|p|s1#2");
+});
+
+test("a single fact, or a rule inside a code block, stays one card", () => {
+  assert.deepEqual(updateFacts("Un seul fait, sans séparateur."), [{ title: "", text: "Un seul fait, sans séparateur." }]);
+  assert.equal(updateFacts("Fait.\n```\n---\n```\nSuite.").length, 1);
+  assert.equal(updateFacts("Fait un.\n---\n\n---\n").length, 1);
+});
+
+test("a fact's card text drops its title and starts on a capital", () => {
+  assert.equal(factBody("**La TVA est due le 15 décembre**, dans 5 jours.", "La TVA est due le 15 décembre"), "Dans 5 jours.");
+  assert.equal(factBody("**Vous aviez prévu l’envoi** : je ne trouve rien.", "Vous aviez prévu l’envoi"), "Je ne trouve rien.");
+  assert.equal(factBody("Un fait. La suite.", "Un fait."), "La suite.");
 });
