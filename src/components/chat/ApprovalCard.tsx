@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AlertTriangle, Ban, Check, ChevronDown, ChevronUp, Clock, Loader2, Paperclip, RotateCcw, ShieldCheck } from "lucide-react";
-import { alwaysLabel, approvalKind, isOpen, timeLeft, type ApprovalChoice, type ApprovalKind, type ApprovalRequest } from "@/lib/approval";
+import { alwaysLabel, approvalKind, isOpen, standingLabel, timeLeft, type ApprovalChoice, type ApprovalKind, type ApprovalRequest } from "@/lib/approval";
 import { boldRuns, mailPreview } from "@/lib/mail-preview";
 import { cn } from "@/lib/utils";
 import { MailFrame } from "./MailFrame";
@@ -177,7 +177,7 @@ export function ApprovalCard({
   }
   if (answered && !unfolded) {
     const denied = approval.choice === "deny";
-    const request = firstLine(approval.message);
+    const request = standingLabel(firstLine(approval.message));
     return (
       <button
         type="button"

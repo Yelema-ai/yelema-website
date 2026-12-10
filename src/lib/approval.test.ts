@@ -95,6 +95,11 @@ test("standingApprovals : chaque « toujours » une fois, le plus récent d'abor
     assert.equal(standingLabel(lines[0]), "Mails à aicha@unifood.ci");
     assert.equal(standingLabel("Envoyer un e-mail depuis la boîte de votre expert à a@b.ci"), "Mails à a@b.ci");
     assert.equal(standingLabel("Publier sur LinkedIn"), "Publier sur LinkedIn");
+    // Retiré : la ligne ne revient plus au-dessus de la barre (Leslie, 10/12).
+    assert.deepEqual(standingApprovals(msgs as never, new Set(["Envoyer un message avec Gmail : aicha@unifood.ci"])), []);
+    // Un dossier Drive nommé par son identifiant : l'identifiant ne s'affiche pas (capture SACRI, 10/12).
+    assert.equal(standingLabel("Déposer ou partager avec Google Drive : 1tosv8kOkXHYNG1TVHS6u1NxE7GUHT11z"), "Déposer ou partager dans un dossier Drive");
+    assert.equal(standingLabel("Déposer ou partager avec Google Drive : Rapports"), "Déposer ou partager avec Google Drive : Rapports");
 });
 
 test("temps restant : heure fixe, minutes qui baissent, alerte sous 5 min, rien une fois passé", () => {

@@ -516,6 +516,9 @@ export function ChatView({
         )}
         {!centered && !coffret.closed && (
           <ApprovalAllowances
+            agentId={agentId}
+            profile={profile}
+            expertName={profile ? agentName : "Votre Expert"}
             messages={messages}
             onRevoke={(line) => void post(`Ne fais plus sans me demander : ${line}`)}
           />

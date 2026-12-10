@@ -43,6 +43,7 @@ import { useTurnWatch } from "./useTurnWatch";
 import { alertInTab } from "./DeliverableWatcher";
 import { responsePath } from "@/lib/api-paths";
 import { answerOutcome, type ApprovalChoice } from "@/lib/approval";
+import { keepAccord } from "@/components/approvals/useAccords";
 import { addPending, dropPending, openPending, pendingLine, replaceHeld, type PendingApproval } from "@/lib/pending-approvals";
 import { systemNotify } from "./system-notify";
 import { parkedAfterRun } from "./parked-sends";
@@ -380,6 +381,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
           return;
         }
         actions.settled(p.requestId);
+        if (outcome === "answered") void keepAccord(p.agentId, p.profile, p.message, choice);
         if (outcome === "expired") toast("Cette demande n’attendait plus : l’Expert n’a rien fait.");
       },
       open: (p) => p.sessionId && openConversation(p.agentId, p.profile, p.sessionId),
