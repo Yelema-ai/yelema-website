@@ -225,9 +225,11 @@ export function ComputerProvider({ agentId, children }: { agentId: string | null
 }
 
 // A place that shows the live screen (the panel, the large view). Sized by `className`.
-// Past this, still no picture: say it is slow and offer a new try, never an endless « Connexion… » (OpenBot's
-// start screen, Leslie 03/12).
-const START_GRACE_MS = 90_000;
+// Past this, still no picture: say the screen does not answer and offer a new try, never an endless wait
+// (OpenBot's start screen, Leslie 03/12). 20 s, not 90 (Leslie 11/12) : measured on a real instance, the address
+// comes in under a second and the socket opens by 6 s; a screen that has sent nothing 14 s later is stuck, not slow.
+// The connection keeps trying behind the message: if the picture comes, it shows.
+const START_GRACE_MS = 20_000;
 
 export function ComputerScreen({ className }: { className?: string }) {
   const { attach, status, retry } = useComputer();
@@ -247,7 +249,7 @@ export function ComputerScreen({ className }: { className?: string }) {
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-soft px-4 text-center text-sm text-ink-3">
           {status === "lost" || slow ? (
             <>
-              <p className="font-semibold text-ink">{slow ? "L’ordinateur met plus de temps que d’habitude." : "L’écran de cet ordinateur ne répond pas pour l’instant."}</p>
+              <p className="font-semibold text-ink">L’écran de cet ordinateur ne répond pas pour l’instant.</p>
               <p>Réessayez dans un instant. Votre Expert continue de travailler pendant ce temps.</p>
               <Button variant="outline" size="sm" onClick={retry}>
                 <RotateCw /> Réessayer
@@ -256,7 +258,7 @@ export function ComputerScreen({ className }: { className?: string }) {
           ) : (
             <div role="status" className="flex w-full max-w-[260px] flex-col items-center gap-2">
               <p className="font-semibold text-ink">Démarrage de l’ordinateur</p>
-              <p>Le premier démarrage prend environ une minute.</p>
+              <p>Quelques secondes.</p>
               <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-line">
                 <div className="h-full w-1/3 animate-[computer-start_1.4s_ease-in-out_infinite] rounded-full bg-brand" />
               </div>
