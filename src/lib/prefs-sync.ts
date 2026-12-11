@@ -63,3 +63,43 @@ export function syncPrefs(): Promise<void> {
 export function pushPrefs(part: Partial<Prefs>): void {
   void apiFetch(URL, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(part) }).catch(() => undefined);
 }
+
+// Two people on one account, or one person on two computers (Leslie and Mme Bocoum, 11/12 : « on ne voit pas la même
+// chose ») : the account's pins and projects are read again whenever the page comes back, and each change is made on the
+// account's latest copy, never by sending this browser's older list over what the other one did meanwhile.
+let changing = 0;
+let chain: Promise<void> = Promise.resolve();
+
+const serverMarks = async (): Promise<ChatMarks | null> => {
+  const server = await apiFetch<Prefs>(URL).catch(() => null);
+  return server?.chatMarks ? parseMarks(JSON.stringify(server.chatMarks)) : null;
+};
+
+/** The account's marks again, unless a change of this page is on its way (it would come back undone). */
+export async function refreshMarks(): Promise<void> {
+  if (changing) return;
+  const server = await serverMarks();
+  if (!server || changing) return;
+  const local = readLocalMarks();
+  const next = keepLocalProjects(server, local);
+  if (JSON.stringify(next) !== JSON.stringify(local)) storeLocalMarks(next);
+}
+
+/** One change: shown here at once, then made on the account's latest copy and sent; the page shows that result. */
+export function changeMarks(change: (m: ChatMarks) => ChatMarks): ChatMarks {
+  const shown = change(readLocalMarks());
+  storeLocalMarks(shown);
+  changing++;
+  chain = chain
+    .then(async () => {
+      const server = await serverMarks();
+      const next = server ? change(keepLocalProjects(server, readLocalMarks())) : readLocalMarks();
+      storeLocalMarks(next);
+      await apiFetch(URL, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ chatMarks: next }) }).catch(() => undefined);
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      changing--;
+    });
+  return shown;
+}
