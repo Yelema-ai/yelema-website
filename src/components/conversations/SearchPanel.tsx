@@ -1,5 +1,6 @@
 "use client";
 
+import { renamed } from "@/lib/expert-renames";
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { FileText, Folder, Lock, Search } from "lucide-react";
@@ -110,7 +111,7 @@ export function SearchPanel() {
                     )}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-semibold text-ink">
-                        <Highlight text={c.session.routine ?? (c.session.title || "Nouvelle conversation")} needle={needle} />
+                        <Highlight text={renamed(c.session.routine ?? (c.session.title || "Nouvelle conversation"))} needle={needle} />
                       </span>
                       <span className="block truncate text-xs text-ink-3">{c.expert ? c.expert.displayName : "Chat d’entreprise"}</span>
                     </span>
