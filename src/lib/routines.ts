@@ -486,3 +486,17 @@ export function isUpkeep(r: Pick<Routine, "name" | "task">): boolean {
   const task = r.task.replace(/^Tu es [^.\n]+\.\s*/, "").trim();
   return UPKEEP.some((re) => re.test(task));
 }
+
+/**
+ * One row per routine: its latest run (Leslie, 11/12 : « La routine perso de Leslie » made 18 rows since 3 h).
+ * Earlier runs stay in Updates, « Non lues » and the routine's history; a background task keeps its own rows.
+ */
+export function latestRunPerRoutine<T extends { routine?: string | null; background?: boolean; last_active: number }>(rows: readonly T[]): T[] {
+  const newest = new Map<string, T>();
+  for (const r of rows) {
+    if (!r.routine || r.background) continue;
+    const seen = newest.get(r.routine);
+    if (!seen || r.last_active > seen.last_active) newest.set(r.routine, r);
+  }
+  return rows.filter((r) => !r.routine || r.background || newest.get(r.routine) === r);
+}

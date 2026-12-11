@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deliveryLabel, isMemoryRun, isRunTitle, isUpkeep, runTitle, nextRunChip, nextRunLabel, runDayLabel, scheduleLabel, isRoutineRun, isRunOf, isSilentRun, routineOfSession, routinePlainText, routineRunText, runOutcome, cronFor, cronParts, RECURRENCES, recurrenceOf } from "./routines.ts";
+import { deliveryLabel, isMemoryRun, isRunTitle, latestRunPerRoutine, isUpkeep, runTitle, nextRunChip, nextRunLabel, runDayLabel, scheduleLabel, isRoutineRun, isRunOf, isSilentRun, routineOfSession, routinePlainText, routineRunText, runOutcome, cronFor, cronParts, RECURRENCES, recurrenceOf } from "./routines.ts";
 
 const sp = (s: string) => s.replace(/\u00a0/g, " ");
 
@@ -182,4 +182,16 @@ test("passage de routine : commande de compétence devant le préambule, heure, 
 test("ce que demande un passage, sans « Tu es … » (Leslie, 11/12)", () => {
   const pre = "/messages-de-routine [IMPORTANT: You are running as a scheduled cron job. x] [CURRENT RUN TIME: Friday] ";
   assert.equal(routinePlainText(`${pre}Tu es Djénéba. Il est 8 h : liste les échéances des 7 prochains jours.`), "Il est 8 h : liste les échéances des 7 prochains jours.");
+});
+
+test("une ligne par routine dans « Routines » : son dernier passage (Leslie, 11/12)", () => {
+  const rows = [
+    { id: "a", routine: "Perso", last_active: 3 },
+    { id: "b", routine: "Perso", last_active: 5 },
+    { id: "c", routine: null, last_active: 4 },
+    { id: "d", routine: "Veille", last_active: 1 },
+    { id: "e", routine: "Tâche", background: true, last_active: 2 },
+    { id: "f", routine: "Tâche", background: true, last_active: 6 },
+  ];
+  assert.deepEqual(latestRunPerRoutine(rows).map((r) => r.id), ["b", "c", "d", "e", "f"]);
 });
