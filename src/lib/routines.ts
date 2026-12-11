@@ -83,16 +83,45 @@ export function nameFrom(task: string): string {
 // after any skill it loads, before the routine's text.
 const RUN_PREAMBLE = "[IMPORTANT: You are running as a scheduled cron job.";
 
+// A run's opening, even cut short in a conversation's preview: the skills it loads as commands
+// (« /messages-de-routine ») then Hermes's preamble (Leslie, 11/12 : « /messages-de-routine [IMPORTANT: You are
+// running as a scheduled cron job. » shown on top of every run, and those runs in « Tout »).
+const RUN_OPENING = /^(?:\/[\w-]+\s+)*\[IMPORTANT:/;
+
 export function isRoutineRun(content: string): boolean {
-  return content.includes(RUN_PREAMBLE);
+  return content.includes(RUN_PREAMBLE) || RUN_OPENING.test(content.trimStart());
 }
 
-// The routine's own instructions, without Hermes's preamble nor the skills loaded before it.
+/** Where the bracket opened at `from` closes (brackets inside it counted), or -1. */
+function closingBracket(text: string, from: number): number {
+  let depth = 0;
+  for (let i = from; i < text.length; i++) {
+    if (text[i] === "[") depth++;
+    else if (text[i] === "]" && --depth === 0) return i;
+  }
+  return -1;
+}
+
+// The routine's own instructions, without Hermes's preamble nor the skills loaded before it. After the preamble
+// Hermes may add the run's time (« [CURRENT RUN TIME: …] ») and the previous run's output (« ## Your previous run's
+// output », in a fenced block), separated by blank lines or by a single space.
 export function routineRunText(content: string): string {
-  const start = content.indexOf(RUN_PREAMBLE);
+  const start = content.indexOf("[IMPORTANT: You are running");
   if (start < 0) return content;
-  const end = content.indexOf("]\n\n", start);
-  return end < 0 ? content : content.slice(end + 3).trim();
+  const end = closingBracket(content, start);
+  if (end < 0) return content;
+  let rest = content.slice(end + 1).trimStart();
+  for (;;) {
+    if (rest.startsWith("[CURRENT RUN TIME:")) {
+      const e = rest.indexOf("]");
+      rest = e < 0 ? "" : rest.slice(e + 1).trimStart();
+    } else if (rest.startsWith("## Your previous run")) {
+      const open = rest.indexOf("```");
+      const close = open < 0 ? -1 : rest.indexOf("```", open + 3);
+      rest = close < 0 ? "" : rest.slice(close + 3).trimStart();
+    } else break;
+  }
+  return rest.trim();
 }
 
 // What a run was asked, for the member to read: the routine's task in plain words. Commands, paths,
@@ -110,7 +139,8 @@ export function routinePlainText(content: string): string | null {
     .split(/\n+/)
     .flatMap((line) => line.replace(/^[-*\d.)\s]+/, "").split(/(?<=[.!?])\s+/))
     .map((s) => s.trim())
-    .filter((s) => s.length > 2 && !TECHNICAL.test(s));
+    // « Tu es Djénéba. » says who answers, not what the routine does.
+    .filter((s) => s.length > 2 && !TECHNICAL.test(s) && !/^tu es\b/i.test(s));
   return sentences.length ? sentences.slice(0, MAX_SENTENCES).join(" ") : null;
 }
 
@@ -147,11 +177,30 @@ export const SILENT_RUN_LABEL = "Rien à signaler : la routine n’a rien envoy�
 
 // Hermes names a run's conversation "<routine name> · Oct 16 09:00" and its id "cron_<routine>_<time>".
 const RUN_TITLE_DATE = / · [A-Z][a-z]{2} \d{1,2} \d{2}:\d{2}( #\d+)?$/;
+// The same title as the member reads it (`runTitle`): « Échéances à 7 jours, 11 déc. 8 h 01 ».
+const FR_RUN_DATE = /, \d{1,2} (?:janv|févr|mars|avr|mai|juin|juil|août|sept|oct|nov|déc)\.? \d{1,2} h(?: \d{2})?$/;
+const MONTHS_EN = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS_FR = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
 
 /** Whether a title is the one Hermes gives a run (« <routine> · Dec 5 09:30 ») or its preamble, not words of its own. */
 export function isRunTitle(title: string | null | undefined): boolean {
   const t = (title ?? "").trim();
-  return !t || RUN_TITLE_DATE.test(t) || t.startsWith("[IMPORTANT:");
+  return !t || RUN_TITLE_DATE.test(t) || FR_RUN_DATE.test(t) || isRoutineRun(t);
+}
+
+// The Expert's first name a pack puts after a routine's name (« Brief du matin (Djénéba) »): never shown, the
+// routine is already in that Expert's space (Leslie, 10/12). A name in capitals (« (ALMA) ») is the client's own.
+const EXPERT_SUFFIX = /\s+\(\p{Lu}\p{Ll}+\)$/u;
+
+/** A run's title in French, without the Expert's name: « Échéances à 7 jours, 11 déc. 8 h 01 » (Leslie, 11/12). */
+export function runTitle(title: string): string | null {
+  const m = / · ([A-Z][a-z]{2}) (\d{1,2}) (\d{2}):(\d{2})( #\d+)?$/.exec(title.trim());
+  if (!m) return null;
+  const name = title.trim().slice(0, m.index).replace(EXPERT_SUFFIX, "").trim();
+  const month = MONTHS_FR[MONTHS_EN.indexOf(m[1])];
+  if (!name || !month) return null;
+  const minutes = m[4] === "00" ? "" : ` ${m[4]}`;
+  return `${name}, ${Number(m[2])} ${month} ${Number(m[3])} h${minutes}`;
 }
 
 export interface SessionHint {
@@ -163,11 +212,13 @@ export interface SessionHint {
 // The routine a conversation is a run of, by name, or null for a conversation a person started.
 export function routineOfSession({ id, title, preview }: SessionHint): string | null {
   const t = (title ?? "").trim();
-  // Hermes may also title a run with its own preamble, the preview then starting with a skill it loaded.
-  if (!id.startsWith("cron_") && !isRoutineRun(preview ?? "") && !t.startsWith("[IMPORTANT: You are running as a scheduled cron job") && !(RUN_TITLE_DATE.test(t) && (preview ?? "").startsWith("[IMPORTANT:"))) {
+  // Hermes may also title a run with its own preamble, the preview then starting with a skill it loaded. A title
+  // « <routine> · Dec 11 06:46 » without a preview is a run's (a listing may carry none); with the preview of a
+  // person's own words, it is theirs.
+  if (!id.startsWith("cron_") && !isRoutineRun(preview ?? "") && !isRoutineRun(t) && !(RUN_TITLE_DATE.test(t) && !preview)) {
     return null;
   }
-  return (t.startsWith("[IMPORTANT:") ? "" : t.replace(RUN_TITLE_DATE, "").trim()) || "Routine";
+  return (isRoutineRun(t) || t.startsWith("/") ? "" : t.replace(RUN_TITLE_DATE, "").replace(EXPERT_SUFFIX, "").trim()) || "Routine";
 }
 
 // A memory routine works for the expert alone (« Routine de mémoire, silencieuse »): its runs are never

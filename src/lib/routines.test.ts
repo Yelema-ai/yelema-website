@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deliveryLabel, isMemoryRun, isUpkeep, nextRunChip, nextRunLabel, runDayLabel, scheduleLabel, isRoutineRun, isRunOf, isSilentRun, routineOfSession, routinePlainText, routineRunText, runOutcome, cronFor, cronParts, RECURRENCES, recurrenceOf } from "./routines.ts";
+import { deliveryLabel, isMemoryRun, isRunTitle, isUpkeep, runTitle, nextRunChip, nextRunLabel, runDayLabel, scheduleLabel, isRoutineRun, isRunOf, isSilentRun, routineOfSession, routinePlainText, routineRunText, runOutcome, cronFor, cronParts, RECURRENCES, recurrenceOf } from "./routines.ts";
 
 const sp = (s: string) => s.replace(/\u00a0/g, " ");
 
@@ -165,4 +165,21 @@ test("toutes les N minutes en mots, jamais l’expression brute", () => {
   assert.equal(scheduleLabel("1d"), "Tous les jours");
   assert.equal(scheduleLabel("every 0m"), "Horaire : every 0m");
   assert.match(scheduleLabel("*/15 8-18 * * 1-5"), /^Toutes les 15 minutes de 8\sh à 18\sh, du lundi au vendredi$/);
+});
+
+test("passage de routine : commande de compétence devant le préambule, heure, sortie précédente (Leslie, 11/12)", () => {
+  const pre = "[IMPORTANT: You are running as a scheduled cron job. DELIVERY: [x] fin.]";
+  assert.equal(routineRunText(`/messages-de-routine ${pre} [CURRENT RUN TIME: Friday, 2026-12-11 06:45 GMT (UTC+00:00)] Tu es Djénéba. Fais le point.`), "Tu es Djénéba. Fais le point.");
+  assert.equal(routineRunText(`${pre}\n\n[CURRENT RUN TIME: Friday]\n\n## Your previous run's output\nLa suite.\n\n\`\`\`\nancien\n\`\`\`\n\nRoutine autorisée.`), "Routine autorisée.");
+  assert.ok(isRoutineRun("/messages-de-routine [IMPORTANT: You are running as a sch"));
+  assert.equal(routineOfSession({ id: "local-1", title: "Brief du matin (Djénéba) · Dec 11 06:46", preview: null }), "Brief du matin");
+  assert.equal(routineOfSession({ id: "local-2", title: "/messages-de-routine", preview: "/messages-de-routine [IMPORTANT: You are runn" }), "Routine");
+  assert.equal(routineOfSession({ id: "local-3", title: "Devis Pharmacie", preview: "Bonjour" }), null);
+  assert.ok(isRunTitle("Échéances à 7 jours, 11 déc. 8 h 01"));
+  assert.equal(runTitle("Veille du jour · Dec 1 17:30"), "Veille du jour, 1 déc. 17 h 30");
+});
+
+test("ce que demande un passage, sans « Tu es … » (Leslie, 11/12)", () => {
+  const pre = "/messages-de-routine [IMPORTANT: You are running as a scheduled cron job. x] [CURRENT RUN TIME: Friday] ";
+  assert.equal(routinePlainText(`${pre}Tu es Djénéba. Il est 8 h : liste les échéances des 7 prochains jours.`), "Il est 8 h : liste les échéances des 7 prochains jours.");
 });

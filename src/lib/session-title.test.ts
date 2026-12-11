@@ -8,7 +8,7 @@ test("a conversation opened by a command is named in French", () => {
   assert.equal(sessionTitle(null, "/tableau"), "Tableau de bord");
   assert.equal(sessionTitle("/tableau #3", "Tableau de bord"), "Tableau de bord");
   assert.equal(sessionTitle("/onboarding", null), "Bien démarrer");
-  assert.equal(sessionTitle("Run rapport command #2", null), "Commande rapport");
+  assert.equal(sessionTitle("Run rapport command #2", null), null);
 });
 
 test("any other conversation keeps its title, else its first words", () => {
@@ -48,5 +48,12 @@ test("a title that says nothing (« Bot Chat ») gives way to the subject of the
   // A command is never the title: its French name, else the words after it.
   assert.equal(sessionTitle("Bot Chat", "/tableau"), "Tableau de bord");
   assert.equal(sessionTitle("New chat", "/brief Prosuma"), "Prosuma");
-  assert.equal(sessionTitle("Bot Chat", "/brief"), "Commande brief");
+  assert.equal(sessionTitle("Bot Chat", "/brief"), null);
+});
+
+test("jamais « Commande x » ; un passage de routine à son nom, en français (Leslie, 11/12)", () => {
+  assert.equal(sessionTitle("Run devis command #1", "/devis pour Pharmacie du Plateau"), "Préparer un devis");
+  assert.equal(sessionTitle("/messages-de-routine", "/messages-de-routine [IMPORTANT: You are running as a sch"), null);
+  assert.equal(sessionTitle("Échéances à 7 jours (Djénéba) · Dec 11 08:01", null), "Échéances à 7 jours, 11 déc. 8 h 01");
+  assert.equal(sessionTitle("Nouveaux e-mails alma@ (ALMA) · Dec 11 07:00", null), "Nouveaux e-mails alma@ (ALMA), 11 déc. 7 h");
 });
