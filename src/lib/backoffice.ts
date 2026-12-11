@@ -791,6 +791,8 @@ export const backoffice = {
   noelCard: (card: string, ip: string) => guestCall<unknown>(`/noel/cards/${encodeURIComponent(card)}`, { ip }),
   noelActivate: (card: string, ip: string) => guestCall<unknown>(`/noel/cards/${encodeURIComponent(card)}/activate`, { ip, method: "POST", body: {}, timeoutMs: 30_000 }),
   noelSession: (card: string, ip: string) => guestCall<BoOpenedSession>(`/noel/cards/${encodeURIComponent(card)}/session`, { ip, method: "POST" }),
+  // Le nom de l'entreprise, seul droit d'entrée d'une entreprise préparée par l'équipe Yelema (choix produit).
+  noelEnter: (company: string, ip: string) => guestCall<BoOpenedSession>("/noel/enter", { ip, method: "POST", body: { company } }),
   noelRegister: (body: Registration, ip: string) => guestCall<{ ok: true }>("/noel/register", { ip, method: "POST", body }),
   noelConfirm: (token: string, ip: string) => guestCall<unknown>("/noel/register/confirm", { ip, method: "POST", body: { token }, timeoutMs: 30_000 }),
   noelSignIn: (email: string, ip: string) => guestCall<{ ok: true }>("/noel/signin", { ip, method: "POST", body: { email } }),
