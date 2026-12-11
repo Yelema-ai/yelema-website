@@ -20,6 +20,19 @@ test("[SILENT] answers, alone or on their own line, never mid-sentence", () => {
   assert.equal(isSilentRun("  [silent] Rien de neuf"), true);
   assert.equal(isSilentRun("Rien de neuf aujourd’hui.\nNO_REPLY"), true);
   assert.equal(isSilentRun("Le mode [SILENT] est utile."), false);
+  // A run that only says it found nothing counts as a silent pass, but its message is still shown.
+  for (const nothing of ["Aucune nouvelle réunion terminée depuis mon dernier passage.", "Rien à signaler.", "Rien de neuf depuis 17 h 30.",
+    "Pas de nouvelle réunion avec une trace. Tout est déjà traité.", "**Aucune réunion** à traiter pour l’instant.", "RAS", "Tout est déjà traité."]) {
+    assert.equal(runOutcome(nothing), "silent", nothing);
+    assert.equal(isSilentRun(nothing), false, nothing);
+  }
+  for (const real of ["Aucune réunion n’a de compte rendu, mais le comité de 15 h a trois actions : 1. relancer Awa…" + " Détail du point. ".repeat(12),
+    "Compte rendu du comité de 15 h : trois actions à répartir.", "Rien de neuf côté prix, mais Hyper Lagune lance une promo : https://exemple.ci/promo",
+    "Aucune réponse de Konan depuis lundi : je propose de le relancer demain à 9 h. Je le fais ? Le devis expire vendredi et Prosuma attend notre prix. Dernier point : la facture 112 reste impayée.",
+    "Aucune réponse de Konan depuis lundi.", "Aucune nouvelle de Prosuma sur le devis.", "Pas de réunion demain : le comité est reporté à lundi.", "Pas de réunion demain : le comité est reporté à lundi, je préviens Awa ?",
+    "Pas de réunion demain, le comité est reporté.", "Rien à signaler sauf la facture 112 impayée.", "Aucune réunion à traiter mais Awa attend le devis."]) {
+    assert.equal(runOutcome(real), "sent", real.slice(0, 40));
+  }
   assert.equal(isSilentRun(""), false);
   assert.equal(runOutcome("[SILENT]"), "silent");
   assert.equal(runOutcome("Voici le point."), "sent");
@@ -69,6 +82,8 @@ test("upkeep routines are told apart from the work", () => {
   assert.equal(isUpkeep(r("Revision Memoire", "Note Yelema : les outils cités…")), true);
   assert.equal(isUpkeep(r("Relecture De Moi", "Note Yelema : les outils cités…")), true);
   assert.equal(isUpkeep(r("Balayage des connexions", "Tu es Mamadou. Il est 7 h : balaie tes connexions.")), true);
+  assert.equal(isUpkeep(r("Ce que j'ai repéré (Adjoua)", "Tu es Adjoua. C'est ton passage « Ce que j'ai repéré »…")), true);
+  assert.equal(isUpkeep(r("Ce que j’ai repéré", "…")), true);
   assert.equal(isUpkeep(r("Origin7 - synchro inscriptions", "Synchronise les inscriptions du formulaire vers le Google Sheet.")), true);
   assert.equal(isUpkeep(r("Bilan du mois", "Tu es Djénéba. Regarde d'abord la date : si … réponds exactement `[SILENT]`.")), false);
   assert.equal(isUpkeep(r("Point de fin de journée", "Tu es Djénéba. Il est 17 h : rends ton point de fin de journée.")), false);
@@ -100,7 +115,9 @@ test("schedules and the next run read as a French reader says them", () => {
   assert.equal(sp(scheduleLabel("0 9 1 1 *")), "Le 1er janvier à 9 h");
   assert.equal(sp(scheduleLabel("30 6 * 3,9 *")), "Chaque jour en mars et septembre à 6 h 30");
   assert.equal(sp(scheduleLabel("0 8 * * 2-4")), "Chaque semaine du mardi au jeudi à 8 h");
-  assert.equal(sp(scheduleLabel("*/5 * * * *")), "Horaire : */5 * * * *");
+  assert.equal(sp(scheduleLabel("*/5 * * * *")), "Toutes les 5 minutes");
+  // What still cannot be said in words keeps the raw schedule.
+  assert.equal(sp(scheduleLabel("5-10 * * * *")), "Horaire : 5-10 * * * *");
   const fri = Date.UTC(2026, 9, 30, 20, 43);
   assert.equal(sp(nextRunLabel(Date.UTC(2026, 9, 30, 21, 17), fri)), "aujourd’hui à 21 h 17");
   assert.equal(sp(nextRunLabel(Date.UTC(2026, 9, 31, 8, 0), fri)), "demain à 8 h");
@@ -134,4 +151,18 @@ test("every choice of the « Récurrent » list makes a schedule the instance ac
       assert.equal(recurrenceOf(cronParts(cron)!), r.label);
     }
   }
+});
+
+test("toutes les N minutes en mots, jamais l’expression brute", () => {
+  assert.equal(scheduleLabel("*/30 * * * *"), "Toutes les 30 minutes");
+  // A step cron cannot keep evenly stays raw.
+  for (const raw of ["*/0 * * * *", "*/45 * * * *", "*/90 * * * *"]) assert.equal(scheduleLabel(raw), `Horaire : ${raw}`);
+  // Interval routines as the engine stores them.
+  assert.equal(scheduleLabel("every 30m"), "Toutes les 30 minutes");
+  assert.equal(scheduleLabel("30m"), "Toutes les 30 minutes");
+  assert.equal(scheduleLabel("every 2h"), "Toutes les 2 heures");
+  assert.equal(scheduleLabel("every 60m"), "Toutes les heures");
+  assert.equal(scheduleLabel("1d"), "Tous les jours");
+  assert.equal(scheduleLabel("every 0m"), "Horaire : every 0m");
+  assert.match(scheduleLabel("*/15 8-18 * * 1-5"), /^Toutes les 15 minutes de 8\sh à 18\sh, du lundi au vendredi$/);
 });

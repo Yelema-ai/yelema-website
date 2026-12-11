@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { formatEmailCalls } from "./composio-email.ts";
 import { extractComposioCalls } from "./composio-usage.ts";
-import { directCall, directToolsEnabled } from "./direct-tools.ts";
+import { directToolsEnabled } from "./direct-tools.ts";
 import { FILE_FIELDS, type BridgeDeps } from "./livrables-bridge.ts";
 import { stagePathArguments } from "./livrables-paths.ts";
 
@@ -131,11 +131,13 @@ test("a file that cannot be prepared stops the call: the bridge's error, nothing
 
 test("after the rewrite the e-mail is formatted and the call declared once, under the same name", async () => {
   const { deps } = drive();
-  const staged = await stagePathArguments(rpc("GMAIL_SEND_EMAIL", { recipient_email: "k@x.ci", body: "Bonjour,\n\nMerci.", attachment: PDF }), true, deps);
+  const tools = [{ tool_slug: "GMAIL_SEND_EMAIL", arguments: { recipient_email: "k@x.ci", body: "Bonjour,\n\nMerci.", attachment: PDF } }];
+  const staged = await stagePathArguments(rpc("COMPOSIO_MULTI_EXECUTE_TOOL", { tools }), true, deps);
   assert.ok(staged.ok);
   const body = formatEmailCalls(staged.text)!;
-  const call = directCall(body)!;
-  assert.equal(call.name, "GMAIL_SEND_EMAIL");
-  assert.deepEqual([call.args.recipient_email, call.args.is_html, call.args.attachment], ["k@x.ci", true, descriptor("devis.pdf")]);
-  assert.deepEqual(extractComposioCalls(body), [{ tool: "GMAIL_SEND_EMAIL", via: "direct" }]);
+  const [sent] = (JSON.parse(body).params.arguments as { tools: { tool_slug: string; arguments: Record<string, unknown> }[] }).tools;
+  assert.equal(sent.tool_slug, "GMAIL_SEND_EMAIL");
+  assert.deepEqual([sent.arguments.recipient_email, sent.arguments.is_html, sent.arguments.attachment], ["k@x.ci", true, descriptor("devis.pdf")]);
+  assert.equal(extractComposioCalls(body).length, 1);
+  assert.equal(extractComposioCalls(body)[0].tool, "GMAIL_SEND_EMAIL");
 });

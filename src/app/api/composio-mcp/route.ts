@@ -1,14 +1,15 @@
 import { boundedBytes, tokenLimit } from "@/lib/instance-limits";
 import { randomUUID } from "node:crypto";
 import { after } from "next/server";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { instanceFetch } from "@/lib/agent37";
+import { rowOfHash, type TokenRow } from "@/lib/apps-instance";
 import { callerProfile, instanceBearer } from "@/lib/profile-token";
 import { profileTokenAccounts } from "@/lib/profile-token-server";
 import { asService } from "@/lib/service-call";
 import { backoffice, BackofficeError, type ComposioCallsDeclaration } from "@/lib/backoffice";
 import { composioUserId, hashAppsToken, listConnections, mintMcpSession, rawTools, stageFile, type McpSession } from "@/lib/composio";
 import { accountState, pinnedAccounts } from "@/lib/connection-accounts";
+import { condenseMetaTools } from "@/lib/composio-meta";
 import { addDirectTools, directCall, directTools, directToolsEnabled, runDirectCall, type DirectAccount, type DirectCall, type DirectOutcome, type DirectTool } from "@/lib/direct-tools";
 import { extractComposioCalls } from "@/lib/composio-usage";
 import { formatEmailCalls } from "@/lib/composio-email";
@@ -25,6 +26,7 @@ import {
 import { stagePathArguments } from "@/lib/livrables-paths";
 import { memo } from "@/lib/memo";
 import { backofficeUrl, directToolsFlag } from "@/lib/runtime-config";
+import { serverTiming } from "@/lib/server-timing";
 import { pinnedWorkspaceId } from "@/lib/tenant";
 import { TenantError } from "@/lib/tenant-resolver";
 
@@ -65,24 +67,6 @@ async function defaultPins(token: string, workspace: string, profile: string | n
     if (!(e instanceof BackofficeError && e.status === 404)) console.warn("[composio-mcp] default accounts unavailable:", e instanceof Error ? e.message : e);
     return {};
   }
-}
-
-type TokenRow = { agent37_id: string; workspace_id: string; owner_user_id: string | null };
-// The instance an apps token belongs to: kept a minute (an unknown token 10 s), a database outage never kept.
-const tokenRows = memo<TokenRow | null>({ ttlMs: 60_000, ttlOf: (row) => (row ? 60_000 : 10_000), maxEntries: 2000, maxFlightMs: 15_000 });
-class LookupDown extends Error {}
-
-// By the hash alone: for a profile token this finds the instance and proves nothing (see `handle`).
-function rowOfHash(hash: string): Promise<TokenRow | null> {
-  return tokenRows.get(hash, async () => {
-    const { data, error } = await createAdminClient()
-      .from("agents")
-      .select("agent37_id, workspace_id, owner_user_id")
-      .eq("apps_token_hash", hash)
-      .maybeSingle<TokenRow>();
-    if (error) throw new LookupDown(error.message);
-    return data ?? null;
-  });
 }
 
 // Upstream answers its headers once the tool has run; the body may then stream.
@@ -232,6 +216,9 @@ const MAX_REQUEST_BYTES = 8 * 1024 * 1024;
 const limit = tokenLimit(600);
 
 async function handle(request: Request): Promise<Response> {
+  const started = performance.now();
+  // Answered here without Composio: only this relay's own time.
+  const answered = () => ({ "cache-control": "no-store", "server-timing": serverTiming(performance.now() - started) });
   const token = /^Bearer\s+(.+)$/i.exec(request.headers.get("authorization") ?? "")?.[1]?.trim();
   if (!token) return errorJson(401, "missing bearer token");
   const wait = limit(token);
@@ -286,13 +273,13 @@ async function handle(request: Request): Promise<Response> {
     const answer = found
       ? await runBridgeCall(bridge.args, bridge.id, bridgeDeps(row.agent37_id))
       : bridgeAnswer(bridge.id, { ok: false, message: "Cet outil n'est pas disponible dans le chat d'entreprise." });
-    return Response.json(answer, { headers: { "cache-control": "no-store" } });
+    return Response.json(answer, { headers: answered() });
   }
   // Direct tools and path arguments go together: an expert's instance, nothing else.
   const wanted = !!found && !!text && directToolsEnabled(directToolsFlag());
   // A Livrables path given as a file argument is staged first; a file that cannot be: nothing is sent.
   const staged = text ? await stagePathArguments(text, wanted, bridgeDeps(row.agent37_id)) : null;
-  if (staged && !staged.ok) return Response.json(staged.answer, { headers: { "cache-control": "no-store" } });
+  if (staged && !staged.ok) return Response.json(staged.answer, { headers: answered() });
   const sent = staged?.text ?? text;
   // An e-mail sent through the client's Gmail or Outlook leaves formatted, never as raw text.
   const formatted = sent ? formatEmailCalls(sent) : null;
@@ -306,10 +293,12 @@ async function handle(request: Request): Promise<Response> {
     const outcome = await runDirect(userId, pins, call, tool, (await own).accounts);
     if (outcome.executed) declareCalls(token, row, body, outcome.httpStatus);
     else console.warn(`[composio-mcp] ${row.agent37_id}: direct ${call.name} refused before execution`);
-    return Response.json(outcome.answer, { headers: { "cache-control": "no-store" } });
+    return Response.json(outcome.answer, { headers: answered() });
   }
   try {
-    let upstream = await forward(await getSession(userId, pins), request, body);
+    const session = await getSession(userId, pins);
+    const forwarding = performance.now();
+    let upstream = await forward(session, request, body);
     if (upstream.status === 404 || upstream.status === 401) {
       sessions.drop(sessionKey(userId, pins));
       upstream = await forward(await getSession(userId, pins), request, body);
@@ -318,7 +307,7 @@ async function handle(request: Request): Promise<Response> {
     declareCalls(token, row, body, upstream.status);
     if (upstream.status >= 300 && upstream.status < 400) return errorJson(502, "upstream redirect refused");
 
-    const headers = new Headers();
+    const headers = new Headers({ "server-timing": serverTiming(forwarding - started, performance.now() - forwarding) });
     for (const name of FORWARD_RESPONSE_HEADERS) {
       const value = upstream.headers.get(name);
       if (value) headers.set(name, value);
@@ -328,7 +317,7 @@ async function handle(request: Request): Promise<Response> {
     // The tool list gets the bridge (an expert's instance only): read whole, it is a short answer.
     if (found && upstream.ok && isToolsList(text)) {
       const contentType = upstream.headers.get("content-type");
-      const listed = addBridgeTool(await upstream.text(), contentType, wanted);
+      const listed = addBridgeTool(condenseMetaTools(await upstream.text(), contentType), contentType, wanted);
       return new Response(own ? addDirectTools(listed, contentType, (await own).tools) : listed, { status: upstream.status, headers });
     }
     return new Response(upstream.body, { status: upstream.status, headers });

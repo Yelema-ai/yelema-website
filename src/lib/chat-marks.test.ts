@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { NO_MARKS, arrange, parseMarks, setMark } from "./chat-marks.ts";
+import { NO_MARKS, addProject, arrange, arrangeWithProjects, editProject, keepLocalProjects, movePinned, parseMarks, placeIn, removeProject, setMark } from "./chat-marks.ts";
 
 test("pinning and archiving exclude each other", () => {
   let m = setMark(NO_MARKS, "a", "pinned", true);
@@ -24,4 +24,67 @@ test("a broken storage reads as no marks", () => {
   assert.deepEqual(parseMarks("{"), NO_MARKS);
   assert.deepEqual(parseMarks(null), NO_MARKS);
   assert.deepEqual(parseMarks('{"pinned":["x",3]}'), { pinned: ["x"], archived: [] });
+});
+
+test("a project groups an expert's conversations, out of the pinned and the dates", () => {
+  const space = "i1|unifood__djeneba";
+  let m = setMark(NO_MARKS, `${space}|b`, "pinned", true);
+  m = setMark(m, `${space}|c`, "pinned", true);
+  const made = addProject(m, space, "  SACRI  ", "p1")!;
+  assert.equal(made.project.name, "SACRI");
+  m = placeIn(made.marks, `${space}|c`, "p1");
+  m = placeIn(m, `${space}|a`, "p1");
+  const keys = ["a", "b", "c", "d"].map((k) => `${space}|${k}`);
+  const { projects, pinned, rest } = arrangeWithProjects(keys, (k) => k, m, space);
+  assert.deepEqual(projects.map((p) => p.items), [[`${space}|c`, `${space}|a`]]);
+  assert.deepEqual(pinned, [`${space}|b`]);
+  assert.deepEqual(rest, [`${space}|d`]);
+  // Another expert's rail does not see the project.
+  assert.equal(arrangeWithProjects(keys, (k) => k, m, "i1|unifood__fatima").projects.length, 0);
+});
+
+test("pinning keeps the projects; removing a project frees its conversations", () => {
+  const made = addProject(NO_MARKS, "s", "Réunions", "p1")!;
+  let m = placeIn(made.marks, "s|a", "p1");
+  m = setMark(m, "s|a", "pinned", true);
+  assert.equal(m.inProject?.["s|a"], "p1");
+  assert.equal(m.projects?.length, 1);
+  m = removeProject(m, "p1");
+  assert.deepEqual(m.projects, []);
+  assert.deepEqual(m.inProject, {});
+  assert.deepEqual(m.pinned, ["s|a"]);
+});
+
+test("project names, colours and the stored copy are checked", () => {
+  assert.equal(addProject(NO_MARKS, "s", "   ", "p1"), null);
+  const a = addProject(NO_MARKS, "s", "A", "p1")!;
+  const b = addProject(a.marks, "s", "B", "p2")!;
+  assert.notEqual(a.project.color, b.project.color);
+  const m = editProject(b.marks, "p1", { name: "", color: "#000000" });
+  assert.equal(m.projects?.[0].name, "A");
+  assert.equal(m.projects?.[0].color, a.project.color);
+  const parsed = parseMarks(JSON.stringify({ pinned: [], archived: [], projects: [{ id: "p1", name: "X", color: "red", space: "s" }, { id: 3 }], inProject: { "s|a": "p1", "s|b": "gone" } }));
+  assert.equal(parsed.projects?.length, 1);
+  assert.equal(parsed.projects?.[0].color, "#E4765A");
+  assert.deepEqual(parsed.inProject, { "s|a": "p1" });
+  assert.equal(placeIn(parsed, "s|c", "gone").inProject?.["s|c"], undefined);
+});
+
+test("a server copy without projects keeps the browser's", () => {
+  const local = placeIn(addProject(NO_MARKS, "s", "A", "p1")!.marks, "s|a", "p1");
+  const server = { pinned: ["s|z"], archived: [] };
+  assert.deepEqual(keepLocalProjects(server, local), { pinned: ["s|z"], archived: [], projects: local.projects, inProject: local.inProject });
+  assert.deepEqual(keepLocalProjects({ ...server, projects: [] }, local).projects, []);
+});
+
+test("movePinned: a dragged pin moves among the shown ones, the others keep their slot", () => {
+  // x1 belongs to another expert, h is hidden in a project: neither moves.
+  const marks = { ...NO_MARKS, pinned: ["a", "x1", "b", "h", "c", "d"] };
+  const shown = ["a", "b", "c", "d"];
+  assert.deepEqual(movePinned(marks, shown, "d", "a").pinned, ["d", "x1", "a", "h", "b", "c"]);
+  assert.deepEqual(movePinned(marks, shown, "a", "c").pinned, ["b", "x1", "c", "h", "a", "d"]);
+  const rows = arrange(["a", "b", "c", "d"], (r) => r, movePinned(marks, shown, "b", "d"));
+  assert.deepEqual(rows.pinned, ["a", "c", "d", "b"]);
+  assert.equal(movePinned(marks, shown, "a", "a"), marks);
+  assert.equal(movePinned(marks, shown, "zz", "a"), marks);
 });

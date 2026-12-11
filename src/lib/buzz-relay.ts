@@ -189,7 +189,8 @@ const tag = (e: Event, name: string): string | undefined => e.tags.find((t) => t
 
 export interface Conversation { id: string; name: string; members: string[] }
 /** `root`: the event's NIP-10 `root` marker, null when absent (a reply-only message: see threadRoot). */
-export interface Message { id: string; author: string; text: string; at: number; replyTo: string | null; root: string | null; mentions: string[] }
+/** `expert`: an answer the app relayed for an Expert (salon-runs), shown from that Expert's key; null otherwise. */
+export interface Message { id: string; author: string; text: string; at: number; replyTo: string | null; root: string | null; mentions: string[]; expert?: string | null }
 
 /** The channels (salons and direct messages) the key belongs to, with their name and members. */
 export async function conversations(c: BuzzConnection, me: string): Promise<Conversation[]> {
@@ -214,6 +215,7 @@ export const toMessage = (e: Event): Message => ({
   replyTo: marked(e, "reply"),
   root: marked(e, "root"),
   mentions: e.tags.filter((t) => t[0] === "p" && typeof t[1] === "string").map((t) => t[1] as string),
+  expert: tag(e, "expert") ?? null,
 });
 
 /** Oldest first; at the same second, a message before the replies to it. */
@@ -287,9 +289,10 @@ export async function relayRoot(c: Pick<BuzzConnection, "query">, channel: strin
   return id;
 }
 
-export async function sendMessage(c: Relay, channel: string, text: string, replyTo: Target | null, mentions: string[] = [], thread: readonly Message[] = []) {
+/** `extra`: more tags (salon-runs: the request the app runs, the Expert an answer is relayed for). */
+export async function sendMessage(c: Relay, channel: string, text: string, replyTo: Target | null, mentions: string[] = [], thread: readonly Message[] = [], extra: string[][] = []) {
   const publish = (root?: string) =>
-    c.publish({ kind: 9, created_at: now(), tags: [["h", channel], ...(replyTo ? replyTags(replyTo, thread, root) : []), ...mentions.map((k) => ["p", k])], content: text });
+    c.publish({ kind: 9, created_at: now(), tags: [["h", channel], ...(replyTo ? replyTags(replyTo, thread, root) : []), ...mentions.map((k) => ["p", k]), ...extra], content: text });
   const r = await publish();
   if (r.ok || !replyTo || !ROOT_MISMATCH.test(r.message)) return r;
   // The loaded thread missed an ancestor: ask the relay once for the real root.

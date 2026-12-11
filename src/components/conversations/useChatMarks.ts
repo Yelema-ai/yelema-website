@@ -27,5 +27,13 @@ export function useChatMarks() {
     pushPrefs({ chatMarks: next });
   }, []);
 
-  return { marks, mark };
+  // Any other change (projects): computed from the stored copy, kept here and sent to the back office.
+  const update = useCallback((change: (m: ChatMarks) => ChatMarks) => {
+    const next = change(readLocalMarks());
+    storeLocalMarks(next);
+    setMarks(next);
+    pushPrefs({ chatMarks: next });
+  }, []);
+
+  return { marks, mark, update };
 }

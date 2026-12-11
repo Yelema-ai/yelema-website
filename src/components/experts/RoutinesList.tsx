@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { ChevronDown, Loader2, Paperclip, Repeat, Sparkles, Wrench } from "lucide-react";
+import { ChevronDown, Loader2, Paperclip, Repeat, Send, Sparkles, Wrench } from "lucide-react";
 import { relativeFr } from "@/lib/fr-dates";
+import { grantLine } from "@/lib/routine-sends";
 import { deliveryLabel, isUpkeep, nextRunChip, runDayLabel, scheduleLabel, type Routine } from "@/lib/routines";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -96,6 +97,22 @@ export function RoutinesList({ routines, expertName, ...act }: { routines: Routi
     return text && <span className="max-w-full rounded-lg bg-soft px-2 py-0.5 text-[11.5px] font-medium text-ink-2 sm:truncate sm:rounded-full">{text}</span>;
   };
 
+  // Its agreement to send on its own: the line opens the question again (change or withdraw it).
+  const sends = (r: Routine) => {
+    const g = act.grants?.[r.id];
+    if (!g || !act.onSends) return null;
+    return (
+      <button
+        type="button"
+        onClick={() => act.onSends?.(r)}
+        className="mt-1.5 inline-flex max-w-full items-center gap-1.5 rounded-lg bg-tint px-2 py-0.5 text-left text-[12px] font-medium text-brand-ink"
+      >
+        <Send className="size-3 shrink-0" />
+        <span className="min-w-0 sm:truncate">{grantLine(g)}</span>
+      </button>
+    );
+  };
+
   return (
     <div className="mt-5">
       {chosen.length > 0 && (
@@ -147,6 +164,7 @@ export function RoutinesList({ routines, expertName, ...act }: { routines: Routi
                       {r.lastRunAt && !Number.isNaN(Date.parse(r.lastRunAt)) ? `Dernière fois ${runDayLabel(Date.parse(r.lastRunAt))}. ` : "Jamais lancée. "}
                       {deliveryLabel(r.deliver).text}.
                     </p>
+                    {sends(r)}
                   </div>
                   <span className="max-sm:hidden">{voir(r)}</span>
                   <Switch on={r.enabled} label={`${r.enabled ? "Mettre en pause" : "Activer"} ${r.name}`} disabled={busy} onChange={() => act.onToggle(r, !r.enabled)} />

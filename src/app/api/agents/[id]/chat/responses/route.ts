@@ -30,6 +30,8 @@ interface ResponsesBody {
   model?: string | null;
   provider?: string | null;
   reasoning_effort?: string | null;
+  /** Model picked in the menu for this turn: the worker keeps it as is (yelema-hermes A1). */
+  yelemaModelExplicit?: boolean;
   files?: string[];
   // Sent again after a cut, the same key makes the gateway join the turn it already started.
   client_message_id?: string;
@@ -72,6 +74,7 @@ export async function POST(request: Request, { params }: Ctx) {
     if (body.model) {
       payload.model = body.model;
       if (body.provider) payload.provider = body.provider;
+      if (body.yelemaModelExplicit === true) payload.yelemaModelExplicit = true;
     }
     if (body.reasoning_effort) payload.reasoning_effort = body.reasoning_effort;
     if (files.length) payload.files = files;

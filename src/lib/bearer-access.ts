@@ -1,5 +1,5 @@
 // The mobile app reads its instance here with the back office's access token in `Authorization: Bearer`,
-// no cookie. Only these routes (reads, and the chat's writes), and only without a session cookie; the token is checked against the
+// no cookie. Only these routes, and only without a session cookie; the token is checked against the
 // project's keys first, then goes down the cookie's own path (same access checks). Pure, so it is tested.
 // Contract: docs/plans/mobile-par-la-passerelle.md.
 import type { VerifiedClaims } from "./jwt.ts";
@@ -19,8 +19,32 @@ const BUZZ_WRITE = /^\/api\/buzz\/(devices|salons|sent)$/;
 // A file over 4 MB from the phone, in parts (lib/upload-parts.ts): started, each part, then where it goes.
 const UPLOAD_WRITE = new RegExp(`^\\/api\\/uploads(\\/${ID}\\/(parts\\/\\d{1,2}|complete))?$`);
 
+// Renaming or deleting a conversation from the phone, as the web's « … » menu does. Only one session, never the list.
+const SESSION_EDIT = new RegExp(`${AGENT}chat\\/sessions\\/${ID}$`);
+// The sends an Expert parked because nobody answered its card in time: the phone reads them and answers one, as the
+// web's « Envoi en attente de votre accord » card.
+const PENDING_SENDS = new RegExp(`${AGENT}chat\\/pending-approvals$`);
+const PENDING_SEND = new RegExp(`${AGENT}chat\\/pending-approvals\\/[0-9a-f]{16}$`);
+// An Expert's routines: the phone lists them and turns one on or off, never edits nor deletes (the route refuses
+// an edit carrying BEARER_HEADER).
+const ROUTINES = new RegExp(`${AGENT}routines$`);
+const ROUTINE = new RegExp(`${AGENT}routines\\/${ID}$`);
+
+/** Set by the proxy on a request it let in with the phone's token; a route narrows what such a request may do. */
+export const BEARER_HEADER = "x-yelema-bearer";
+
+/** A routine PATCH: the phone's token may only flip `enabled`; a cookie session may also edit. */
+export const routinePatchAllowed = (headers: Headers, body: object): boolean =>
+  !headers.has(BEARER_HEADER) || typeof (body as { enabled?: unknown }).enabled === "boolean";
+
 export const bearerRoute = (method: string, pathname: string): boolean =>
-  ((method === "GET" || method === "HEAD") && (READ.test(pathname) || BUZZ_READ.test(pathname))) || (method === "POST" && (WRITE.test(pathname) || BUZZ_WRITE.test(pathname) || UPLOAD_WRITE.test(pathname)));
+  ((method === "GET" || method === "HEAD") && (READ.test(pathname) || BUZZ_READ.test(pathname))) ||
+  (method === "POST" && (WRITE.test(pathname) || BUZZ_WRITE.test(pathname) || UPLOAD_WRITE.test(pathname))) ||
+  ((method === "PATCH" || method === "DELETE") && SESSION_EDIT.test(pathname)) ||
+  ((method === "GET" || method === "HEAD") && PENDING_SENDS.test(pathname)) ||
+  (method === "POST" && PENDING_SEND.test(pathname)) ||
+  ((method === "GET" || method === "HEAD") && ROUTINES.test(pathname)) ||
+  (method === "PATCH" && ROUTINE.test(pathname));
 
 export interface BearerRequest {
   method: string;

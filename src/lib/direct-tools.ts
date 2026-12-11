@@ -8,16 +8,16 @@ import { memo } from "./memo.ts";
 
 type Json = Record<string, unknown>;
 
-/** Everyday actions per toolkit; under the ceiling the last of a list is dropped first, so a send comes before a second read. A slug Composio does not know is skipped. */
+/** Everyday reads per toolkit, under their real slug; a write goes through COMPOSIO_SEARCH_TOOLS (≈ 15 000 car. saved on
+ * every call, writes were rare and wait for the person's approval anyway). Under the ceiling the last of a list goes first. */
 export const DIRECT_CATALOGUE: Readonly<Record<string, readonly string[]>> = {
-  gmail: ["GMAIL_FETCH_EMAILS", "GMAIL_SEND_EMAIL", "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID", "GMAIL_CREATE_EMAIL_DRAFT", "GMAIL_REPLY_TO_THREAD"],
-  googlecalendar: ["GOOGLECALENDAR_EVENTS_LIST", "GOOGLECALENDAR_CREATE_EVENT"],
-  googledrive: ["GOOGLEDRIVE_FIND_FILE", "GOOGLEDRIVE_UPLOAD_FILE", "GOOGLEDRIVE_DOWNLOAD_FILE"],
-  googlesheets: ["GOOGLESHEETS_BATCH_GET", "GOOGLESHEETS_VALUES_UPDATE"],
-  outlook: ["OUTLOOK_LIST_MESSAGES", "OUTLOOK_SEND_EMAIL", "OUTLOOK_CREATE_DRAFT", "OUTLOOK_REPLY_EMAIL"],
+  gmail: ["GMAIL_FETCH_EMAILS", "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID"],
+  googlecalendar: ["GOOGLECALENDAR_EVENTS_LIST"],
+  googledrive: ["GOOGLEDRIVE_FIND_FILE", "GOOGLEDRIVE_DOWNLOAD_FILE"],
+  googlesheets: ["GOOGLESHEETS_BATCH_GET"],
+  outlook: ["OUTLOOK_LIST_MESSAGES"],
   notion: ["NOTION_SEARCH_NOTION_PAGE", "NOTION_QUERY_DATABASE_WITH_FILTER"],
-  slack: ["SLACK_CHAT_POST_MESSAGE", "SLACK_LIST_CHANNELS"],
-  hubspot: ["HUBSPOT_CREATE_CONTACT"],
+  slack: ["SLACK_LIST_CHANNELS"],
 };
 
 const CATALOGUED: ReadonlySet<string> = new Set(Object.values(DIRECT_CATALOGUE).flat());
@@ -26,40 +26,21 @@ const CATALOGUED: ReadonlySet<string> = new Set(Object.values(DIRECT_CATALOGUE).
 export const DIRECT_READS: Readonly<Record<string, boolean>> = {
   GMAIL_FETCH_EMAILS: true,
   GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID: true,
-  GMAIL_SEND_EMAIL: false,
-  GMAIL_CREATE_EMAIL_DRAFT: false,
-  GMAIL_REPLY_TO_THREAD: false,
   GOOGLECALENDAR_EVENTS_LIST: true,
-  GOOGLECALENDAR_CREATE_EVENT: false,
   GOOGLEDRIVE_FIND_FILE: true,
   GOOGLEDRIVE_DOWNLOAD_FILE: true,
-  GOOGLEDRIVE_UPLOAD_FILE: false,
   GOOGLESHEETS_BATCH_GET: true,
-  GOOGLESHEETS_VALUES_UPDATE: false,
   OUTLOOK_LIST_MESSAGES: true,
-  OUTLOOK_SEND_EMAIL: false,
-  OUTLOOK_CREATE_DRAFT: false,
-  OUTLOOK_REPLY_EMAIL: false,
   NOTION_SEARCH_NOTION_PAGE: true,
   NOTION_QUERY_DATABASE_WITH_FILTER: true,
   SLACK_LIST_CHANNELS: true,
-  SLACK_CHAT_POST_MESSAGE: false,
-  HUBSPOT_CREATE_CONTACT: false,
 };
 
-/** Arguments a write cannot do without though Composio calls them optional: never trimmed. */
-export const ESSENTIAL_ARGUMENTS: Readonly<Record<string, readonly string[]>> = {
-  GMAIL_SEND_EMAIL: ["recipient_email", "subject", "body", "cc", "bcc"],
-  GMAIL_CREATE_EMAIL_DRAFT: ["recipient_email", "subject", "body", "cc", "bcc"],
-  GMAIL_REPLY_TO_THREAD: ["recipient_email", "message_body", "cc", "bcc"],
-  GOOGLECALENDAR_CREATE_EVENT: ["summary", "start_datetime", "end_datetime", "event_duration_hour", "event_duration_minutes", "timezone", "attendees", "description", "location", "calendar_id"],
-};
-
-/** Ceiling of the schemas added to one member's tool list (≈ 9 000 tokens): Gmail, Agenda, Drive, Sheets and Notion whole. */
-export const MAX_DIRECT_SCHEMA_CHARS = 36_000;
+/** Ceiling of the schemas added to one member's tool list (≈ 8 000 tokens): the reads of Gmail, Agenda, Drive, Sheets and Notion whole. */
+export const MAX_DIRECT_SCHEMA_CHARS = 20_000;
 const MAX_TOOL_CHARS = 3_000;
 const MAX_TOOL_DESCRIPTION = 300;
-const MAX_PROPERTY_DESCRIPTION = 160;
+const MAX_PROPERTY_DESCRIPTION = 90;
 const MAX_DEFAULT_CHARS = 40;
 const MAX_DEPTH = 8;
 
@@ -173,8 +154,8 @@ export function slimTool(raw: RawTool): DirectTool | null {
     inputSchema: { ...rest, type: "object", properties: { ...properties, account: ACCOUNT_PROPERTY } },
     ...(isReadOnly(raw.slug) ? { annotations: { readOnlyHint: true as const } } : {}),
   });
-  // Too heavy: optional properties go, last first; a required or essential one and the file argument never do.
-  const kept = new Set([...required, ...(Object.hasOwn(ESSENTIAL_ARGUMENTS, raw.slug) ? ESSENTIAL_ARGUMENTS[raw.slug] : [])]);
+  // Too heavy: optional properties go, last first; a required one and the file argument never do.
+  const kept = new Set(required);
   const optional = Object.keys(properties).filter((name) => !kept.has(name) && name !== fileField);
   let tool = build(false);
   while (JSON.stringify(tool).length > MAX_TOOL_CHARS && optional.length > 0) {

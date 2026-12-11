@@ -1,11 +1,15 @@
 "use client";
 
 import { isProposal, proposalLabel } from "@/lib/proposals";
+import { dig, inUpdates, isUpdates } from "@/lib/updates";
+import { UpdatesFeed, takeQueuedReply } from "./UpdatesFeed";
 import { AiNotice } from "@/components/chat/AiNotice";
 import { ApprovalAllowances } from "@/components/chat/ApprovalAllowances";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowRight, Loader2, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus } from "lucide-react";
+import { ArrowRight, ChevronRight, Folder, Loader2, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Sparkles } from "lucide-react";
+import { useChatMarks } from "@/components/conversations/useChatMarks";
+import { convKey } from "@/lib/activity";
 import { ComputerButton, ComputerDialog, ComputerMenuItem, ComputerPanel } from "@/components/experts/ExpertComputer";
 import { ExpertMoreMenu } from "@/components/experts/ExpertMoreMenu";
 import { DashboardProvider } from "@/components/experts/DashboardProvider";
@@ -96,16 +100,20 @@ export function ChatView({
     threadVersion,
     loadingSessions,
   } = useChatContext();
+  // Updates (?session=updates) is no Hermes conversation: the thread is empty, and a message written there starts a
+  // new conversation.
+  const updatesOpen = isUpdates(activeSessionId);
+  const threadId = updatesOpen ? null : activeSessionId;
   const { messages: thread, isStreaming, loadingHistory, refreshing, error, send, stop, killRun, unqueue, answerApproval, reload, sessionModel } = useChat({
     agentId,
     profile,
-    sessionId: activeSessionId,
+    sessionId: threadId,
     refreshToken: threadVersion,
     onSessionCreated,
     onActivity: bumpSession,
   });
 
-  const sends = usePendingSends({ agentId, profile, sessionId: activeSessionId, isStreaming, messages: thread, onThreadChanged: reload });
+  const sends = usePendingSends({ agentId, profile, sessionId: threadId, isStreaming, messages: thread, onThreadChanged: reload });
   // Le message d'ouverture d'un coffret n'est jamais montré ; sa conversation s'ouvre sur l'Expert.
   const messages = useMemo(() => coffretVisible(thread), [thread]);
   const coffret = useCoffretChat({ profile, empty: !loadingSessions && sessions.length === 0 && !activeSessionId && thread.length === 0 });
@@ -245,13 +253,33 @@ export function ChatView({
   }, []);
 
   // What the member posts always shows: sending goes back to the bottom of the thread.
+  // Writing in a proposal opened from a notification takes it up too: it joins the list, out of Updates.
+  const { marks, update: updateMarks } = useChatMarks();
   const post = useCallback<typeof send>((...args) => {
     stickRef.current = true;
     holdRef.current = null;
+    const open = threadId ? sessions.find((x) => x.session_id === threadId) : undefined;
+    if (open && inUpdates(open, convKey(agentId, profile, open.session_id), marks)) updateMarks((m) => dig(m, convKey(agentId, profile, open.session_id)));
     return send(...args);
-  }, [send]);
+  }, [send, threadId, sessions, marks, updateMarks, agentId, profile]);
 
-  const showWelcome = !loadingHistory && messages.length === 0;
+  // Updates reads from the top, newest first: never held at the bottom as a thread is.
+  useEffect(() => {
+    if (!updatesOpen) return;
+    stickRef.current = false;
+    holdRef.current = null;
+    const t = setTimeout(() => scrollRef.current?.scrollTo({ top: 0 }), 0);
+    return () => clearTimeout(t);
+  }, [updatesOpen]);
+
+  // « Oui, vas-y » on an Updates card: said in its conversation once that conversation is open.
+  useEffect(() => {
+    if (!threadId || loadingHistory) return;
+    const text = takeQueuedReply(threadId);
+    if (text) void post(text);
+  }, [threadId, loadingHistory, post]);
+
+  const showWelcome = !updatesOpen && !loadingHistory && messages.length === 0;
   const centered = showWelcome && !profile;
   // Memoized so the per-token re-renders during streaming don't re-scan the thread list.
   const activeTitle = useMemo(
@@ -262,7 +290,9 @@ export function ChatView({
     },
     [sessions, activeSessionId]
   );
-  const headerTitle = activeTitle || (activeSessionId ? "Discussion" : "Nouvelle discussion");
+  const headerTitle = updatesOpen ? "Updates" : activeTitle || (activeSessionId ? "Discussion" : "Nouvelle discussion");
+  const projectId = activeSessionId ? marks.inProject?.[convKey(agentId, profile, activeSessionId)] : undefined;
+  const activeProject = projectId ? (marks.projects ?? []).find((p) => p.id === projectId) ?? null : null;
   // The expert this chat talks to, dressed by the catalogue (name, portrait); null on the
   // instance's default home or while the list loads.
   const router = useRouter();
@@ -332,7 +362,20 @@ export function ChatView({
           {/* On an expert's page its photo and name already head the page: shown once. */}
           {face && !profile && <ExpertAvatar expert={face} size="sm" />}
           <div className="min-w-0">
-            <h1 className="truncate text-sm font-semibold leading-tight text-ink">{headerTitle}</h1>
+            <h1 className="flex min-w-0 items-center gap-1.5 text-sm font-semibold leading-tight text-ink">
+              {/* The project the conversation sits in, before its title: SACRI › Organigramme SACRI. */}
+              {activeProject && (
+                <>
+                  <span className="grid size-4 shrink-0 place-items-center rounded-[5px] text-white" style={{ background: activeProject.color }} aria-hidden>
+                    <Folder className="size-2.5" />
+                  </span>
+                  <span className="max-w-[14rem] shrink-0 truncate font-medium text-ink-3">{activeProject.name}</span>
+                  <ChevronRight className="size-3 shrink-0 text-ink-3" aria-hidden />
+                </>
+              )}
+              {updatesOpen && <Sparkles className="size-4 shrink-0 text-brand-ink" aria-hidden />}
+              <span className="truncate">{headerTitle}</span>
+            </h1>
             {/* The company chat: never the instance's name (the back office names it after its Experts). */}
             {!profile && <p className="truncate text-xs text-ink-3">{agentName}</p>}
           </div>
@@ -395,7 +438,9 @@ export function ChatView({
           showWelcome ? cn("flex flex-1 flex-col items-center px-4 pb-4", profile ? "justify-center" : "justify-end") : "flex-1 overflow-y-auto"
         )}
       >
-        {loadingHistory ? (
+        {updatesOpen ? (
+          <UpdatesFeed />
+        ) : loadingHistory ? (
           <div className="flex h-full items-center justify-center text-ink-3">
             <Loader2 className="h-5 w-5 animate-spin" />
           </div>
@@ -471,6 +516,9 @@ export function ChatView({
         )}
         {!centered && !coffret.closed && (
           <ApprovalAllowances
+            agentId={agentId}
+            profile={profile}
+            expertName={profile ? agentName : "Votre Expert"}
             messages={messages}
             onRevoke={(line) => void post(`Ne fais plus sans me demander : ${line}`)}
           />

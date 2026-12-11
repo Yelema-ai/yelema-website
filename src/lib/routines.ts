@@ -20,6 +20,8 @@ export interface Routine {
   nextRunAt: string | null;
   /** Where Hermes sends the result: « telegram:…,local », « local », « origin », or null. */
   deliver?: string | null;
+  /** Hex sha256 of the prompt the member was shown: what an agreement to send signs (Hermes routines only). */
+  promptSha256?: string;
 }
 
 // The time zone schedules are read in. The instances run on UTC, which is Abidjan's time all year.
@@ -116,6 +118,24 @@ export function routinePlainText(content: string): string | null {
 // line: Hermes's own rule (gateway/response_filters.py), which then sends nothing.
 const SILENT_LINE = /^\[?(SILENT|NO[_ ]REPLY)\]?[.!]?$/i;
 
+// A run that only says it found nothing (Leslie, 09/12: « Après chaque réunion » every 30 minutes, a list of
+// conversations « inutile tout ça car y'a rien dedans »): the Expert wrote a sentence instead of [SILENT].
+// Short, and every sentence says nothing: « Aucune nouvelle réunion. », « Rien à signaler depuis 17 h. ».
+const NOTHING = /^(?:rien|aucune?|pas|personne|néant|tout|toujours)\b/i;
+// What the « nothing » is about: never a person or a reply (« Aucune réponse de Konan » is news).
+const NOTHING_ABOUT = /(?:à\s+(?:signaler|traiter|remonter|ajouter|faire)|de\s+(?:neuf|nouveau)|déjà\s+traitée?s?|à\s+jour|réunions?|traces?|comptes?\s+rendus?|passage|changement)/i;
+const NOTHING_MAX = 220;
+// A sentence that goes on after the « nothing » (« Pas de réunion demain, le comité est reporté ») is news.
+const GOES_ON = /[,;]|\b(?:sauf|mais|hormis|excepté|à part|cependant|toutefois|en revanche)\b/i;
+
+function saysNothing(text: string): boolean {
+  const plain = text.replace(/[*_`>#]/g, "").replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]\uFE0F?/gu, "").trim();
+  if (/^ras[.!]?$/i.test(plain)) return true;
+  if (!plain || plain.length > NOTHING_MAX || /https?:\/\/|\?|\s:\s/.test(plain)) return false;
+  const sentences = plain.split(/(?<=[.!])\s+|\n+/).map((x) => x.replace(/^[-•\d.)\s]+/, "").trim()).filter(Boolean);
+  return sentences.length > 0 && sentences.length <= 3 && sentences.every((x) => NOTHING.test(x) && NOTHING_ABOUT.test(x) && !GOES_ON.test(x));
+}
+
 export function isSilentRun(answer: string): boolean {
   const text = answer.trim();
   if (!text) return false;
@@ -191,7 +211,8 @@ export interface RoutineRun {
 // What a run came to, from its last answer: none or [CRON_FAILURE] is a failure.
 export function runOutcome(lastAnswer: string | null): RunOutcome {
   if (!lastAnswer?.trim() || lastAnswer.trim().startsWith("[CRON_FAILURE]")) return "failed";
-  return isSilentRun(lastAnswer) ? "silent" : "sent";
+  // « Nothing to say » only counts a pass as silent; the message itself is always shown.
+  return isSilentRun(lastAnswer) || saysNothing(lastAnswer.trim()) ? "silent" : "sent";
 }
 
 // ---- Schedules ----
@@ -269,8 +290,21 @@ export function frTime(time: string): string {
 // « 17 7-21 * * * », the memory routines' hourly runs, read « Toutes les heures de 7 h à 21 h »
 // rather than « Horaire : 17 7-21 * * * ».
 function hourlyLabel(f: string[]): string | null {
-  if (!/^\d{1,2}$/.test(f[0]) || f[2] !== "*" || f[3] !== "*" || !["*", "1-5"].includes(f[4])) return null;
+  if (f[2] !== "*" || f[3] !== "*" || !["*", "1-5"].includes(f[4])) return null;
   const days = f[4] === "1-5" ? ", du lundi au vendredi" : "";
+  // « */30 * * * * » : toutes les 30 minutes (veille de la boîte e-mail), jamais l'expression brute.
+  const every = /^\*\/(\d{1,2})$/.exec(f[0]);
+  if (every) {
+    const span = /^(\d{1,2})-(\d{1,2})$/.exec(f[1]);
+    const min = Number(every[1]);
+    // cron restarts the count each hour: « */45 » runs at :00 and :45, not every 45 minutes.
+    if (min < 1 || 60 % min !== 0) return null;
+    const head = min === 1 ? "Chaque minute" : `Toutes les ${min} minutes`;
+    if (f[1] === "*") return `${head}${days}`;
+    if (span) return `${head} de ${frTime(span[1])} à ${frTime(span[2])}${days}`;
+    return null;
+  }
+  if (!/^\d{1,2}$/.test(f[0])) return null;
   const range = /^(\d{1,2})-(\d{1,2})$/.exec(f[1]);
   if (range) return `Toutes les heures de ${frTime(range[1])} à ${frTime(range[2])}${days}`;
   const step = /^\*\/(\d{1,2})$/.exec(f[1]);
@@ -310,6 +344,19 @@ function fixedTimeLabel(f: string[]): string | null {
   return days ? `Chaque semaine ${days} ${at}` : null;
 }
 
+// The engine's interval routines (« every 30m », « 30m », « every 2h », « 1d »), as an Expert creates them:
+// « Toutes les 30 minutes », never « Horaire : every 30m ».
+function intervalLabel(schedule: string): string | null {
+  const m = /^(?:every\s+)?(\d{1,4})\s*(m|min|minutes?|h|hours?|d|days?)$/i.exec(schedule.trim());
+  if (!m) return null;
+  const n = Number(m[1]);
+  if (!n) return null;
+  const unit = m[2][0].toLowerCase();
+  if (unit === "m") return n === 1 ? "Chaque minute" : n % 60 === 0 ? (n === 60 ? "Toutes les heures" : `Toutes les ${n / 60} heures`) : `Toutes les ${n} minutes`;
+  if (unit === "h") return n === 1 ? "Toutes les heures" : n % 24 === 0 ? (n === 24 ? "Tous les jours" : `Tous les ${n / 24} jours`) : `Toutes les ${n} heures`;
+  return n === 1 ? "Tous les jours" : `Tous les ${n} jours`;
+}
+
 // "Chaque lundi à 7 h 30", "Le 6 octobre à 9 h, une fois".
 export function scheduleLabel(schedule: string): string {
   if (isOneOff(schedule)) {
@@ -320,6 +367,8 @@ export function scheduleLabel(schedule: string): string {
   }
   const parts = cronParts(schedule);
   if (parts) return `${recurrenceOf(parts)} à ${frTime(parts.time)}`;
+  const iv = intervalLabel(schedule);
+  if (iv) return iv;
   const f = schedule.trim().split(/\s+/);
   return (f.length === 5 && (hourlyLabel(f) ?? fixedTimeLabel(f))) || `Horaire : ${schedule}`;
 }
@@ -378,7 +427,8 @@ const UPKEEP = [
   /\bbalaie tes connexions\b/i,
   /^synchronise\b/i,
 ];
-const UPKEEP_NAME = /^(m[ée]moire\b|r[ée]vision (de la )?m[ée]moire|relecture de moi|pr[ée]paration du matin|rangement du soir|balayage des connexions)|\bsynchro\b/i;
+// « Ce que j'ai repéré » : active dès l'installation, donc rangée dans Entretien.
+const UPKEEP_NAME = /^(m[ée]moire\b|r[ée]vision (de la )?m[ée]moire|relecture de moi|pr[ée]paration du matin|rangement du soir|balayage des connexions|ce que j['’]ai rep[ée]r[ée])|\bsynchro\b/i;
 
 export function isUpkeep(r: Pick<Routine, "name" | "task">): boolean {
   if (UPKEEP_NAME.test(r.name.trim())) return true;

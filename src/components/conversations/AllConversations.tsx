@@ -73,6 +73,8 @@ export function AllConversations({ initial = null }: { initial?: ServerReading<R
         (!needle || fold(r.session.routine ?? r.session.title ?? "").includes(needle)) &&
         (filter !== "non-lues" || unreadIds.has(r.session.session_id)) &&
         (filter !== "routines" || Boolean(r.session.routine)) &&
+        // Routine runs never fill « Tout » (Leslie, 10/12 : « ça pollue »), unless taken up from Updates; a search finds them.
+        (filter !== "tout" || needle || !r.session.routine || (marks.dug ?? []).includes(keyOf(r))) &&
         (!who || (who === "entreprise" ? r.expert === null : r.expert?.profileId === who)) &&
         r.at >= from &&
         (filter === "archivees") === archivedKeys.has(keyOf(r))

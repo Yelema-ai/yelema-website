@@ -1,10 +1,10 @@
-// Pinned/archived conversations, notification kinds and the chat's model: the browser keeps a copy for instant reads,
+// Pinned/archived conversations, projects, notification kinds and the chat's model: the browser keeps a copy for instant reads,
 // the back office keeps the truth so they follow the member to another computer or the mobile app.
 import { adoptSettings, rememberedSettings } from "@/components/chat/rememberedSettings";
 import type { ChatSettings } from "@/components/chat/types";
 import { apiFetch } from "@/lib/api";
 import { bootstrap } from "@/lib/bootstrap-client";
-import { parseMarks, type ChatMarks } from "@/lib/chat-marks";
+import { keepLocalProjects, parseMarks, type ChatMarks } from "@/lib/chat-marks";
 import { parseChatSettings } from "@/lib/chat-settings";
 import { DEFAULT_NOTIFY_PREFS, readNotifyPrefs, storeNotifyPrefs, type NotifyPrefs } from "@/lib/notify-prefs";
 
@@ -33,7 +33,7 @@ export function storeLocalMarks(marks: ChatMarks): void {
   window.dispatchEvent(new Event(MARKS_EVENT));
 }
 
-const isEmpty = (m: ChatMarks) => !m.pinned.length && !m.archived.length;
+const isEmpty = (m: ChatMarks) => !m.pinned.length && !m.archived.length && !m.projects?.length;
 const sameNotify = (a: NotifyPrefs, b: NotifyPrefs) => (Object.keys(a) as (keyof NotifyPrefs)[]).every((k) => a[k] === b[k]);
 
 /** Once per page: the back office's choices replace the local copy; marks made before it kept them are sent up. */
@@ -44,7 +44,7 @@ export function syncPrefs(): Promise<void> {
     if (!server) return;
     const local = readLocalMarks();
     if (isEmpty(server.chatMarks) && !isEmpty(local)) pushPrefs({ chatMarks: local });
-    else storeLocalMarks(parseMarks(JSON.stringify(server.chatMarks)));
+    else storeLocalMarks(keepLocalProjects(parseMarks(JSON.stringify(server.chatMarks)), local));
     const notify = { ...DEFAULT_NOTIFY_PREFS, ...server.notify };
     const localNotify = readNotifyPrefs();
     if (sameNotify(notify, DEFAULT_NOTIFY_PREFS) && !sameNotify(localNotify, DEFAULT_NOTIFY_PREFS)) pushPrefs({ notify: localNotify });

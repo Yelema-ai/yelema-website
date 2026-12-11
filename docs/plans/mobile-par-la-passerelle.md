@@ -18,7 +18,11 @@ pour les images d'aperçu, qu'il est seul à rendre (Gotenberg + `pdftoppm`).
   `files/thumb`, `events`, et pour le chat `chat/sessions`, `chat/sessions/<id>`, `chat/by-profile`,
   `chat/responses/<id>/stream` ; en `POST` seulement sur `chat/files` (pièce jointe vers « Pièces jointes »), `chat/open` (billet du flux direct, § 6), `chat/responses`, `chat/responses/<id>/cancel`,
   `approval` et `steer` (`src/lib/bearer-access.ts`). Le téléphone lit et écrit ainsi les MÊMES
-  conversations que le web (gardées sur l'instance) ; ni suppression, ni renommage, ni partage.
+  conversations que le web (gardées sur l'instance). Une conversation : `PATCH` (renommer) et
+  `DELETE` sur `chat/sessions/<id>`, jamais la liste ni le partage. Envois en attente d'accord :
+  `GET chat/pending-approvals` et `POST chat/pending-approvals/<id 16 hex>`. Routines : `GET routines`
+  et `PATCH routines/<id>` pour l'allumer ou l'éteindre seulement (`{ expert, enabled }`) ; le proxy
+  marque la requête (`x-yelema-bearer`) et la route refuse toute autre modification en `403`.
   Pour les salons : `GET /api/buzz` (adresse du relais, annuaire, salons) et `POST` sur
   `/api/buzz/devices` (la clé publique du téléphone, la privée ne quitte pas le téléphone),
   `/api/buzz/salons` (ouvrir un salon) et `/api/buzz/sent` (prévenir qu'on a écrit, jamais le texte).

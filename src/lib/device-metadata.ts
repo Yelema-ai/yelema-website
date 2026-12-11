@@ -3,12 +3,14 @@
 // the rest (lib/device-cache-client). Pure: tested.
 // Preferences of the device itself (theme, folded panels, notification choices) are not listed and stay.
 
-const EXACT = ["agent37wl_workspace", "yelema.documents-noms", "yelema.q", "yelema:latence", "yelema:running-turns"];
+const EXACT = ["agent37wl_workspace", "yelema.chat-marks", "yelema.documents-noms", "yelema.q", "yelema:latence", "yelema:running-turns"];
 const PREFIXES = ["yele-session:", "yelema.activity.", "yelema.documents-epingles.", "yelema:tableau-auto:", "yelema-install:", "yelema:channels:"];
+// A salon's requests to an Expert and their conversations (lib/salon-runs): a request carries the salon's last messages.
+const SALON = "yelema:salon-";
 
 type Store = Pick<Storage, "length" | "key" | "removeItem">;
 
-export const isAccountKey = (key: string): boolean => EXACT.includes(key) || PREFIXES.some((p) => key.startsWith(p));
+export const isAccountKey = (key: string): boolean => EXACT.includes(key) || PREFIXES.some((p) => key.startsWith(p)) || key.startsWith(SALON);
 
 export function eraseMetadata(...stores: (Store | null | undefined)[]): void {
   for (const s of stores) {

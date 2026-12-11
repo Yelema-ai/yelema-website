@@ -9,6 +9,7 @@ import { chatFailureMessage, OFFLINE, restartingOr, TURN_FAILED } from "@/lib/ch
 import { failureFallback, parseTurnStatus, type TurnStatus } from "@/lib/turn-status";
 import { batchQueued, hasWritten, insertBefore, isSteer, placeSplit, splitReply, steerText, takeWaiting, unreadSteerCount } from "@/lib/chat-queue";
 import { profileQuery } from "@/lib/profile-id";
+import { keepAccord } from "@/components/approvals/useAccords";
 import { toolPhrase } from "@/lib/tool-steps";
 import { isNetworkError, newMessageKey, withoutRunningTurn } from "@/lib/turn-idempotency";
 import { forgetRunningTurn, keepRunningTurn, runningTurn } from "@/lib/running-turns";
@@ -28,11 +29,14 @@ import { directStream } from "@/lib/direct-stream";
 import { busyResponseId, joinMode } from "@/lib/turn-busy";
 import { CONVERSATION_CLOSED, EXPERT_STARTING, isConversationClosed, isExpertStarting, retryAfterSeconds } from "@/lib/coffret";
 import { refreshCoffretCards } from "@/components/noel/useCoffret";
+import { turnModelFields } from "./rememberedSettings";
 
 export interface SendSettings extends Partial<ChatSettings> {
   files?: string[];
   // Display metadata for the same files (name/path/isImage) — rendered as chips in the user bubble.
   attachments?: MessageAttachment[];
+  /** Model picked in the menu for this turn (`turnModelFields`). */
+  modelExplicit?: boolean;
   /** L'issue du tour (l'ouverture d'un coffret la suit pour réessayer) ; `retryAfterS` : l'attente demandée. */
   onOutcome?: (o: TurnOutcome) => void;
 }
@@ -949,9 +953,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
           input: text || FILES_ONLY_PROMPT,
           profile: profile ?? undefined,
           session_id: sessionId ?? undefined,
-          model: settings.model ?? undefined,
-          provider: settings.provider ?? undefined,
-          reasoning_effort: settings.reasoningEffort ?? undefined,
+          ...turnModelFields(settings),
           files: files.length ? files : undefined,
           client_message_id: newMessageKey(),
           // `yelema_stream` (image I28): the text word by word, also when the browser talks to the gateway directly;
@@ -1062,12 +1064,15 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
       }).then((res) => answerOutcome(res.status), () => "error" as const);
       if (outcome !== "error") {
         turns.settled(requestId);
+        // Kept in « Accords › Historique » (Leslie, 10/12): only what the instance took.
+        const asked = run.assistant.approvals?.find((a) => a.requestId === requestId);
+        if (outcome === "answered" && asked) void keepAccord(agentId, profile, asked.message, choice);
         return settle(outcome, choice);
       }
       settle("pending");
       setError("Votre réponse n’a pas pu être transmise. Réessayez.");
     },
-    [agentId, patchRun, turns]
+    [agentId, profile, patchRun, turns]
   );
 
   // Reads the open thread again once something outside a turn wrote into it (a parked send's outcome).

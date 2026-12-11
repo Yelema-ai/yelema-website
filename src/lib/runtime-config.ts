@@ -44,6 +44,11 @@ export function composioApiKey(): string | undefined {
   return read("COMPOSIO_API_KEY");
 }
 
+// Yelema's Firecrawl key: the experts' relay (/api/firecrawl) adds it, no instance holds it. Server-only.
+export function firecrawlApiKey(): string | undefined {
+  return read("FIRECRAWL_API_KEY");
+}
+
 // Direct app tools on the experts' tool proxy: "on", for every instance. Off by default. An image older than
 // v1.30.0 does not put a direct call through its approval guard.
 export function directToolsFlag(): string | undefined {
