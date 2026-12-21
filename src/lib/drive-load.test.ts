@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { afterFailedRead, isMissingFolder, loadErrorMessage } from "./drive-load.ts";
+import { afterFailedRead, isMissingFolder, isTransient, loadErrorMessage, WAKE_DELAYS_MS } from "./drive-load.ts";
 import type { FileListResponse } from "./types.ts";
 
 class HttpError extends Error {
@@ -47,4 +47,13 @@ test("tout autre échec est une erreur, et Réessayer refait la lecture dans le 
 test("mode racine : un dossier illisible ouvre la racine ; la racine elle-même en erreur", async () => {
   assert.deepEqual(await afterFailedRead(down, { target: "~/Livrables/X", mode: true }, never), { kind: "root" });
   assert.deepEqual(await afterFailedRead(down, { mode: true }, never), { kind: "error", message: "L’instance est arrêtée.", retry: { mode: true } });
+});
+
+test("une panne passagère (réveil de l'ordinateur, passerelle lente, réseau) se réessaie seule ; un refus, non", () => {
+  const err = (status: number | null, message = "x") => Object.assign(new Error(message), status === null ? {} : { status });
+  for (const s of [502, 503, 504, 429, 408, null]) assert.ok(isTransient(err(s)), String(s));
+  for (const s of [400, 403, 404, 413]) assert.ok(!isTransient(err(s)), String(s));
+  assert.deepEqual(WAKE_DELAYS_MS.length, 3);
+  assert.equal(loadErrorMessage(err(503, "Le service est momentanément indisponible. Réessayez dans un instant.")), "Le dossier ne répond pas pour l’instant.");
+  assert.equal(loadErrorMessage(err(403, "Accès refusé.")), "Accès refusé.");
 });
