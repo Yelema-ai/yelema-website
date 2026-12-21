@@ -19,6 +19,7 @@ import { expertDisplayName } from "@/lib/experts";
 import { DRIVE_ROOT } from "@/lib/drive-paths";
 import { readHandoff, type Handoff } from "@/lib/chat-handoff";
 import { inboxOf } from "@/lib/mail";
+import { callKeyOf } from "@/lib/coffret";
 import { ChatProvider } from "@/components/chat/ChatProvider";
 import { ChatSidebar } from "@/components/chat/ChatSidebar";
 import { ChatView, hasScreen } from "@/components/chat/ChatView";
@@ -30,12 +31,12 @@ import { setChatFull, setProfilePanel, useChatFull, useChatListHidden, useChatSi
 import { seedThread } from "@/components/chat/useChat";
 import type { SessionDetail } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { useInstallPending } from "@/components/experts/useInstallPending";
 import { CallButton } from "@/components/voice/CallButton";
 import { VoiceButton } from "@/components/voice/VoiceButton";
 import { isNotetaker } from "@/lib/meetings/notetaker";
 import { useVoices } from "@/components/voice/useVoices";
 import { NotificationBell } from "@/components/app/NotificationBell";
+import { useCoffretMode } from "@/components/noel/useCoffret";
 
 // Discussion is what opens: the other tabs' code is fetched when the page is idle (or at the click, if sooner),
 // not before the chat can answer a keystroke.
@@ -105,6 +106,11 @@ export function AgentWorkspace({
   const pathname = usePathname();
   const router = useRouter();
   useEffect(preloadTabs, []);
+  // Le coffret de Noël n'a pas de chat d'entreprise (l'accueil de l'instance, sans Expert) : retour à l'accueil.
+  const coffret = useCoffretMode();
+  useEffect(() => {
+    if (coffret && profileId === null) router.replace("/");
+  }, [coffret, profileId, router]);
   const { setCurrentId, current } = useWorkspace();
   // Only an admin gives or takes an expert's address; the back office checks it again.
   const mailAdmin = current?.role === "admin";
@@ -127,7 +133,6 @@ export function AgentWorkspace({
   const catalogueKey = expert?.catalogueKey ?? null;
   useLayoutEffect(() => void readExpertScreen(agentId, profileId, catalogueKey), [agentId, profileId, catalogueKey]);
   // Its installation still to do: a « 1 » on Discussion, where it happens (Leslie, 23/11).
-  const toInstall = useInstallPending(expert);
   const driveFolder = expert?.driveFolder ? `${DRIVE_ROOT}/${expert.driveFolder}` : undefined;
   // The expert's own inbox, when the back office gives this member one to read.
   const mail = useMailInboxes(agentId);
@@ -141,22 +146,24 @@ export function AgentWorkspace({
   };
   // Routines belong to an expert's profile: the instance's default home has none here. E-mails show
   // for catalogue experts whenever the workspace mail module is enabled (so the member can opt in).
-  // Calls are offered where voice is on, for an expert of the catalogue.
+  // Calls are offered where voice is on, for an expert the back office can call (catalogue or coffret).
   const voiceOn = useVoices().length > 0;
-  const takesNotes = profileId !== null && isNotetaker(profileId, expert?.catalogueKey);
+  // Pas de réunions dans le coffret de Noël (19/12) : Djénéba n'y prend pas de notes de réunion.
+  const takesNotes = !coffret && profileId !== null && isNotetaker(profileId, expert?.catalogueKey);
+  const callKey = expert ? callKeyOf(expert) : null;
   const tabs = TABS.filter((t) =>
     t.id === "routines" ? profileId !== null
     : t.id === "tools" ? profileId !== null
     : t.id === "emails" ? mail.enabled && Boolean(expert?.catalogueKey)
-    : t.id === "calls" ? (voiceOn || takesNotes) && Boolean(expert?.catalogueKey)
+    : t.id === "calls" ? (voiceOn || takesNotes) && Boolean(callKey)
     : true
   );
   const sheet = useCatalogueExpert(expert?.catalogueKey);
   const expertName = expert?.displayName ?? (profileId ? expertDisplayName(profileId) : "");
   // The face for a call: the photo, or the full-body portrait cropped to it.
   const portrait = expert?.photoUrl ?? (sheet ? sheet.portraitUrl : null);
-  // Only an expert of the catalogue can be called: the back office opens the call by its key.
-  const callee = expert?.catalogueKey ? { key: expert.catalogueKey, name: expertName, photoUrl: portrait } : null;
+  // The back office opens the call by this key: a catalogue Expert's, or a coffret card's.
+  const callee = callKey ? { key: callKey, name: expertName, photoUrl: portrait } : null;
 
   // A message typed on the home page rides the URL as ?q= and is sent once the chat is up; a ?q= this tab did
   // not write itself only fills the field (lib/chat-handoff.ts). Read once mounted, like ?session= below: on a
@@ -261,6 +268,12 @@ export function AgentWorkspace({
     },
     [chatPath]
   );
+  // « Revérifier maintenant » from the header or the profile: on Discussion, in a new conversation, in sight.
+  const [command, setCommand] = useState<{ text: string; token: number } | null>(null);
+  const runInNewChat = (text: string) => {
+    navigateToSession(null); // the chat's own path: Discussion, a new conversation
+    setCommand((c) => ({ text, token: (c?.token ?? 0) + 1 }));
+  };
 
   // Latch Chat/Files mounted on first open, then keep them mounted (hidden) across tab switches.
   // Latched during render (not in an effect) so the mount lands in the same pass as the switch.
@@ -315,7 +328,7 @@ export function AgentWorkspace({
                     <button type="button" onClick={toggleProfile} {...profileButton} className="min-w-0 cursor-pointer truncate text-left font-display text-sm font-bold leading-tight text-ink hover:opacity-80 lg:text-[19px]">
                       {expert.displayName}
                     </button>
-                    {profileId && <ExpertReadiness variant="dot" agentId={agentId} profileId={profileId} expertName={expertName} onOpenTools={() => router.push("/integrations/connecteurs")} className="shrink-0 max-lg:text-[11px]" />}
+                    {profileId && <ExpertReadiness variant="dot" agentId={agentId} profileId={profileId} expertName={expertName} onCommand={runInNewChat} onOpenTools={() => router.push("/integrations/connecteurs")} className="shrink-0 max-lg:text-[11px]" />}
                   </span>
                   <span className="mt-0.5 flex min-w-0 items-center gap-2 text-[10px] text-ink-3 lg:text-[13px]">
                     {expert.role && <span className="truncate max-lg:hidden">{expert.role}</span>}
@@ -379,11 +392,6 @@ export function AgentWorkspace({
                     )}
                   >
                     {t.label}
-                    {t.id === "chat" && toInstall && (
-                      <span className="ml-1.5 inline-grid h-5 min-w-5 place-items-center rounded-full bg-brand px-1.5 align-middle text-[11px] font-bold text-on-brand" aria-label="À installer">
-                        1
-                      </span>
-                    )}
                   </a>
                 );
               })}
@@ -393,7 +401,7 @@ export function AgentWorkspace({
                 {/* « … » with Ordinateur and Tableau, placed here by the chat (they open its panels). */}
                 <span ref={setActionsSlot} className="flex items-center gap-2">
                   {/* Until the chat is first opened, the same menu opens it there. */}
-                  {profileId && !chatOpened && (
+                  {profileId && !chatOpened && !coffret && (
                     <ExpertMoreMenu onAction={() => selectTab("chat")}>
                       {hasScreen(agents.find((a) => a.agent37_id === agentId) ?? null) && <ComputerMenuItem />}
                       {EXPERT_DASHBOARD ? <DashboardMenuFace onSelect={() => setDashboardAsked(true)} /> : <DashboardSoonFace />}
@@ -432,6 +440,7 @@ export function AgentWorkspace({
               <div className="min-w-0 flex-1">
                 <ChatView
                   initialMessage={initialMessage}
+                  command={command}
                   driveFolder={driveFolder ?? (profileId ? `${DRIVE_ROOT}/${expertName}` : DRIVE_ROOT)}
                   actionsSlot={profileId ? actionsSlot : null}
                   onAction={() => selectTab("chat")}
@@ -458,6 +467,7 @@ export function AgentWorkspace({
                           },
                           onTab: (tab) => selectTab(tab),
                           onOpenCall: (id) => window.history.pushState(null, "", `${agentTabPath(agentId, "calls", profileId)}?appel=${encodeURIComponent(id)}`),
+                          onCommand: runInNewChat,
                         }
                       : null
                   }
@@ -498,7 +508,7 @@ export function AgentWorkspace({
           {opened.has("emails") && profileId && (
             <div className={cn("min-h-0 flex-1 overflow-y-auto", currentTab !== "emails" && "hidden")}>
               <div className="mx-auto w-full max-w-4xl p-6 md:px-10 md:py-8">
-                <ExpertEmails inbox={inbox} expertKey={expert?.catalogueKey ?? null} expertName={expertName} loaded={mail.loaded} onCreateInbox={mailAdmin ? mail.createInbox : undefined} onDeleteInbox={mailAdmin ? mail.deleteInbox : undefined} />
+                <ExpertEmails inbox={inbox} expertKey={expert?.catalogueKey ?? null} expertName={expertName} loaded={mail.loaded} agentId={agentId} onCreateInbox={mailAdmin ? mail.createInbox : undefined} onAssignCompanyInbox={mailAdmin ? mail.assignCompanyInbox : undefined} onDeleteInbox={mailAdmin ? mail.deleteInbox : undefined} />
               </div>
             </div>
           )}

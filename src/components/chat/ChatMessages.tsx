@@ -1,19 +1,22 @@
 "use client";
 
+import { namesNote } from "@/lib/expert-renames";
 import { forTheMember } from "@/lib/narration";
 import { useSafeDashboard } from "@/components/experts/DashboardProvider";
 import { EXPERT_DASHBOARD } from "@/lib/features";
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronRight, ClipboardCheck, Clock, Copy, CornerDownLeft, FileText, Image as ImageIcon, Loader2, PhoneCall, Sparkles } from "lucide-react";
 import { turnDocs, type DriveFile, type TurnDoc } from "@/lib/drive-links";
 import { kanbanNotice, kanbanTask, kanbanWork } from "@/lib/kanban-notice";
 import { TaskCard } from "./TaskCard";
 import { autoRequest } from "@/lib/auto-request";
-import { isRoutineRun, isSilentOnly, isSilentRun, routinePlainText, SILENT_RUN_LABEL, withoutSilentMarker } from "@/lib/routines";
-import { isCallTranscript } from "@/lib/voice";
+import { isRoutineRun, isSilentRun, routinePlainText, SILENT_RUN_LABEL, withoutSilentMarker } from "@/lib/routines";
+import { isCallFollowUp, isCallTranscript } from "@/lib/voice";
 import { callEcho } from "@/lib/call-conversation";
 import { isResumeSeed } from "@/lib/conversation-resume";
+import { dayLines, messageTime } from "@/lib/message-times";
+import { isHiddenReply } from "@/lib/hidden-reply";
 import { cn } from "@/lib/utils";
 import { copyLater } from "@/lib/clipboard";
 import { toast } from "sonner";
@@ -23,6 +26,7 @@ import type { Expert } from "@/lib/types";
 import { useChatContext } from "./ChatProvider";
 import { DocumentCards, useDriveListing } from "./DocumentCards";
 import { CallCard } from "./CallCard";
+import { ListenReply } from "./ListenReply";
 import { GoogleDocCards } from "./GoogleDocs";
 import { googleDocs, usedGoogleDocs, withoutGoogleActions, type GoogleDoc } from "@/lib/google-docs";
 import { Markdown } from "./Markdown";
@@ -131,14 +135,17 @@ function ThinkingBlock({ content, live }: { content: string; live: boolean }) {
 // A proposal (a routine's run) opens with its instructions, sent by the scheduler, not by the member: the routine's
 // name and what it asks in plain words, never its commands nor its files (Leslie, 28/10).
 function RoutineBrief({ content }: { content: string; name?: string | null }) {
+  // Shown as written (« Relance Kouassi » may be a client), with the Expert's new name said under it.
   const text = routinePlainText(content);
+  const note = namesNote(text);
   return (
     <div className="rounded-xl border border-line bg-surface px-3.5 py-2.5">
       <p className="flex items-center gap-2 text-[13px] font-semibold text-ink-2">
         {/* Once the engine names the run after its answer (S3), `name` is that subject, already the header's title. */}
-        <Sparkles className="h-4 w-4 shrink-0 text-brand-ink" /> Proposition
+        <Sparkles className="h-4 w-4 shrink-0 text-brand-ink" /> Routine
       </p>
       {text && <p className="mt-1 pl-6 text-[13.5px] leading-relaxed text-ink-2">{text}</p>}
+      {note && <p className="mt-1 pl-6 text-xs text-ink-3">{note}</p>}
     </div>
   );
 }
@@ -220,7 +227,7 @@ export function ChatMessages({
     const seen = new Map<string, TurnDoc>();
     settled.forEach((m) => {
       if (m.role !== "assistant" || !m.content) return;
-      for (const d of turnDocs(cleanReply(m.content), listing, [...(m.files ?? []), ...mediaTags(m.content).paths])) seen.set(d.path, d);
+      for (const d of turnDocs(cleanReply(m.content), listing, m.files ?? [], mediaTags(m.content).paths)) seen.set(d.path, d);
     });
     return [...seen.values()];
   }, [settled, listing]);
@@ -277,6 +284,18 @@ export function ChatMessages({
     return { echoId: echo ? messages[e].id : null, echo, lastAt };
   }, [messages]);
 
+  // A line for each new day, then each message's time under it.
+  // A hidden message (the call's echo, a silent reply) gets no line: it would stand alone.
+  const days = useMemo(
+    () =>
+      dayLines(
+        messages.slice(start).map((x, j) => (x.id === call?.echoId || isHiddenReply(x, start + j === liveIndex, routineThread) ? null : x.at)),
+        Date.now(),
+        LOCAL_TZ
+      ),
+    [messages, start, call?.echoId, liveIndex, routineThread]
+  );
+
   return (
     <div onClick={handleContainerClick} className="mx-auto w-full max-w-3xl space-y-5 px-4 py-6 sm:px-6">
       {start > 0 && (
@@ -293,9 +312,15 @@ export function ChatMessages({
         const i = start + j;
         const live = i === liveIndex;
         if (call?.echoId === m.id) return null;
+        const day = days[j];
         return (
+          <Fragment key={m.id}>
+          {day && (
+            <p className="flex items-center gap-3 text-center text-xs font-medium text-ink-3 before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line" suppressHydrationWarning>
+              {day}
+            </p>
+          )}
           <MessageRow
-            key={m.id}
             m={m}
             live={live}
             last={i === messages.length - 1}
@@ -325,6 +350,7 @@ export function ChatMessages({
             onModifyApproval={onModifyApproval ? modify : undefined}
             parked={sends?.known}
           />
+          </Fragment>
         );
       })}
       {sends && sends.cards.length > 0 && (
@@ -405,6 +431,13 @@ const MessageRow = memo(function MessageRow({
         </p>
       );
     }
+    if (m.role === "user" && isCallFollowUp(m.content)) {
+      return (
+        <p className="flex items-center justify-center gap-2 text-center text-xs text-ink-3">
+          <ClipboardCheck className="h-3.5 w-3.5 shrink-0" /> Demandes de l’appel : l’Expert s’en occupe
+        </p>
+      );
+    }
     const auto = m.role === "user" ? autoRequest(m.content) : null;
     if (auto) {
       return (
@@ -475,17 +508,14 @@ const MessageRow = memo(function MessageRow({
                 <CornerDownLeft className="h-3 w-3" /> Ajouté pendant la réponse, pris en compte dans celle-ci
               </span>
             )}
+            {m.at != null && !m.queued && <MessageTime at={m.at} />}
           </div>
         </div>
       );
     }
 
     const tools = m.tools ?? [];
-    // A finished reply with nothing to read (a silent turn, tags only): no avatar and « copier » alone.
-    if (!live && !sheet && !m.thinking && !m.approvals?.length && !tools.length && !(m.files ?? []).length && (!cleanReply(m.content ?? "").trim() || (!routineThread && isSilentOnly(m.content ?? "")))) return null;
-    // A reply made only of [SILENT] / NO_REPLY reaching a conversation: its thinking and tools are not news either.
-    // Any other text, a card or a file (MEDIA: line included) keeps it, without the marker.
-    if (!live && !sheet && !routineThread && !m.approvals?.length && !(m.files ?? []).length && isSilentOnly(m.content ?? "")) return null;
+    if (isHiddenReply(m, live, routineThread)) return null;
     const content = routineThread ? m.content : withoutSilentMarker(m.content ?? "");
     // While a tool runs, one live step line; what the expert has written so far stays above it, and the reply
     // it writes once its tools are done shows as it comes (Leslie, 23/11: the reply seemed to vanish mid-turn).
@@ -497,7 +527,7 @@ const MessageRow = memo(function MessageRow({
     // Only the conversation's last reply can still be answered in a click; an older question reads as written.
     const finished = !live && content ? replyParts(withoutGoogleActions(cleanReply(content))) : null;
     const answerable = finished && onReply && !isStreaming && !routineThread && last && finished.choices.length > 0;
-    const docs = !live && content ? turnDocs(cleanReply(content), listing, [...(m.files ?? []), ...mediaTags(content).paths]) : [];
+    const docs = !live && content ? turnDocs(cleanReply(content), listing, m.files ?? [], mediaTags(content).paths) : [];
     // The last reply that delivered a document, not already ending on a question, nor answering a sending.
     const offerSend = !!onReply && last && !isStreaming && !routineThread && !answerable && docs.length > 0 && !isSendRequest(request ?? "");
 
@@ -540,10 +570,12 @@ const MessageRow = memo(function MessageRow({
           ) : null}
           {/* A state that comes once the reply has begun (a thought, a sentence): under it, not above. */}
           {live && !waitShown && m.status && <TurnStatusLine text={m.status.message} />}
-          {answerable && <ReplyChoices choices={finished.choices} note={finished.choicesNote} onSend={onReply} />}
+          {answerable && docs.length === 0 && <ReplyChoices choices={finished.choices} note={finished.choicesNote} multi={finished.choicesMulti} onSend={onReply} />}
           {!live && sheet && <TaskCard className="my-3" title={sheet.title} who={sheet.who} state={sheet.state} detail={sheet.detail} />}
           {!live && content && <GoogleDocCards docs={googleDocs(cleanReply(content))} />}
           {docs.length > 0 && <DocumentCards agentId={agentId} docs={docs} />}
+          {/* La question finit la réponse : sous les documents, là où la conversation s'ouvre (robot du coffret, 20/12). */}
+          {answerable && docs.length > 0 && <ReplyChoices choices={finished.choices} note={finished.choicesNote} multi={finished.choicesMulti} onSend={onReply} />}
           {!!onReply && !live && !routineThread && docs.length > 0 && (
             <NextAction
               offer={offerSend}
@@ -556,11 +588,27 @@ const MessageRow = memo(function MessageRow({
               onSend={onReply!}
             />
           )}
-          {!live && content && !(routineThread && isSilentRun(content)) && <CopyReply text={cleanReply(content)} />}
+          {!live && (
+            <div className="flex items-center gap-1">
+              {content && !(routineThread && isSilentRun(content)) && <CopyReply text={cleanReply(content)} />}
+              {content && !(routineThread && isSilentRun(content)) && <ListenReply text={cleanReply(content)} agentId={agentId} profile={profile} />}
+              {m.at != null && <MessageTime at={m.at} className="mt-0.5" />}
+            </div>
+          )}
         </div>
       </div>
     );
 });
+
+// When a message was written, small and grey under it, in the member's time zone.
+const LOCAL_TZ = typeof Intl === "undefined" ? undefined : Intl.DateTimeFormat().resolvedOptions().timeZone;
+function MessageTime({ at, className }: { at: number; className?: string }) {
+  return (
+    <time dateTime={new Date(at).toISOString()} className={cn("text-[11px] tabular-nums text-ink-3", className)} suppressHydrationWarning>
+      {messageTime(at, LOCAL_TZ)}
+    </time>
+  );
+}
 
 // Under each finished reply: copies its text, as « Copier » under a ChatGPT answer.
 function CopyReply({ text }: { text: string }) {

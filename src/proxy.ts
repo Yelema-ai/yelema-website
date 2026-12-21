@@ -1,8 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, cspApplies, cspHeaderName, cspMode } from "@/lib/csp";
 import { allowedOrigins, crossSiteWrite, csrfMode } from "@/lib/csrf";
-import { coffretRedirect } from "@/lib/coffret";
+import { COFFRET_SUBDOMAIN, coffretRedirect, isFormPath, isLandingPath } from "@/lib/coffret";
 import { backofficeUrl, brandLogoUrl, multiTenant, siteUrl, supabaseUrl } from "@/lib/runtime-config";
+import { LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "@/lib/session";
 import { requestSiteOrigin } from "@/lib/site-url";
 import { updateSession } from "@/lib/supabase/middleware";
 import { hostOf } from "@/lib/tenant-resolver";
@@ -19,8 +20,15 @@ export async function proxy(request: NextRequest) {
 function coffretShort(request: NextRequest): NextResponse | null {
   if (request.method !== "GET" && request.method !== "HEAD") return null;
   const host = hostOf(request.headers);
-  const to = coffretRedirect(host, request.nextUrl.pathname);
-  return to ? NextResponse.redirect(new URL(to + request.nextUrl.search, requestSiteOrigin(multiTenant(), siteUrl(), host, request.nextUrl.origin)), 307) : null;
+  const signedIn = request.cookies.has(SESSION_COOKIE) || request.cookies.has(LEGACY_SESSION_COOKIE);
+  const origin = requestSiteOrigin(multiTenant(), siteUrl(), host, request.nextUrl.origin);
+  const page = isLandingPath(request.nextUrl.pathname) ? "index" : isFormPath(request.nextUrl.pathname) ? "inscription" : null;
+  if (host?.startsWith(`${COFFRET_SUBDOMAIN}.`) && page) {
+    // La page d'une carte et ses formulaires sont les fichiers statiques de la maquette ; une session ouverte va droit aux Experts.
+    return signedIn ? NextResponse.redirect(new URL("/", origin), 307) : NextResponse.rewrite(new URL(`/noel/carte/${page}.html${request.nextUrl.search}`, request.url));
+  }
+  const to = coffretRedirect(host, request.nextUrl.pathname, signedIn);
+  return to ? NextResponse.redirect(new URL(to + request.nextUrl.search, origin), 307) : null;
 }
 
 // Before anything else, and from headers alone: a write sent by another site's page goes no further.

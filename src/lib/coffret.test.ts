@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activatedView, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, coffretRedirect, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, retryable, retryAfterSeconds, sessionOutcome, stepOf, type MemberCard } from "./coffret.ts";
+import { isFormPath, isLandingPath, activatedView, callKeyOf, coffretVoiceOf, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, checkReturning, coffretRedirect, decodeFirstName, encodeFirstName, helloName, isCompanyAccess, LINK_TOKEN, linkRefusal, linkRefusalMessage, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, retryable, retryAfterSeconds, sessionOutcome, stepOf, type MemberCard } from "./coffret.ts";
 import { visibleHistory } from "./compaction.ts";
 import { sessionTitle } from "./session-title.ts";
 
@@ -14,8 +14,10 @@ test("a card code is typed freely and read without ambiguous signs", () => {
 test("the coffret's short addresses lead to its pages, on its host only", () => {
   const host = "christmas-with-yelema.app.yelema.ai";
   assert.equal(coffretRedirect(host, "/"), "/noel");
-  assert.equal(coffretRedirect(host, "/fatima"), "/noel/fatima");
-  assert.equal(coffretRedirect(host, "/santa/"), "/noel/santa");
+  assert.equal(coffretRedirect(host, "/", true), null, "signed in: the app's home, not a loop through /noel");
+  assert.equal(coffretRedirect(host, "/fatima", true), "/", "signed in: straight to the Experts");
+  assert.equal(coffretRedirect(host, "/fatima"), "/noel/carte/fatima");
+  assert.equal(coffretRedirect(host, "/santa/"), "/noel/carte/pere-noel");
   assert.equal(coffretRedirect(host, "/c/7KQ2M9XD"), "/noel/c/7KQ2M9XD");
   assert.equal(coffretRedirect(host, "/confirmer/" + "a".repeat(43)), "/noel/confirmer/" + "a".repeat(43));
   assert.equal(coffretRedirect(host, "/conversations"), null);
@@ -24,15 +26,57 @@ test("the coffret's short addresses lead to its pages, on its host only", () => 
   assert.equal(coffretRedirect(null, "/"), null);
 });
 
-test("company registration: four fields and consent; the welcome keeps valid codes only", () => {
+test("registration at the scan: four fields, consent, optional job title and phone; the welcome keeps valid codes only", () => {
   const ok = { firstName: "Awa", lastName: "Koné", email: "Awa@Sotra.ci", company: "SOTRA", consent: true };
   const r = checkRegistration(ok);
   assert.ok(r.ok && r.value.email === "awa@sotra.ci");
-  const field = (x: ReturnType<typeof checkRegistration>) => (x.ok ? null : x.field);
+  assert.ok(r.ok && !("jobTitle" in r.value) && !("phone" in r.value), "empty optional fields are not sent");
+  const field = (x: { ok: boolean; field?: string }) => (x.ok ? null : x.field);
   assert.equal(field(checkRegistration({ ...ok, company: "" })), "company");
   assert.equal(field(checkRegistration({ ...ok, consent: false })), "consent");
+  assert.equal(field(checkRegistration({ ...ok, jobTitle: "x".repeat(81) })), "jobTitle");
+  assert.equal(field(checkRegistration({ ...ok, jobTitle: "<b>DG</b>" })), "jobTitle");
+  for (const phone of ["+225 07 08 09 10 11", "(01) 23.45-67", "0707070707"]) assert.ok(checkRegistration({ ...ok, phone }).ok, phone);
+  for (const phone of ["abc", "12345", "+".repeat(3), "1".repeat(31), "07 <script>"]) assert.equal(field(checkRegistration({ ...ok, phone })), "phone", phone);
+  const full = checkRegistration({ ...ok, jobTitle: "  Directrice   RH ", phone: " +225 0707 " });
+  assert.ok(full.ok && full.value.jobTitle === "Directrice RH" && full.value.phone === "+225 0707");
   const w = welcomeView({ company: "SOTRA", firstName: "Awa", codes: [{ slug: "fatima", name: "Fatima", role: "Marketing", gift: "x", code: "7KQ2-M9XD" }, { code: "bad" }] });
   assert.deepEqual(w.codes.map((c) => c.code), ["7KQ2-M9XD"]);
+});
+
+test("coming back: family name and company, both bounded", () => {
+  assert.deepEqual(checkReturning({ lastName: " Koné ", company: " SOTRA  CI " }), { ok: true, value: { lastName: "Koné", company: "SOTRA CI" } });
+  const field = (x: { ok: boolean; field?: string }) => (x.ok ? null : x.field);
+  assert.equal(field(checkReturning({ lastName: "", company: "SOTRA" })), "lastName");
+  assert.equal(field(checkReturning({ lastName: "x".repeat(61), company: "SOTRA" })), "lastName");
+  assert.equal(field(checkReturning({ lastName: "Koné", company: "x".repeat(121) })), "company");
+  assert.equal(field(checkReturning({ lastName: "Koné", company: "<a>" })), "company");
+  assert.equal(field(checkReturning(null)), "lastName");
+});
+
+test("the e-mailed link: token shape, and a refusal said in fixed words only", () => {
+  assert.ok(LINK_TOKEN.test("a".repeat(43)));
+  for (const t of ["a".repeat(42), "a".repeat(44), "a".repeat(42) + "/", "a".repeat(42) + "."]) assert.equal(LINK_TOKEN.test(t), false, t);
+  assert.deepEqual([404, 425, 409, 410, 429, 500, 503].map(linkRefusal), ["unknown", "not_open", "not_ready", "closed", "limited", "unavailable", "unavailable"]);
+  assert.equal(linkRefusalMessage("unknown"), "Lien inconnu : entre avec ton nom et celui de ton entreprise.");
+  for (const raw of [undefined, "", "toString", "<b>x</b>", ["unknown"]]) assert.equal(linkRefusalMessage(raw), null, String(raw));
+});
+
+test("the welcome's first name: bounded in its cookie, never « Accès » for a company account", () => {
+  assert.equal(encodeFirstName(" Aïcha Marie "), "A%C3%AFcha%20Marie");
+  assert.equal(decodeFirstName(encodeFirstName("Aïcha Marie")), "Aïcha Marie");
+  assert.equal(encodeFirstName("x".repeat(80))?.length, 60);
+  assert.equal(encodeFirstName(""), null);
+  assert.equal(encodeFirstName(42), null);
+  assert.equal(decodeFirstName("%E0%A4%A"), null);
+  assert.equal(decodeFirstName(undefined), null);
+  assert.ok(isCompanyAccess("acces-e12@christmas-with-yelema.app.yelema.ai"));
+  assert.equal(isCompanyAccess("acces-12@x.ai"), false);
+  assert.equal(isCompanyAccess("awa@sotra.ci"), false);
+  assert.equal(helloName(null, "acces-e1@x.ai"), "");
+  assert.equal(helloName("Awa", "acces-e1@x.ai"), "Awa");
+  assert.equal(helloName(null, "awa@sotra.ci"), "awa");
+  assert.equal(helloName("Awa", "awa@sotra.ci"), "Awa");
 });
 
 test("the back office's view is reduced to what the page shows, unknown values neutral", () => {
@@ -135,6 +179,8 @@ test("the welcome is shown at once, addressed to the registrant, for the coffret
   assert.match(w ?? "", /^Joyeux Noël Selim ! Je suis Adjoua\./);
   assert.match(welcomeOf({ expert: { key: "pere-noel", name: "Père Noël", role: "", gift: "" }, greetName: null }) ?? "", /^Joyeux Noël ! Je suis le Père Noël\./);
   assert.equal(welcomeOf({ expert: { key: "koffi", name: "Koffi", role: "", gift: "" }, greetName: "Selim" }), null);
+  assert.match(welcomeOf({ expert: { key: "adjoua-noel", name: "Adjoua", role: "", gift: "" }, greetName: "SOTRA" }, "Awa") ?? "", /^Joyeux Noël Awa ! Je suis Adjoua\./);
+  assert.match(welcomeOf({ expert: { key: "adjoua-noel", name: "Adjoua", role: "", gift: "" }, greetName: "SOTRA" }, null) ?? "", /^Joyeux Noël SOTRA !/);
   assert.equal(memberCards({ data: [{ profile: "u-abc123__adjoua-noel", greetName: "Selim" }] })[0]?.greetName, "Selim");
 });
 
@@ -153,4 +199,70 @@ test("connexion par e-mail : la carte ouverte d’abord, sinon les livrables d�
   assert.deepEqual(homeCard([card("a", "closed"), card("b", "active")]), { card: card("b", "active"), tab: "chat" });
   assert.deepEqual(homeCard([card("a", "void"), card("c", "closed")]), { card: card("c", "closed"), tab: "files" });
   assert.equal(homeCard([card("a", "void")]), null);
+});
+
+// ---- Les Experts du coffret dans l'app ------------------------------------------------------------------
+import { coffretBaseKey as baseKey, coffretCardOf as cardOf, coffretName as nameOf, coffretTitle as titleOf } from "./coffret.ts";
+
+test("coffretCardOf : par clé de catalogue ou profil, jamais un Expert hors coffret", () => {
+  assert.equal(cardOf({ catalogueKey: "djeneba-noel", profileId: "x" })?.name, "Djénéba");
+  assert.equal(cardOf({ catalogueKey: null, profileId: "acme__fatima-noel" })?.name, "Fatima");
+  assert.equal(cardOf({ catalogueKey: "pere-noel", profileId: "u-abc123__pere-noel" })?.name, "Père Noël");
+  assert.equal(cardOf({ catalogueKey: "fatima", profileId: "acme__fatima" }), null);
+  assert.equal(cardOf({ catalogueKey: "djeneba", profileId: "djeneba-noelle" }), null);
+});
+
+test("coffretName : le prénom propre à la place du nom technique, jamais à la place d'un nom choisi", () => {
+  const djeneba = cardOf({ profileId: "djeneba-noel" })!;
+  const santa = cardOf({ profileId: "pere-noel" })!;
+  assert.equal(nameOf("Djeneba noel", djeneba), "Djénéba");
+  assert.equal(nameOf("Djénéba", djeneba), "Djénéba");
+  assert.equal(nameOf("Pere noel", santa), "Père Noël");
+  assert.equal(nameOf("Mon assistante", djeneba), "Mon assistante");
+});
+
+test("coffretTitle et coffretBaseKey", () => {
+  const koffi = cardOf({ profileId: "koffi-noel" })!;
+  const santa = cardOf({ profileId: "pere-noel" })!;
+  assert.equal(titleOf(santa, "coffret noel"), "Conteur de Noël");
+  assert.equal(titleOf(koffi, "Design de marque"), "Design de marque");
+  assert.equal(titleOf(koffi, "coffret noel"), "Design de marque");
+  assert.equal(baseKey(koffi), "koffi");
+  assert.equal(baseKey(santa), null);
+});
+
+test("coffretHidden ferme aussi Analytics", () => {
+  assert.equal(coffretHidden("/parametres/analytics"), true);
+  assert.equal(coffretHidden("/parametres/apparence"), false);
+  assert.equal(coffretHidden("/integrations"), true);
+  assert.equal(coffretHidden("/integrations/connecteurs"), true);
+  assert.equal(coffretHidden("/integrations/mcp", true), false);
+  assert.equal(coffretHidden("/equipe", true), true);
+});
+
+test("a coffret Expert is called by its card's key, with the voice of the same Expert outside the coffret", () => {
+  assert.equal(callKeyOf({ catalogueKey: null, profileId: "e001__koffi-noel" }), "koffi-noel");
+  assert.equal(callKeyOf({ catalogueKey: null, profileId: "e001__pere-noel" }), "pere-noel");
+  assert.equal(callKeyOf({ catalogueKey: "fatima", profileId: "fatima" }), "fatima");
+  assert.equal(callKeyOf({ catalogueKey: null, profileId: "notes-internes" }), null);
+  assert.deepEqual(coffretVoiceOf("koffi-noel"), { base: "koffi" });
+  assert.deepEqual(coffretVoiceOf("djeneba-noel"), { base: "djeneba" });
+  assert.deepEqual(coffretVoiceOf("pere-noel"), { voice: "nicolas", pronoun: "il" });
+  assert.equal(coffretVoiceOf("koffi"), null);
+});
+
+test("a card's page is the static landing, named by its key; nothing else under /noel/carte is", () => {
+  for (const p of ["/noel/carte/fatima", "/noel/carte/pere-noel/", "/noel/carte/djeneba"]) assert.equal(isLandingPath(p), true, p);
+  for (const p of ["/noel/carte/santa", "/noel/carte/index.html", "/noel/carte/inscription.html", "/noel/carte/img/box.webp", "/noel/fatima", "/noel/carte/"]) assert.equal(isLandingPath(p), false, p);
+});
+
+test("/noel is the mockup's one form page; nothing else is", () => {
+  for (const p of ["/noel", "/noel/"]) assert.equal(isFormPath(p), true, p);
+  for (const p of ["/noel/x", "/noel/inscription", "/connexion", "/login"]) assert.equal(isFormPath(p), false, p);
+});
+
+test("sign-in accepts an e-mail alone (normalised), or a name and a company", () => {
+  assert.deepEqual(checkReturning({ email: "  Awa@Orange.CI " }), { ok: true, value: { email: "awa@orange.ci" } });
+  assert.equal(checkReturning({ email: "pas-une-adresse" }).ok, false);
+  assert.deepEqual(checkReturning({ lastName: "Koné", company: "Orange CI" }), { ok: true, value: { lastName: "Koné", company: "Orange CI" } });
 });

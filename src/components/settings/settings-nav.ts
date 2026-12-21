@@ -1,4 +1,5 @@
-import { BarChart3, Bell, Building2, CreditCard, Gauge, Mic, Network, Palette, Server, Settings, UserRound, Users, type LucideIcon } from "lucide-react";
+import { BarChart3, Bell, Building2, CreditCard, Gauge, Mic, Network, Palette, Server, Settings, Shield, UserRound, Users, type LucideIcon } from "lucide-react";
+import { SECURITY_PAGE } from "@/lib/features";
 
 export interface SettingsEntry {
   href: string;
@@ -10,6 +11,8 @@ export interface SettingsEntry {
   backoffice?: boolean;
   // Shows the company's other people or shared data: hidden in a coffret de Noël.
   company?: boolean;
+  // Hidden in a coffret de Noël too, though it is the member's own (Leslie, 14/12: Analytics).
+  noCoffret?: boolean;
 }
 
 // Paramètres, as in ChatGPT (Leslie, 24/10, option B): what is mine, for everyone, then what is the
@@ -24,7 +27,7 @@ export const SETTINGS_GROUPS: { label: string; entries: SettingsEntry[] }[] = [
       { href: "/parametres/notifications", label: "Notifications", icon: Bell },
       { href: "/parametres/profil", label: "Profil", icon: UserRound, backoffice: true },
       // Each member's own instance and nothing else: the route serves its owner only.
-      { href: "/parametres/analytics", label: "Analytics", icon: BarChart3 },
+      { href: "/parametres/analytics", label: "Analytics", icon: BarChart3, noCoffret: true },
     ],
   },
   {
@@ -36,6 +39,7 @@ export const SETTINGS_GROUPS: { label: string; entries: SettingsEntry[] }[] = [
       { href: "/parametres/facturation", label: "Facturation", icon: CreditCard, adminOnly: true, backoffice: true },
       { href: "/parametres/consommation", label: "Consommation", icon: Gauge, adminOnly: true, backoffice: true },
       { href: "/parametres/instances", label: "Espaces", icon: Server, adminOnly: true, company: true },
+      ...(SECURITY_PAGE ? [{ href: "/parametres/securite", label: "Sécurité", icon: Shield, adminOnly: true, backoffice: true }] : []),
     ],
   },
 ];

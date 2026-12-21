@@ -1,3 +1,4 @@
+import type { CompanyChatRequestBody } from "@/lib/company-chat-request";
 import type { AccountDraft, LayoutDraft, LlmAccount } from "@/lib/llm-accounts";
 import type { CheckWrite } from "@/lib/answer-check";
 import type { ModelGroup } from "@/lib/model-options";
@@ -12,7 +13,7 @@ import type { MailIndexView } from "@/lib/mail-index";
 import type { TriggersOverview, TriggerWithKey } from "@/lib/triggers";
 import { vaultPath, type VaultDraft, type VaultEntry, type VaultItem, type VaultList, type VaultOverview, type VaultRef, type VaultScope } from "@/lib/vault";
 import { scopePath, type LlmModelChoice, type LlmOverview, type LlmWritten, type SettingScope } from "@/lib/llm";
-import { isExpertKey, mailPath, mailTargetQuery, type CreateMailInboxInput, type MailTarget, type MailDetail, type MailDraft, type MailInbox, type MailRights, type MailRightsPatch, type MailSummary } from "@/lib/mail";
+import { isExpertKey, mailPath, mailTargetQuery, type CompanyInboxInput, type CreateMailInboxInput, type MailTarget, type MailDetail, type MailDraft, type MailInbox, type MailRights, type MailRightsPatch, type MailSummary } from "@/lib/mail";
 import { isPublicId, type MemoryList, type MemoryNote, type MemoryPatch, type OrgAssignmentDraft, type OrgChart, type OrgGrantDraft, type OrgMember, type OrgRole } from "@/lib/memory";
 import { backofficeUrl, resolverToken } from "@/lib/runtime-config";
 import { SIGNALING_METHOD, type CallRecord, type SignalingStep, type VoiceOption } from "@/lib/voice";
@@ -21,7 +22,7 @@ import { requestTailnetClient } from "@/lib/tailnet-client";
 import type { BuzzOverview } from "@/lib/buzz";
 import type { GuestFile, GuestParticipant, GuestSessionView } from "@/lib/guest-access";
 import type { GuestRefusal, SalonGuest } from "@/lib/salon-guests";
-import type { Registration } from "@/lib/coffret";
+import type { Registration, Returning } from "@/lib/coffret";
 import type { ClaudeAuth, ClaudeAuthStatus, ClaudeLogin, ClaudeUsage } from "@/lib/claude-code-auth";
 import type { TourPrefs, TourUpdate } from "@/lib/tour-state";
 import type { ChatSettings } from "@/components/chat/types";
@@ -55,6 +56,8 @@ const AVATAR_GENERATE_TIMEOUT_MS = 120_000;
 const MEMORY_ASK_TIMEOUT_MS = 75_000;
 // A dictation is transcribed in about the time it was spoken (4 minutes at most).
 const DICTATION_TIMEOUT_MS = 95_000;
+// A long answer is read in pieces one after the other: the back office allows itself 120 s.
+const SPEAK_TIMEOUT_MS = 115_000;
 
 export class BackofficeError extends Error {
   status: number;
@@ -229,6 +232,8 @@ export interface BoMemberRoom {
 }
 
 export type BoOpenedSession = { session: BoSession } & BoMe;
+/** A coffret entry: the session plus the registrant's first name, for the welcome. */
+export type BoNoelOpened = BoOpenedSession & { firstName?: unknown };
 
 /** The org chart as the back office sends it: an expert's `name` is the member's, or null. */
 export type BackofficeOrgChart = Omit<OrgChart, "members"> & {
@@ -334,20 +339,37 @@ async function call<T>(path: string, init: { method?: string; token?: string | n
   } catch {
     // A gateway page instead of JSON: treated as an outage below.
   }
-  if (!res.ok) {
-    const err = (data as { error?: { code?: string; message?: string; suggestions?: unknown } } | null)?.error;
-    const retry = Number(res.headers.get("retry-after"));
-    if (!err) console.error(`[backoffice] ${logPath(path)}: ${res.status}`, text.slice(0, 300));
-    throw new BackofficeError(
-      res.status,
-      err?.code ?? (res.status >= 500 ? "unavailable" : "error"),
-      err?.message ?? "Le service est momentanément indisponible. Réessayez dans un instant.",
-      Number.isFinite(retry) && retry > 0 ? retry : null,
-      Array.isArray(err?.suggestions) ? err.suggestions : [],
-      err && typeof err === "object" ? (err as Record<string, unknown>) : {}
-    );
-  }
+  if (!res.ok) throw refusal(res, path, text, data);
   return data as T;
+}
+
+// The back office's refusal, its sentence kept; a body that is not its JSON reads as an outage.
+function refusal(res: Response, path: string, text: string, data: unknown): BackofficeError {
+  const err = (data as { error?: { code?: string; message?: string; suggestions?: unknown } } | null)?.error;
+  const retry = Number(res.headers.get("retry-after"));
+  if (!err) console.error(`[backoffice] ${logPath(path)}: ${res.status}`, text.slice(0, 300));
+  return new BackofficeError(
+    res.status,
+    err?.code ?? (res.status >= 500 ? "unavailable" : "error"),
+    err?.message ?? "Le service est momentanément indisponible. Réessayez dans un instant.",
+    Number.isFinite(retry) && retry > 0 ? retry : null,
+    Array.isArray(err?.suggestions) ? err.suggestions : [],
+    err && typeof err === "object" ? (err as Record<string, unknown>) : {}
+  );
+}
+
+// A JSON POST whose answer is a file (the MP3 of « Écouter »), handed back unread; a refusal as `call` reads it.
+async function postForFile(path: string, token: string, body: unknown, timeoutMs: number): Promise<Response> {
+  const res = await send(path, { method: "POST", timeoutMs, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (res.ok && res.body) return res;
+  const text = await res.text().catch(() => "");
+  let data: unknown = null;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    // Not the back office's JSON: an outage.
+  }
+  throw refusal(res, path, text, data);
 }
 
 // The guest routes take this server's resolver token as their secret; without it, an outage, never a call.
@@ -506,6 +528,13 @@ export const backoffice = {
       failedExperts: Array.isArray(d.failedExperts) ? d.failedExperts.filter((k): k is string => typeof k === "string") : [],
     };
   },
+  // Sécurité: each Expert's autonomy per kind of action, the mailboxes the Experts send from (back office keeps,
+  // engine applies). Admins only, checked there again. Contract: docs/plans/securite-et-chat-entreprise.md.
+  security: (token: string) => call<unknown>("/app/security", { token }),
+  saveSecurity: (token: string, body: unknown) => call<unknown>("/app/security", { method: "PUT", token, body }),
+  // An admin asks Yelema to open the company chat (salons), with who would use it (Leslie, 13/12). The back office
+  // records it and tells Yelema's team; nothing opens here.
+  requestCompanyChat: (token: string, body: CompanyChatRequestBody) => call<{ ok: true }>("/app/company-chat/request", { method: "POST", token, body }),
   // A member asks for an expert they do not have. The back office records it and tells Yelema's
   // team; nothing is installed or charged. Asking twice is the same as asking once.
   requestExpert: (token: string, key: string) => {
@@ -580,6 +609,8 @@ export const backoffice = {
   voiceVoices: async (token: string) => (await call<{ items: VoiceOption[] }>("/app/voice/voices", { token })).items,
   // A dictation of the chat (WAV/FLAC/Ogg), transcribed by the back office's speech service.
   voiceTranscribe: (token: string, form: FormData) => call<{ text: string }>("/app/voice/transcribe", { method: "POST", token, form, timeoutMs: DICTATION_TIMEOUT_MS }),
+  // « Écouter » : the answer read aloud by the back office (MP3), with the expert's voice.
+  voiceSpeak: (token: string, body: { text: string; expert: string | null }) => postForFile("/app/voice/speak", token, body, SPEAK_TIMEOUT_MS),
   // A voice note an instance received (Telegram…), relayed with its token by /api/stt.
   voiceNoteTranscribe: (instanceToken: string, workspace: string, form: FormData) =>
     call<{ text: string }>("/app/voice/instance-transcribe", { method: "POST", token: instanceToken, workspace, form, timeoutMs: DICTATION_TIMEOUT_MS }),
@@ -596,6 +627,12 @@ export const backoffice = {
   createMailInbox: (token: string, input: CreateMailInboxInput) => {
     if (!isExpertKey(input.expert)) throw new BackofficeError(400, "invalid_input", "Cet expert est introuvable.");
     return call<MailInbox>("/app/mail/inboxes", { method: "POST", token, body: input, timeoutMs: SETTING_WRITE_TIMEOUT_MS });
+  },
+  // The expert uses a Gmail or Outlook box the company already connected (docs/plans/boite-entreprise-expert.md).
+  // A route of its own: a back office that does not know it answers 404, never a Yelema address by mistake.
+  assignCompanyInbox: (token: string, input: CompanyInboxInput) => {
+    if (!isExpertKey(input.expert)) throw new BackofficeError(400, "invalid_input", "Cet expert est introuvable.");
+    return call<MailInbox>("/app/mail/inboxes/company", { method: "POST", token, body: input, timeoutMs: SETTING_WRITE_TIMEOUT_MS });
   },
   deleteMailInbox: (token: string, expert: string, target: MailTarget) => {
     if (!isExpertKey(expert)) throw new BackofficeError(400, "invalid_input", "Cet expert est introuvable.");
@@ -758,6 +795,8 @@ export const backoffice = {
   companyProfile: (token: string) => call<CompanyProfile>("/app/workspace/profile", { token }),
   uploadLogo: (token: string, form: FormData) => call<CompanyProfile>("/app/workspace/logo", { method: "POST", token, form, timeoutMs: SETTING_WRITE_TIMEOUT_MS }),
   removeLogo: (token: string) => call<CompanyProfile>("/app/workspace/logo", { method: "DELETE", token }),
+  /** Coffret : le logo de l'entreprise de CE compte, jamais celui de l'espace (partagé par tout le coffret). 1 Mo au plus. */
+  uploadCoffretLogo: (token: string, form: FormData) => call<{ data: { name: string; logoUrl: string | null; brandColor: string | null } }>("/app/noel/logo", { method: "POST", token, form, timeoutMs: SETTING_WRITE_TIMEOUT_MS }).then((r) => r.data),
   // Several images of the logo, where the back office keeps them (`logos` in the profile): one more
   // image, the main one (shown in the bar, `logoUrl`), one removed. Each answers the profile.
   addLogo: (token: string, form: FormData) => call<CompanyProfile>("/app/workspace/logos", { method: "POST", token, form, timeoutMs: SETTING_WRITE_TIMEOUT_MS }),
@@ -798,8 +837,9 @@ export const backoffice = {
   noelActivate: (card: string, ip: string) => guestCall<unknown>(`/noel/cards/${encodeURIComponent(card)}/activate`, { ip, method: "POST", body: {}, timeoutMs: 30_000 }),
   noelSession: (card: string, ip: string) => guestCall<BoOpenedSession>(`/noel/cards/${encodeURIComponent(card)}/session`, { ip, method: "POST" }),
   // Le nom de l'entreprise, seul droit d'entrée d'une entreprise préparée par l'équipe Yelema (choix produit).
-  noelEnter: (company: string, ip: string) => guestCall<BoOpenedSession>("/noel/enter", { ip, method: "POST", body: { company } }),
-  noelRegister: (body: Registration, ip: string) => guestCall<{ ok: true }>("/noel/register", { ip, method: "POST", body }),
+  noelJoin: (body: Registration, ip: string) => guestCall<BoNoelOpened>("/noel/join", { ip, method: "POST", body, timeoutMs: 30_000 }),
+  noelLink: (token: string, ip: string) => guestCall<BoNoelOpened>("/noel/link", { ip, method: "POST", body: { token } }),
+  noelEnter: (body: Returning, ip: string) => guestCall<BoNoelOpened>("/noel/enter", { ip, method: "POST", body }),
   noelConfirm: (token: string, ip: string) => guestCall<unknown>("/noel/register/confirm", { ip, method: "POST", body: { token }, timeoutMs: 30_000 }),
   noelSignIn: (email: string, ip: string) => guestCall<{ ok: true }>("/noel/signin", { ip, method: "POST", body: { email } }),
   noelVerify: (tokenHash: string, type: string, ip: string) => guestCall<BoOpenedSession>("/noel/signin/verify", { ip, method: "POST", body: { tokenHash, type } }),
@@ -878,3 +918,5 @@ async function stream(path: string, token: string): Promise<Response> {
   console.error(`[backoffice] ${path}: ${res.status}`, text.slice(0, 300));
   throw unavailable();
 }
+
+

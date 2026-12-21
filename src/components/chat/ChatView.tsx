@@ -2,15 +2,18 @@
 
 import { renamed } from "@/lib/expert-renames";
 import { isProposal, proposalLabel } from "@/lib/proposals";
-import { dig, inUpdates, isUpdates } from "@/lib/updates";
-import { UpdatesFeed, takeQueuedReply } from "./UpdatesFeed";
+import { UPDATES_SESSION, dig, inUpdates, isUpdates } from "@/lib/updates";
+import { dugChatProject, updatesHost, type DugChat } from "@/lib/team-updates";
+import { UpdatesFeed, takeQueuedNewChat, takeQueuedReply } from "./UpdatesFeed";
 import { AiNotice } from "@/components/chat/AiNotice";
 import { ApprovalAllowances } from "@/components/chat/ApprovalAllowances";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowRight, ChevronRight, Folder, Loader2, Maximize2, Minimize2, PanelLeftClose, PanelLeftOpen, Plus, Sparkles } from "lucide-react";
 import { useChatMarks } from "@/components/conversations/useChatMarks";
+import { useCoffretMode } from "@/components/noel/useCoffret";
 import { convKey } from "@/lib/activity";
+import { placeIn } from "@/lib/chat-marks";
 import { ComputerButton, ComputerDialog, ComputerMenuItem, ComputerPanel } from "@/components/experts/ExpertComputer";
 import { ExpertMoreMenu } from "@/components/experts/ExpertMoreMenu";
 import { DashboardProvider } from "@/components/experts/DashboardProvider";
@@ -23,7 +26,7 @@ import { cn } from "@/lib/utils";
 import { agentTabPath } from "@/lib/expert-tabs";
 import { citedFolder, type TurnDoc } from "@/lib/drive-links";
 import { ConversationDocs, PinnedFileRow, fileKey } from "./ConversationDocs";
-import { PreviewSiblings } from "@/components/files/preview-siblings";
+import { PreviewSession, PreviewSiblings } from "@/components/files/preview-siblings";
 import { GoogleDocsRow, PinnedDocsProvider, usePinnedDocs } from "./GoogleDocs";
 import type { GoogleDoc } from "@/lib/google-docs";
 import { DropOverlay } from "@/components/DropOverlay";
@@ -73,6 +76,7 @@ export function ChatView({
   openDashboard = false,
   onDashboardOpened,
   profilePanel = null,
+  command = null,
 }: {
   initialMessage?: Handoff | null;
   driveFolder?: string | null;
@@ -84,7 +88,9 @@ export function ChatView({
   openDashboard?: boolean;
   onDashboardOpened?: () => void;
   /** On an expert's page: its profile panel beside the chat, and what its links open. */
-  profilePanel?: { expert: ProfilePanelExpert; onTab: (tab: "files" | "calls" | "emails") => void; onOpenCall: (id: string) => void } | null;
+  profilePanel?: { expert: ProfilePanelExpert; onTab: (tab: "files" | "calls" | "emails") => void; onOpenCall: (id: string) => void; onCommand?: (text: string) => void } | null;
+  /** A command to send in a new conversation (« Revérifier maintenant »); a new token sends it again. */
+  command?: { text: string; token: number } | null;
 }) {
   const {
     agentId,
@@ -264,6 +270,14 @@ export function ChatView({
     return send(...args);
   }, [send, threadId, sessions, marks, updateMarks, agentId, profile]);
 
+  // A command from the header or the profile: sent once the new conversation it asked for is open, never in another.
+  const commandSent = useRef(0);
+  useEffect(() => {
+    if (!command || command.token === commandSent.current || activeSessionId) return;
+    commandSent.current = command.token;
+    void post(command.text);
+  }, [command, activeSessionId, post]);
+
   // Updates reads from the top, newest first: never held at the bottom as a thread is.
   useEffect(() => {
     if (!updatesOpen) return;
@@ -279,6 +293,24 @@ export function ChatView({
     const text = takeQueuedReply(threadId);
     if (text) void post(text);
   }, [threadId, loadingHistory, post]);
+
+  // « Creuser avec Djénéba » on a card of the team's Updates: the new conversation starts with the card, sent at once,
+  // and goes in her project of the same name once Hermes has named it.
+  const fileNew = useRef<DugChat | null>(null);
+  useEffect(() => {
+    if (activeSessionId !== null || loadingHistory) return;
+    const next = takeQueuedNewChat();
+    if (!next) return;
+    fileNew.current = next.projectId ? { projectId: next.projectId, known: sessions.map((s) => s.session_id) } : null;
+    void post(next.text, models.groups.length ? rememberedFor(models.groups) : rememberedSettings());
+  }, [activeSessionId, loadingHistory, post, models.groups, sessions]);
+  useEffect(() => {
+    const pending = fileNew.current;
+    if (!pending || !activeSessionId || updatesOpen) return;
+    fileNew.current = null;
+    const projectId = dugChatProject(pending, activeSessionId);
+    if (projectId) updateMarks((m) => placeIn(m, convKey(agentId, profile, activeSessionId), projectId));
+  }, [activeSessionId, updatesOpen, updateMarks, agentId, profile]);
 
   const showWelcome = !updatesOpen && !loadingHistory && messages.length === 0;
   const centered = showWelcome && !profile;
@@ -304,10 +336,18 @@ export function ChatView({
     [experts, agentId, profile]
   );
   const pronoun = expert?.catalogueKey ? voiceExpert(expert.catalogueKey).pronoun : null;
+  // Updates lives with Djénéba (Leslie, 14/12): an old link to another Expert's Updates opens hers.
+  useEffect(() => {
+    if (!updatesOpen || !expert) return;
+    const host = updatesHost(experts);
+    if (host && !(host.agentId === agentId && host.profileId === profile)) router.replace(`${agentTabPath(host.agentId, "chat", host.profileId)}?session=${UPDATES_SESSION}`);
+  }, [updatesOpen, expert, experts, agentId, profile, router]);
   // « Bien démarrer » on every Expert's empty conversation, always (Leslie, 04/12: it went after some deliverables or
   // once done on one instance, and new instances of the same space never had it: « il faut que le bandeau
   // apparaisse tout le temps »). Nothing to read first, so it no longer appears and then goes.
-  const showIntro = Boolean(profile) && !coffret.card;
+  // Jamais dans le coffret de Noël, même avant que sa carte soit lue (Leslie, 20/12 : « on n'a pas besoin du Bien démarrer »).
+  const coffretMode = useCoffretMode();
+  const showIntro = Boolean(profile) && !coffret.card && !coffretMode;
   const instance = useMemo(() => agents.find((x) => x.agent37_id === agentId) ?? null, [agents, agentId]);
   // The expert's name when the chat targets one; the company chat otherwise (never the instance's
   // name, which the back office writes as the list of its Experts).
@@ -334,6 +374,7 @@ export function ChatView({
   const docsFolder = (docs[0] && citedFolder(docs[0].path.slice(0, docs[0].path.lastIndexOf("/")))) || driveFolder;
   const docsHref = `${agentTabPath(agentId, "files", profile)}${docsFolder ? `?dossier=${encodeURIComponent(docsFolder)}` : ""}`;
   const inHeader = Boolean(profile && actionsSlot);
+  const previewSession = useMemo(() => ({ profile: profile ?? null, sessionId: activeSessionId ?? null }), [profile, activeSessionId]);
 
     const handleTriggerTableau = useCallback(() => {
     void send("/tableau");
@@ -350,11 +391,12 @@ export function ChatView({
     >
     <PinnedDocsProvider value={pins}>
     <PreviewSiblings.Provider value={docs}>
+    <PreviewSession.Provider value={previewSession}>
     <SidePanelSync hasComputer={hasComputer} />
     {EXPERT_DASHBOARD && openDashboard && onDashboardOpened && <OpenDashboardOnMount onDone={onDashboardOpened} />}
     <div className="flex h-full min-h-0">
     <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col wide:min-w-[400px]" {...att.dragHandlers}>
-      {att.dragOver && <DropOverlay label="Déposez vos fichiers pour les joindre" />}
+      {att.dragOver && <DropOverlay label={coffretMode ? "Dépose tes fichiers pour les joindre" : "Déposez vos fichiers pour les joindre"} />}
       <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line px-4 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <ChatSessionsPanel />
@@ -383,7 +425,8 @@ export function ChatView({
         </div>
         <div className="flex shrink-0 items-center gap-2">
         {profile && messages.length > 0 && <ConversationDocs agentId={agentId} docs={docs} google={google} folderHref={docsHref} />}
-        {inHeader && actionsSlot ? (
+        {/* Le coffret de Noël : ni « … » ni ordinateur ni tableau de bord dans l'en-tête (Leslie, 14/12). */}
+        {coffretMode ? null : inHeader && actionsSlot ? (
           createPortal(
             <ExpertMoreMenu onAction={onAction}>
               {hasComputer && <ComputerMenuItem />}
@@ -467,7 +510,7 @@ export function ChatView({
             <p className="max-w-xl whitespace-pre-line rounded-2xl bg-soft px-5 py-4 text-left text-[16px] leading-relaxed text-ink">{coffret.welcome}</p>
           ) : (
             <h1 className="text-center font-display text-[26px] font-bold tracking-tight text-ink sm:text-[30px]">
-              {profile ? `Que voulez-vous confier à ${agentName} ?` : "Que puis-je faire pour vous ?"}
+              {profile ? (coffretMode ? `Que veux-tu confier à ${agentName} ?` : `Que voulez-vous confier à ${agentName} ?`) : "Que puis-je faire pour vous ?"}
             </h1>
           )}
             {!coffret.welcome && expert?.tagline && <p className="mt-2 max-w-md text-center text-[15px] text-ink-2">{expert.tagline}</p>}
@@ -554,7 +597,7 @@ export function ChatView({
           <ComputerDialog expert={{ name: agentName }} busy={isStreaming} onTakeOver={stop} onWrite={requestComposerFocus} />
         </>
       )}
-      {profilePanel && <ExpertProfilePanel expert={profilePanel.expert} onTab={profilePanel.onTab} onOpenCall={profilePanel.onOpenCall} />}
+      {profilePanel && <ExpertProfilePanel expert={profilePanel.expert} onTab={profilePanel.onTab} onOpenCall={profilePanel.onOpenCall} onCommand={profilePanel.onCommand} />}
       {Boolean(profile) && (
         <>
           <DashboardPanel />
@@ -563,6 +606,7 @@ export function ChatView({
         </>
       )}
     </div>
+    </PreviewSession.Provider>
     </PreviewSiblings.Provider>
     </PinnedDocsProvider>
     </DashboardProvider>

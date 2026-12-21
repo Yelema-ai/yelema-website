@@ -1,18 +1,20 @@
 "use client";
 
 import { memo, useMemo, useState, type MouseEvent } from "react";
+import { unblockLinks } from "@/lib/blocked-links";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { defaultRehypePlugins, Streamdown } from "streamdown";
 import type { PluggableList } from "unified";
 import "streamdown/styles.css";
-import { ANGLED, BARE, citedFolder, CODE, FOLDER_BARE, FOLDER_CODE, isHiddenInChat, LINKED, normDrivePath, noteFolder, openTarget, safeDecode } from "@/lib/drive-links";
+import { ANGLED, BARE, citedFolder, CODE, folderLabel, FOLDER_BARE, FOLDER_CODE, isHiddenInChat, LINKED, normDrivePath, noteFolder, openTarget, safeDecode } from "@/lib/drive-links";
 import { directLink, externalImagesAsLinks, ownLink, strictSchema } from "@/lib/markdown-safety";
 import type { SanitizeSchema } from "@/lib/markdown-safety";
 import { paragraphCache } from "@/lib/paragraph-cache";
 import { replyLines } from "@/lib/reply-lines";
 import { agentTabPath } from "@/lib/expert-tabs";
 import type { FileEntry } from "@/components/files/types";
+import { bareUrlLink } from "@/lib/bare-url-link";
 import { stepLine } from "@/lib/step-line";
 import { StepProgress } from "./StepProgress";
 
@@ -38,8 +40,8 @@ function linkDriveFiles(content: string, agentId: string, profileId?: string | n
     const note = noteFolder(path);
     // A note opens in its preview now (PDF du 30/10 : « un .md n'ouvrait rien »), its folder as before
     // when the preview cannot be shown.
-    if (note) files?.set(normDrivePath(path).replace(/^~\//, ""), normDrivePath(path));
-    if (note) return `[${md(normDrivePath(path).replace(/^~\//, ""))}](${agentTabPath(agentId, "files", profileId)}?dossier=${encodeURIComponent(note)})`;
+    if (note) files?.set(folderLabel(path), normDrivePath(path));
+    if (note) return `[${md(folderLabel(path))}](${agentTabPath(agentId, "files", profileId)}?dossier=${encodeURIComponent(note)})`;
     if (isHiddenInChat(path)) return label;
     files?.set(safeDecode(path.split("/").pop() ?? path), normDrivePath(path));
     return `[${label}](${url(path)})`;
@@ -58,7 +60,7 @@ function linkDriveFiles(content: string, agentId: string, profileId?: string | n
     files?.set(text.replace(/\\([_*\[\]])/g, "$1").replace(/[*_]/g, "").trim(), t.path);
     return `[${text}](${url(t.path)})`;
   };
-  return withoutFileOnlyLines(content)
+  const linked = withoutFileOnlyLines(content)
     .replace(OPEN_LINK, (m, label: string, href: string) => opened(label, href) ?? m)
     .replace(OPEN_BARE, (m, lead: string, href: string) => {
       const l = opened(null, href);
@@ -78,17 +80,24 @@ function linkDriveFiles(content: string, agentId: string, profileId?: string | n
       const l = folderLink(path, agentId, profileId);
       return l ? `${lead}${l}` : m;
     });
+  // Last: no link left for Streamdown to block (« [blocked] » after its text).
+  return unblockLinks(linked, (path) => {
+    if (isHiddenInChat(path)) return null;
+    files?.set(safeDecode(path.split("/").pop() ?? path), normDrivePath(path));
+    return url(path);
+  });
 }
 
 // A line that only points at a working file (« Fichier : compte-rendu.json », a link or not) says nothing to the
 // member: it goes (Leslie, 20/11 : « trop de texte technique »).
 const FILE_ONLY_LINE = /^[ \t>*_-]*(?:[\p{L} ]{1,24}\s*:\s*)?[*_]*\s*\[?([^\s\]()]+)\]?(?:\(([^)\s]+)\))?[*_]*\s*(?:↗)?\s*$/u;
-// A long bare address (« https://mstudio-frames.onrender.com/share/frame/95b3…eba5 ») reads as its site's name, still
-// a link: the full string was technical text across two lines (Leslie, 20/11). A short one stays as written.
+// A long bare address (« https://mstudio-frames.onrender.com/share/frame/95b3…eba5 ») reads as what it opens (« Ouvrir
+// le tableur », « Ouvrir dans Gmail »), else its site's name, still a link: the full string was technical text across
+// two lines (Leslie, 20/11), and « mail.google.com » alone did not say it was the draft to send (BYD, 14/12).
 const LONG_BARE_URL = /(^|[ \t])(https?:\/\/([^\s/)<>\]]+)[^\s)<>\]]{30,}?)(?=[.,;!?]?(?:\s|$))/gm;
 function shortBareUrls(content: string): string {
   // A deliverable's own address keeps its handling below (its file name, its preview).
-  return content.replace(LONG_BARE_URL, (m, lead: string, url: string, host: string) => (openTarget(url) ? m : `${lead}[${host.replace(/^www\./, "")}](${url})`));
+  return content.replace(LONG_BARE_URL, (m, lead: string, url: string, host: string) => (openTarget(url) ? m : `${lead}${bareUrlLink(url, host)}`));
 }
 
 function withoutFileOnlyLines(content: string): string {
@@ -107,7 +116,7 @@ function withoutFileOnlyLines(content: string): string {
 function folderLink(path: string, agentId: string, profileId?: string | null): string | null {
   const folder = citedFolder(path);
   if (!folder) return null;
-  const label = folder.replace(/^~\//, "").replace(/([_*\[\]])/g, "\\$1");
+  const label = folderLabel(folder).replace(/([_*\[\]])/g, "\\$1");
   return `[${label}](${agentTabPath(agentId, "files", profileId)}?dossier=${encodeURIComponent(folder)})`;
 }
 

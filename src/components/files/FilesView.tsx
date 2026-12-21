@@ -32,6 +32,7 @@ import { cn } from "@/lib/utils";
 import { DRIVE_ABS, DRIVE_ROOT, fileLabel } from "@/lib/drive-paths";
 import { useExpertsIfAny } from "@/components/experts/ExpertsProvider";
 import { ownerOf as expertOfFolder } from "./useAllDeliverables";
+import { renamed } from "@/lib/expert-renames";
 import { DropOverlay } from "@/components/DropOverlay";
 import { HiddenFileInput } from "@/components/HiddenFileInput";
 import { FilePreview, ReducedImage } from "./FilePreview";
@@ -292,6 +293,11 @@ export function FilesView({
       archiveDir: fb.visibleEntries.find(isArchiveDir) ?? null,
     };
   }, [fb.visibleEntries, variants, byVisual]);
+  // The files in the order the folder shows them: the visuals by variant, then the list (older versions fold away).
+  const previewOrder = useMemo(() => {
+    const shown = variants && byVisual ? variants.groups.flatMap((g) => g.formats.flatMap((f) => f.files.map((x) => x.file))) : [];
+    return [...shown, ...listEntries].filter((e) => !isDir(e));
+  }, [variants, byVisual, listEntries]);
   const inArchive = !!fb.path && isArchived(fb.path);
 
   // Archiving moves the files into « Archivées » beside them, made if needed; « Remettre » moves them back.
@@ -710,7 +716,7 @@ export function FilesView({
         )}
       </div>
 
-      <FilePreview agentId={agentId} entry={preview} onClose={() => setPreview(null)} />
+      <FilePreview agentId={agentId} entry={preview} onClose={() => setPreview(null)} siblings={previewOrder} />
       <MoveDialog agentId={agentId} entry={moving} onMove={(entry, dest) => void fb.move(entry, dest)} onClose={() => setMoving(null)} />
 
 
@@ -984,7 +990,7 @@ function EmptyFolder({
       <span className="mb-4 inline-flex size-12 items-center justify-center rounded-md bg-background text-primary shadow-sm">
         <Folder className="h-7 w-7" />
       </span>
-      <p className="text-sm font-medium text-foreground">{owner ? `Les livrables de ${owner} arriveront ici.` : "Ce dossier est vide."}</p>
+      <p className="text-sm font-medium text-foreground">{owner ? `Les livrables de ${renamed(owner)} arriveront ici.` : "Ce dossier est vide."}</p>
       <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
         {ask && (
           <Button size="sm" onClick={onAsk}>
