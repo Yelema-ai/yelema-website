@@ -229,6 +229,9 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
   const [loadingHistory, setLoadingHistory] = useState(sessionId !== null);
   // A kept copy of the thread is on screen while its fresh read is out.
   const [refreshing, setRefreshing] = useState(false);
+  // A thread read before, shown while the fresh read runs: it may lack the last turns (Fatima, 21/12 : « B » on its
+  // last card answered a question already answered). Its choices wait for the fresh read.
+  const [stale, setStale] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sessionModel, setSessionModel] = useState<string | null>(null);
   // The connection back: the « no Internet » line goes, the member writes again.
@@ -608,6 +611,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
     newChatRunRef.current = null;
     setError(null);
     setRefreshing(false);
+    setStale(false);
 
     if (!sessionId) {
       setMessages([]);
@@ -622,6 +626,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
     // A thread read before shows at once, as it was; the fresh read replaces it behind.
     const kept = liveNow ? undefined : cached<ChatMessage[]>(historyKey(agentId, q, sessionId));
     if (kept) setMessages(kept);
+    setStale(!!kept);
     setLoadingHistory(!kept);
     // « Mise à jour… » only for a read that does not answer at once (one read ahead just now does).
     let answered = false;
@@ -635,6 +640,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
     const offKept = kept || liveNow ? () => undefined : whenKept<ChatMessage[]>(historyKey(agentId, q, sessionId), (h) => {
       if (cancelled || answered) return;
       setMessages(h);
+      setStale(true);
       setLoadingHistory(false);
       showRefresh();
     });
@@ -669,6 +675,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
         if (cancelled) return;
         setLoadingHistory(false);
         setRefreshing(false);
+        setStale(false);
       });
 
     return () => {
@@ -977,7 +984,7 @@ export function useChat({ agentId, profile, sessionId, refreshToken = 0, onSessi
     };
   }, []);
 
-  return { messages, isStreaming, loadingHistory, refreshing, error, send, stop, killRun, unqueue, answerApproval, reload, sessionModel };
+  return { messages, isStreaming, loadingHistory, refreshing, stale, error, send, stop, killRun, unqueue, answerApproval, reload, sessionModel };
 }
 
 // What a stream event says about where the turn's wait went (lib/chat-timing).

@@ -32,6 +32,7 @@ import { isProposal, proposalLabel } from "@/lib/proposals";
 import { UPDATES_SESSION, inUpdates, isUpdates } from "@/lib/updates";
 import { teamProposals, unreadUpdates } from "@/lib/team-updates";
 import { useTeamUpdates } from "./useTeamUpdates";
+import { useCoffretMode } from "@/components/noel/useCoffret";
 
 // A proposal (a routine run that delivered) by its subject, a background task by its routine, else its title.
 const labelOf = (s: ChatSession) => renamed(s.background ? s.routine ?? "" : isProposal(s) ? proposalLabel(s) : s.title || "Nouvelle conversation");
@@ -276,6 +277,8 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   // Updates, at the head of Djénéba's rail only: every Expert's proposals not taken up yet, the unread ones counted
   // (Leslie, 14/12). Without Djénéba installed, each Expert keeps its own.
   const team = useTeamUpdates(agentId, profile, sessions);
+  // Pas d’Updates pendant le coffret de Noël : rien à y proposer pendant le test (Leslie, 21/12).
+  const coffret = useCoffretMode();
   const activity = useActivityState();
   const updates = useMemo(() => {
     const fresh = teamProposals(team.spaces, marks, { fresh: true });
@@ -754,7 +757,7 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
             <p className="px-2.5 py-2 text-[13px] text-ink-3">Aucune conversation pour l’instant.</p>
           ) : (
             <>
-            {team.show && filter === "all" && !query.trim() && (
+            {team.show && !coffret && filter === "all" && !query.trim() && (
               <button
                 type="button"
                 data-updates
