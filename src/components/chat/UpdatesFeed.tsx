@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, Clock, CornerDownRight, Folder, Sparkles } from "lucide-react";
+import { ArrowUpRight, Clock, CornerDownRight, Folder, Radar, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
+import { useATraiter } from "@/components/a-traiter/ATraiterProvider";
+import { toast } from "sonner";
+import type { InboxItem } from "@/lib/a-traiter";
 import { useActivityState, useNotifications } from "@/components/activity/ActivityProvider";
 import { ExpertAvatar } from "@/components/experts/ExpertAvatar";
 import { useChatMarks } from "@/components/conversations/useChatMarks";
@@ -11,16 +14,17 @@ import { conversationStatus, expertKey, toMs } from "@/lib/activity";
 import { projectsOf, type ChatProject } from "@/lib/chat-marks";
 import { cleanReply } from "@/lib/chat-errors";
 import { proposalLabel } from "@/lib/proposals";
+import { runOutcome } from "@/lib/routines";
 import { agentTabPath } from "@/lib/expert-tabs";
 import { digHome, digMessage, teamProposals, updatesHost } from "@/lib/team-updates";
 import type { Expert } from "@/lib/types";
 import { DocumentCards } from "@/components/chat/DocumentCards";
 import { turnDocs } from "@/lib/drive-links";
-import { dayLabel, dig, factBody, factKey, projectNamed, setLater, splitAvis, updateFacts, updateSummary } from "@/lib/updates";
+import { dayLabel, dig, factBody, factKey, factTitle, projectNamed, setLater, splitAvis, updateFacts, updateSummary } from "@/lib/updates";
 import { cn } from "@/lib/utils";
 import { frenchSpacing } from "@/lib/voice";
 import { useChatContext } from "./ChatProvider";
-import { passText } from "./thread-peek";
+import { passTexts } from "./thread-peek";
 import type { ChatSession } from "./types";
 import { useTeamUpdates } from "./useTeamUpdates";
 
@@ -30,8 +34,31 @@ import { useTeamUpdates } from "./useTeamUpdates";
 // stays here as a link to it. « Plus tard » puts it aside at the bottom.
 
 const MAX_CARDS = 40;
-// A proposal's text, read once per visit.
+// A pass's text, by expert, conversation and last activity: read once, kept in the browser between visits.
 const texts = new Map<string, string>();
+const KEPT = "yelema.updates.texts.v1";
+const KEPT_MAX = 300;
+let keptLoaded = false;
+// Asked and not back yet: a list that grows while it reads does not ask them again.
+const asking = new Set<string>();
+const textKey = (r: { expert: { agentId: string }; session: { session_id: string; last_active: number } }) => `${r.expert.agentId}|${r.session.session_id}|${r.session.last_active}`;
+function loadKept() {
+  if (keptLoaded || typeof window === "undefined") return;
+  keptLoaded = true;
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(KEPT) ?? "[]") as [string, string][];
+    if (Array.isArray(saved)) for (const [k, v] of saved) if (typeof k === "string" && typeof v === "string") texts.set(k, v);
+  } catch {
+    // A broken copy is read again from the instance.
+  }
+}
+function saveKept() {
+  try {
+    window.localStorage.setItem(KEPT, JSON.stringify([...texts].slice(-KEPT_MAX)));
+  } catch {
+    // Full or refused: the texts stay for this visit.
+  }
+}
 // A reply chosen on a card, sent once its conversation is open (ChatView takes it).
 const queued = new Map<string, string>();
 export function takeQueuedReply(sessionId: string): string | null {
@@ -59,6 +86,13 @@ export function UpdatesFeed() {
   const { markRead } = useNotifications();
   const { marks, update } = useChatMarks();
   const team = useTeamUpdates(agentId, profile, sessions);
+  // The Veilleur's proposals (Leslie, 21/12, A : « ne passe pas par Updates ») are cards here too, for the Experts this
+  // Updates gathers; « À traiter » keeps them, and answering one place answers both.
+  const aTraiter = useATraiter();
+  const veille = useMemo(() => {
+    const mine = new Set(team.spaces.map((sp) => `${sp.expert.agentId}|${sp.expert.profileId}`));
+    return aTraiter.inbox.groups.flatMap((g) => g.items).filter((i) => i.source === "veilleur" && mine.has(`${i.agentId}|${i.profile}`));
+  }, [aTraiter.inbox, team.spaces]);
   type Row = { expert: Expert; session: ChatSession; key: string };
   const rows: Row[] = useMemo(() => teamProposals(team.spaces, marks).slice(0, MAX_CARDS), [team.spaces, marks]);
   const statusOf = (r: Row) => conversationStatus(activity, r.key);
@@ -69,29 +103,35 @@ export function UpdatesFeed() {
     else router.push(`${agentTabPath(r.expert.agentId, "chat", r.expert.profileId)}?session=${encodeURIComponent(r.session.session_id)}`);
   };
 
-  // Each card's text, read one after the other (the rail already lists them; only the words are missing).
+  // The cards' texts, one read per space (Leslie, 21/12 : one by one, the cards stayed grey); kept in the browser,
+  // so the next visit shows them at once.
   const [, setRead] = useState(0);
   const ids = rows.map((r) => r.key).join(",");
   useEffect(() => {
-    let off = false;
-    const wanted = rows.map((r) => ({ agentId: r.expert.agentId, profile: r.expert.profileId, sid: r.session.session_id }));
-    void (async () => {
-      for (const { agentId, profile, sid } of wanted) {
-        if (off) return;
-        if (texts.has(`${agentId}|${sid}`)) continue;
-        try {
-          const text = await passText(agentId, profile, sid);
-          texts.set(`${agentId}|${sid}`, cleanReply(text));
-        } catch {
-          // Not kept: the next opening reads it again.
-          continue;
+    loadKept();
+    const spaces = new Map<string, { agentId: string; profile: string; sids: string[] }>();
+    for (const r of rows) {
+      if (texts.has(textKey(r)) || asking.has(textKey(r))) continue;
+      asking.add(textKey(r));
+      const k = `${r.expert.agentId}|${r.expert.profileId}`;
+      const space = spaces.get(k) ?? { agentId: r.expert.agentId, profile: r.expert.profileId, sids: [] };
+      space.sids.push(r.session.session_id);
+      spaces.set(k, space);
+    }
+    const byId = new Map(rows.map((r) => [`${r.expert.agentId}|${r.session.session_id}`, r]));
+    void Promise.all(
+      [...spaces.values()].map(async ({ agentId, profile, sids }) => {
+        const got = await passTexts(agentId, profile, sids).catch(() => ({}) as Record<string, string>);
+        // Kept even when the list moved on meanwhile: the next render, which no longer asks them, shows them.
+        for (const r of rows) if (sids.includes(r.session.session_id)) asking.delete(textKey(r));
+        for (const [sid, text] of Object.entries(got)) {
+          const r = byId.get(`${agentId}|${sid}`);
+          if (r) texts.set(textKey(r), cleanReply(text));
         }
-        if (!off) setRead((n) => n + 1);
-      }
-    })();
-    return () => {
-      off = true;
-    };
+        saveKept();
+        setRead((n) => n + 1);
+      })
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ids]);
 
@@ -116,13 +156,19 @@ export function UpdatesFeed() {
   };
   // One card per fact of a pass (`---` between them), one per proposal otherwise; a fact has its own key for
   // « Plus tard » and « Oui, vas-y », its conversation stays the pass's.
-  type Item = { r: Row; s: ChatSession; index: number; key: string; title: string; text: string | undefined };
+  type Item = { r: Row; s: ChatSession; index: number; key: string; title: string; text: string | undefined; named: boolean };
   const items: Item[] = rows.flatMap((r) => {
     const s = r.session;
-    const text = texts.get(`${r.expert.agentId}|${s.session_id}`);
+    const text = texts.get(textKey(r));
+    // A pass that, read, says nothing is no card: the listing had not told yet.
+    if (text !== undefined && (!text.trim() || runOutcome(text) === "silent")) return [];
     const facts = text === undefined ? [] : updateFacts(text);
-    if (facts.length < 2) return [{ r, s, index: -1, key: r.key, title: proposalLabel(s), text }];
-    return facts.map((f, i) => ({ r, s, index: i, key: factKey(r.key, i), title: f.title, text: f.text }));
+    // A pass with one subject is named by what it found, never by its routine (« Balayage des connexions »), unless the
+    // engine gave it a title of its own.
+    const label = proposalLabel(s);
+    const found = text && label === (s.routine ?? "").trim() ? factTitle(text) : "";
+    if (facts.length < 2) return [{ r, s, index: -1, key: r.key, title: found || label, text, named: !!found }];
+    return facts.map((f, i) => ({ r, s, index: i, key: factKey(r.key, i), title: f.title, text: f.text, named: true }));
   });
   // Taken up with the proposing Expert's key, then opened in its space.
   const take = (it: Item, project: ChatProject | null) =>
@@ -146,17 +192,75 @@ export function UpdatesFeed() {
     startNewChat();
   };
 
-  const shown = items.filter((it) => !later.has(it.key));
-  const aside = items.filter((it) => later.has(it.key));
-  const days: { label: string; items: Item[] }[] = [];
-  for (const it of shown) {
-    const label = dayLabel(toMs(it.s.last_active));
+  const veilleKey = (v: InboxItem) => `veille:${v.agentId}/${v.id}`;
+  type Entry = { at: number; it: Item; v?: undefined } | { at: number; v: InboxItem; it?: undefined };
+  const entries: Entry[] = [
+    ...items.filter((it) => !later.has(it.key)).map((it) => ({ at: toMs(it.s.last_active), it })),
+    ...veille.filter((v) => !later.has(veilleKey(v))).map((v) => ({ at: v.createdAt, v })),
+  ].sort((a, b) => b.at - a.at);
+  const aside = [
+    ...items.filter((it) => later.has(it.key)).map((it) => ({ key: it.key, title: it.title })),
+    ...veille.filter((v) => later.has(veilleKey(v))).map((v) => ({ key: veilleKey(v), title: v.title })),
+  ];
+  const days: { label: string; entries: Entry[] }[] = [];
+  for (const e of entries) {
+    const label = dayLabel(e.at);
     const last = days[days.length - 1];
-    if (last?.label === label) last.items.push(it);
-    else days.push({ label, items: [it] });
+    if (last?.label === label) last.entries.push(e);
+    else days.push({ label, entries: [e] });
   }
+  const expertOf = (v: InboxItem) => experts.find((e) => e.agentId === v.agentId && e.profileId === v.profile) ?? null;
 
-  if (!rows.length)
+  // A proposal of the Veilleur: « Oui, vas-y » accepts it (the Expert takes it up, in its conversation), « Creuser »
+  // opens its conversation, else starts one here about it; either way it leaves « À traiter » too.
+  const veilleCard = (v: InboxItem) => {
+    const who = expertOf(v);
+    const when = new Date(v.createdAt).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    const accept = async () => {
+      if (await aTraiter.close(v, "traite", { decision: "accepte" })) toast.success(who ? `${firstName(who.displayName)} s’en occupe.` : "C’est lancé.");
+    };
+    const digIn = () => {
+      void aTraiter.close(v, "traite");
+      if (v.sessionId && who) {
+        if (here(who)) selectSession(v.sessionId);
+        else router.push(`${agentTabPath(who.agentId, "chat", who.profileId)}?session=${encodeURIComponent(v.sessionId)}`);
+        return;
+      }
+      queuedNew = { text: who && !here(who) ? digMessage(who.displayName, v.title, v.detail ?? "") : `Creusons ce point : « ${v.title} »${v.detail ? `\n\n${v.detail}` : ""}`, projectId: null };
+      startNewChat();
+    };
+    return (
+      <article key={veilleKey(v)} data-update-veille={v.id} className="rounded-2xl border border-line bg-surface px-4 py-3.5 sm:px-5">
+        <div className="mb-1.5 flex flex-wrap items-center gap-2 text-[12px] text-ink-3">
+          {who && (
+            <span className="inline-flex min-w-0 items-center gap-1.5 text-[13px] font-semibold text-ink">
+              <ExpertAvatar expert={{ ...who, gateway: null }} size="xs" />
+              <span className="truncate">{firstName(who.displayName)}</span>
+            </span>
+          )}
+          <span className="tabular-nums">{when}</span>
+          <span className="inline-flex items-center gap-1 rounded-full bg-soft px-2 py-0.5 text-[12px] font-semibold text-ink-2">
+            <Radar className="size-3" aria-hidden /> Veille
+          </span>
+        </div>
+        <h3 className="text-[15px] font-bold leading-snug text-ink">{frenchSpacing(v.title)}</h3>
+        {v.detail && <p className="mt-1 text-[14.5px] leading-relaxed text-ink-2">{frenchSpacing(v.detail)}</p>}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button type="button" onClick={() => void accept()} className="inline-flex min-h-9 items-center rounded-full bg-brand px-4 text-[13.5px] font-semibold text-on-brand hover:bg-brand/90">
+            Oui, vas-y
+          </button>
+          <button type="button" onClick={digIn} className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line px-4 text-[13.5px] font-semibold text-ink hover:bg-soft">
+            <CornerDownRight className="size-4" aria-hidden /> Creuser
+          </button>
+          <button type="button" onClick={() => update((m) => setLater(m, veilleKey(v), true))} className="inline-flex min-h-9 items-center rounded-full px-3 text-[13.5px] font-semibold text-ink-3 hover:bg-soft hover:text-ink">
+            Plus tard
+          </button>
+        </div>
+      </article>
+    );
+  };
+
+  if (!rows.length && !veille.length)
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-ink-3">
         <span className="grid size-11 place-items-center rounded-[13px] bg-tint text-brand-ink">
@@ -174,7 +278,7 @@ export function UpdatesFeed() {
     const withHost = digsHere(it);
     // The work already done shows itself (Leslie, 10/12 : « le livrable quasi prêt, que ça soit plus visuel ») : its first page, then Télécharger.
     const docs = text ? turnDocs(text, []) : [];
-    const summary = text === undefined ? null : frenchSpacing(many ? factBody(text, title) : updateSummary(text));
+    const summary = text === undefined ? null : frenchSpacing(it.named ? factBody(text, title) : updateSummary(text));
     const when = new Date(toMs(s.last_active)).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
     return (
       <article
@@ -265,7 +369,7 @@ export function UpdatesFeed() {
       {days.map((d) => (
         <section key={d.label} className="flex flex-col gap-3">
           <p className="flex items-center gap-3 text-[12px] text-ink-3 before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line">{d.label}</p>
-          {d.items.map(card)}
+          {d.entries.map((e) => (e.it ? card(e.it) : veilleCard(e.v)))}
         </section>
       ))}
       {aside.length > 0 && (
