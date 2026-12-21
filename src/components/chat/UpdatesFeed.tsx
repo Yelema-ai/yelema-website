@@ -59,6 +59,41 @@ function saveKept() {
     // Full or refused: the texts stay for this visit.
   }
 }
+type TextRow = { expert: { agentId: string; profileId: string }; session: { session_id: string; last_active: number } };
+/** The passes' texts, one read per space (Leslie, 21/12 : one by one, the cards stayed grey); kept in the browser, so the next visit shows them at once. */
+export function useUpdateTexts(rows: readonly TextRow[]): (r: TextRow) => string | undefined {
+  const [, setRead] = useState(0);
+  const ids = rows.map((r) => `${r.expert.agentId}|${r.session.session_id}|${r.session.last_active}`).join(",");
+  useEffect(() => {
+    loadKept();
+    const spaces = new Map<string, { agentId: string; profile: string; sids: string[] }>();
+    for (const r of rows) {
+      if (texts.has(textKey(r)) || asking.has(textKey(r))) continue;
+      asking.add(textKey(r));
+      const k = `${r.expert.agentId}|${r.expert.profileId}`;
+      const space = spaces.get(k) ?? { agentId: r.expert.agentId, profile: r.expert.profileId, sids: [] };
+      space.sids.push(r.session.session_id);
+      spaces.set(k, space);
+    }
+    const byId = new Map(rows.map((r) => [`${r.expert.agentId}|${r.session.session_id}`, r]));
+    void Promise.all(
+      [...spaces.values()].map(async ({ agentId, profile, sids }) => {
+        const got = await passTexts(agentId, profile, sids).catch(() => ({}) as Record<string, string>);
+        // Kept even when the list moved on meanwhile: the next render, which no longer asks them, shows them.
+        for (const r of rows) if (sids.includes(r.session.session_id)) asking.delete(textKey(r));
+        for (const [sid, text] of Object.entries(got)) {
+          const r = byId.get(`${agentId}|${sid}`);
+          if (r) texts.set(textKey(r), cleanReply(text));
+        }
+        saveKept();
+        setRead((n) => n + 1);
+      })
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ids]);
+  return (r) => texts.get(textKey(r));
+}
+
 // A reply chosen on a card, sent once its conversation is open (ChatView takes it).
 const queued = new Map<string, string>();
 export function takeQueuedReply(sessionId: string): string | null {
@@ -68,6 +103,11 @@ export function takeQueuedReply(sessionId: string): string | null {
 }
 // « Creuser avec Djénéba »: the first message of a new conversation in her space, and the project it goes in.
 let queuedNew: { text: string; projectId: string | null } | null = null;
+/** From the Updates page: a reply said once its conversation opens, or a new conversation's first message. */
+export const queueReply = (sessionId: string, text: string) => void queued.set(sessionId, text);
+export const queueNewChat = (next: { text: string; projectId: string | null }) => {
+  queuedNew = next;
+};
 export function takeQueuedNewChat(): { text: string; projectId: string | null } | null {
   const t = queuedNew;
   queuedNew = null;
@@ -103,37 +143,8 @@ export function UpdatesFeed() {
     else router.push(`${agentTabPath(r.expert.agentId, "chat", r.expert.profileId)}?session=${encodeURIComponent(r.session.session_id)}`);
   };
 
-  // The cards' texts, one read per space (Leslie, 21/12 : one by one, the cards stayed grey); kept in the browser,
-  // so the next visit shows them at once.
-  const [, setRead] = useState(0);
+  const textOf = useUpdateTexts(rows);
   const ids = rows.map((r) => r.key).join(",");
-  useEffect(() => {
-    loadKept();
-    const spaces = new Map<string, { agentId: string; profile: string; sids: string[] }>();
-    for (const r of rows) {
-      if (texts.has(textKey(r)) || asking.has(textKey(r))) continue;
-      asking.add(textKey(r));
-      const k = `${r.expert.agentId}|${r.expert.profileId}`;
-      const space = spaces.get(k) ?? { agentId: r.expert.agentId, profile: r.expert.profileId, sids: [] };
-      space.sids.push(r.session.session_id);
-      spaces.set(k, space);
-    }
-    const byId = new Map(rows.map((r) => [`${r.expert.agentId}|${r.session.session_id}`, r]));
-    void Promise.all(
-      [...spaces.values()].map(async ({ agentId, profile, sids }) => {
-        const got = await passTexts(agentId, profile, sids).catch(() => ({}) as Record<string, string>);
-        // Kept even when the list moved on meanwhile: the next render, which no longer asks them, shows them.
-        for (const r of rows) if (sids.includes(r.session.session_id)) asking.delete(textKey(r));
-        for (const [sid, text] of Object.entries(got)) {
-          const r = byId.get(`${agentId}|${sid}`);
-          if (r) texts.set(textKey(r), cleanReply(text));
-        }
-        saveKept();
-        setRead((n) => n + 1);
-      })
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ids]);
 
   // Opening Updates reads what is new, as a conversation does; the cards keep their « new » look for this visit.
   const fresh = useRef<Set<string> | null>(null);
@@ -159,7 +170,7 @@ export function UpdatesFeed() {
   type Item = { r: Row; s: ChatSession; index: number; key: string; title: string; text: string | undefined; named: boolean };
   const items: Item[] = rows.flatMap((r) => {
     const s = r.session;
-    const text = texts.get(textKey(r));
+    const text = textOf(r);
     // A pass that, read, says nothing is no card: the listing had not told yet.
     if (text !== undefined && (!text.trim() || runOutcome(text) === "silent")) return [];
     const facts = text === undefined ? [] : updateFacts(text);
