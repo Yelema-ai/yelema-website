@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { cardOfProfile, isCompanyAccess, welcomeOf, type MemberCard } from "@/lib/coffret";
+import { cardOfProfile, isCompanyAccess, startMessage, welcomeCardOf, type MemberCard, type WelcomeCard } from "@/lib/coffret";
 import { useWorkspace } from "@/components/WorkspaceProvider";
 import { useCoffretCards, useRememberedCoffret } from "./useCoffret";
 
@@ -11,7 +11,7 @@ import { useCoffretCards, useRememberedCoffret } from "./useCoffret";
 // Par onglet : la première ouverture n'est datée qu'une fois par profil.
 const dated = new Set<string>();
 
-export interface CoffretChat { card: MemberCard | null; closed: boolean; welcome: string | null; pending: boolean }
+export interface CoffretChat { card: MemberCard | null; closed: boolean; welcome: WelcomeCard | null; start: string; pending: boolean }
 
 export function useCoffretChat(args: { profile: string | null; empty: boolean }): CoffretChat {
   const { profile, empty } = args;
@@ -19,7 +19,8 @@ export function useCoffretChat(args: { profile: string | null; empty: boolean })
   const flagged = useRememberedCoffret();
   const { userEmail, userFirstName } = useWorkspace();
   const card = cardOfProfile(cards, profile);
-  const welcome = card && card.state === "active" && empty ? welcomeOf(card, isCompanyAccess(userEmail) ? userFirstName : null) : null;
+  const firstName = isCompanyAccess(userEmail) ? userFirstName : null;
+  const welcome = card && card.state === "active" && empty ? welcomeCardOf(card, firstName) : null;
 
   useEffect(() => {
     if (!welcome || !profile || dated.has(profile)) return;
@@ -31,6 +32,7 @@ export function useCoffretChat(args: { profile: string | null; empty: boolean })
     card,
     closed: card?.state === "closed",
     welcome,
+    start: startMessage(firstName || card?.greetName || null),
     // Cartes pas encore lues sur un appareil déjà en mode coffret : rien ne part avant de savoir si la carte est fermée.
     pending: cards === null && flagged,
   };

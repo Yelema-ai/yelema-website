@@ -108,6 +108,18 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
         collapsed && "px-2.5 items-center"
       )}
     >
+      {coffret && (
+        // Le ruban du coffret de Noël, en tête du menu (Leslie, 21/12, option C) : un cadeau, et pour combien de temps.
+        <div
+          className={cn(
+            "-mx-3 -mt-3.5 mb-2 flex items-center justify-between gap-2 bg-gradient-to-r from-[#1F6B46] to-[#2F8A5A] px-4 py-2 text-[13px] font-bold text-white",
+            collapsed && "-mx-2.5 justify-center px-0"
+          )}
+        >
+          <span aria-hidden={collapsed || undefined}>🎁{!collapsed && " Ton coffret de Noël"}</span>
+          {!collapsed && <span className="text-[#F2C14E]">10 jours</span>}
+        </div>
+      )}
       <div className={cn("flex items-center gap-1", collapsed && "flex-col")}>
         <Link href="/" className={cn("flex min-w-0 items-center gap-2.5 pt-1.5 pb-3.5", collapsed ? "justify-center" : "flex-1 px-2")}>
           {logoUrl ? (
@@ -126,11 +138,7 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
           {!collapsed && (
             <span className="min-w-0">
               <b className="block truncate text-[15px] text-ink">{current?.name ?? "…"}</b>
-              {coffret ? (
-                <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#B8892A] dark:text-[#E8C766]">Coffret de Noël</span>
-              ) : (
-                <span className="block text-[11px] text-ink-3">Espace de travail</span>
-              )}
+              {!coffret && <span className="block text-[11px] text-ink-3">Espace de travail</span>}
             </span>
           )}
         </Link>

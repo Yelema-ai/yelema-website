@@ -109,6 +109,16 @@ const ABOUT: Record<string, string> = {
   "Factures CIE et SODECI": "Vérifie vos factures d’eau et d’électricité et signale une hausse anormale.",
 };
 
+// Les routines du coffret de Noël, posées par Yelema et jamais par le membre : leur phrase passe toujours (Leslie, 21/12 :
+// « Il est 19 h à Abidjan (UTC) » ne disait rien).
+const COFFRET: Record<string, string> = {
+  "programme des 10 jours": "Chaque soir, prépare la surprise suivante de ton coffret et te la montre dans l’app.",
+};
+
+// Une consigne qui commence par l'heure du moment (« Il est 19 h à Abidjan (UTC). ») : ce n'est pas ce qu'elle fait.
+const CLOCK = /^\s*Il est [^.\n]{1,60}\.\s*/i;
+const withoutClock = (task: string): string => task.replace(CLOCK, "");
+
 const key = (name: string) => name.replace(/’/g, "'").replace(/\s*\([^()]*\)\s*$/, "").trim().toLowerCase();
 const BY_NAME = new Map(Object.entries(ABOUT).map(([name, about]) => [key(name), about]));
 
@@ -117,14 +127,19 @@ export const isExpertBrief = (task: string): boolean =>
   /^\s*Tu es [^.\n]+\./.test(task) || /skill_view\(|SKILL\.md|\/home\/|\[SILENT\]/.test(task);
 
 export function aboutRoutine(r: Pick<Routine, "name" | "task" | "summary">): string {
-  if (!r.task.trim()) return r.summary;
-  if (!isExpertBrief(r.task)) return summarize(r.task);
-  return BY_NAME.get(key(r.name)) ?? summarize(readableTask(r.task));
+  const coffret = COFFRET[key(r.name)];
+  if (coffret) return coffret;
+  const task = withoutClock(r.task);
+  if (!task.trim()) return CLOCK.test(r.summary) ? "" : r.summary;
+  if (!isExpertBrief(task)) return summarize(task);
+  return BY_NAME.get(key(r.name)) ?? summarize(readableTask(task));
 }
 
 /** What the routine's sheet shows: a member's own task whole, as written; one written for the Expert in plain words. */
-export const routineWhat = (r: Pick<Routine, "name" | "task" | "summary">): string =>
-  r.task.trim() && !isExpertBrief(r.task) ? r.task.trim() : aboutRoutine(r);
+export function routineWhat(r: Pick<Routine, "name" | "task" | "summary">): string {
+  const task = withoutClock(r.task).trim();
+  return !COFFRET[key(r.name)] && task && !isExpertBrief(task) ? task : aboutRoutine(r);
+}
 
 // Routines withdrawn from the Experts: an instance installed before keeps its paused copy, no longer offered.
 // 19/12 (Leslie) : cinq routines communes retirées des propositions de chaque Expert (doublons).

@@ -52,6 +52,7 @@ import type { Handoff } from "@/lib/chat-handoff";
 import { drivePathFault } from "@/lib/drive-paths";
 import { coffretVisible } from "@/lib/coffret";
 import { useCoffretChat } from "@/components/noel/useCoffretChat";
+import { CoffretWelcome } from "@/components/noel/CoffretWelcome";
 import { CoffretClosed } from "@/components/noel/CoffretClosed";
 
 // The conversation pane, rendered full-height in the chat tab's main column. Empty state = a
@@ -111,7 +112,7 @@ export function ChatView({
   // new conversation.
   const updatesOpen = isUpdates(activeSessionId);
   const threadId = updatesOpen ? null : activeSessionId;
-  const { messages: thread, isStreaming, loadingHistory, refreshing, error, send, stop, killRun, unqueue, answerApproval, reload, sessionModel } = useChat({
+  const { messages: thread, isStreaming, loadingHistory, refreshing, stale, error, send, stop, killRun, unqueue, answerApproval, reload, sessionModel } = useChat({
     agentId,
     profile,
     sessionId: threadId,
@@ -479,7 +480,7 @@ export function ChatView({
         onKeyDown={release}
         className={cn(
           "min-h-0",
-          showWelcome ? cn("flex flex-1 flex-col items-center px-4 pb-4", profile ? "justify-center" : "justify-end") : "flex-1 overflow-y-auto"
+          showWelcome ? cn("flex flex-1 flex-col items-center px-4 pb-4", profile ? "justify-center" : "justify-end", coffret.welcome && "justify-start overflow-y-auto pt-4 sm:justify-center") : "flex-1 overflow-y-auto"
         )}
       >
         {updatesOpen ? (
@@ -500,14 +501,14 @@ export function ChatView({
             </div>
           )}
           <div ref={contentRef}>
-            <ChatMessages messages={messages} isStreaming={isStreaming} sends={sends} face={face} driveFolder={driveFolder} onReply={(text) => void post(text)} onShowEarlier={showEarlier} onUnqueue={unqueue} onApproval={(id, rid, c) => void answerApproval(id, rid, c)} onModifyApproval={modifyApproval} onDocs={setDocs} onGoogle={setGoogle} routine={sessions.find((s) => s.session_id === activeSessionId)?.routine ?? null} pronoun={pronoun} />
+            <ChatMessages messages={messages} isStreaming={isStreaming} sends={sends} face={face} driveFolder={driveFolder} onReply={stale ? undefined : (text) => void post(text)} onShowEarlier={showEarlier} onUnqueue={unqueue} onApproval={(id, rid, c) => void answerApproval(id, rid, c)} onModifyApproval={modifyApproval} onDocs={setDocs} onGoogle={setGoogle} routine={sessions.find((s) => s.session_id === activeSessionId)?.routine ?? null} pronoun={pronoun} />
           </div>
           </>
         ) : (
           <>
             {face && !profile && <ExpertAvatar expert={face} size="lg" className="mb-4 max-sm:hidden" />}
           {coffret.welcome ? (
-            <p className="max-w-xl whitespace-pre-line rounded-2xl bg-soft px-5 py-4 text-left text-[16px] leading-relaxed text-ink">{coffret.welcome}</p>
+            <CoffretWelcome welcome={coffret.welcome} photoUrl={face?.photoUrl ?? null} name={agentName} onStart={() => void post(coffret.start)} />
           ) : (
             <h1 className="text-center font-display text-[26px] font-bold tracking-tight text-ink sm:text-[30px]">
               {profile ? (coffretMode ? `Que veux-tu confier à ${agentName} ?` : `Que voulez-vous confier à ${agentName} ?`) : "Que puis-je faire pour vous ?"}

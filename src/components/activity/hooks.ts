@@ -8,6 +8,7 @@ import { useActivityActions, useActivityState } from "./ActivityProvider";
 import { useExpertsIfAny } from "@/components/experts/ExpertsProvider";
 import { useChatMarks } from "@/components/conversations/useChatMarks";
 import { noteHome, updatesHost, type NoteRef } from "@/lib/team-updates";
+import { useCoffretMode } from "@/components/noel/useCoffret";
 
 /** What the tracker reads off a chat run; matches useChat's LiveRun without importing it. */
 export interface ReportedRun {
@@ -102,7 +103,9 @@ export function useConversationStatus(agentId: string, profile: string | null): 
 export function useNoteHome(): ((n: NoteRef) => ReturnType<typeof noteHome>) | null {
   const experts = useExpertsIfAny();
   const { marks } = useChatMarks();
-  const host = useMemo(() => updatesHost(experts), [experts]);
+  // Coffret de Noël : pas d’Updates (Leslie, 21/12), chaque Expert garde ce qu’il propose, comme sans Djénéba.
+  const coffret = useCoffretMode();
+  const host = useMemo(() => (coffret ? null : updatesHost(experts)), [experts, coffret]);
   const dug = marks.dug;
   return useMemo(() => (host ? (n: NoteRef) => noteHome(n, host, dug) : null), [host, dug]);
 }

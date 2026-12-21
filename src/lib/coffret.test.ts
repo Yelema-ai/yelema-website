@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isFormPath, isLandingPath, activatedView, callKeyOf, coffretVoiceOf, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, checkReturning, coffretRedirect, decodeFirstName, encodeFirstName, helloName, isCompanyAccess, LINK_TOKEN, linkRefusal, linkRefusalMessage, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, retryable, retryAfterSeconds, sessionOutcome, stepOf, type MemberCard } from "./coffret.ts";
+import { isFormPath, isLandingPath, activatedView, callKeyOf, coffretVoiceOf, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, checkReturning, coffretRedirect, decodeFirstName, encodeFirstName, helloName, isCompanyAccess, LINK_TOKEN, linkRefusal, linkRefusalMessage, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, welcomeCardOf, startMessage, COFFRET_CARDS, retryable, retryAfterSeconds, sessionOutcome, stepOf, type MemberCard } from "./coffret.ts";
 import { visibleHistory } from "./compaction.ts";
 import { sessionTitle } from "./session-title.ts";
 
@@ -265,4 +265,27 @@ test("sign-in accepts an e-mail alone (normalised), or a name and a company", ()
   assert.deepEqual(checkReturning({ email: "  Awa@Orange.CI " }), { ok: true, value: { email: "awa@orange.ci" } });
   assert.equal(checkReturning({ email: "pas-une-adresse" }).ok, false);
   assert.deepEqual(checkReturning({ lastName: "Koné", company: "Orange CI" }), { ok: true, value: { lastName: "Koné", company: "Orange CI" } });
+});
+
+test("carte d'accueil : Joyeux Noël, le métier habituel, le cadeau et le bouton (Leslie, 21/12)", () => {
+  const djeneba = welcomeCardOf({ expert: { key: "djeneba-noel", name: "Djénéba", role: "", gift: "" }, greetName: "SOTRA" }, "Leslie");
+  assert.equal(djeneba?.hello, "Joyeux Noël Leslie ! 🎄");
+  assert.equal(djeneba?.who, "Je suis Djénéba, ton Experte Direction chez Yelema.");
+  assert.match(djeneba?.daily ?? "", /^D’habitude, /);
+  assert.match(djeneba?.offer ?? "", /^Pendant 10 jours, /);
+  assert.equal(djeneba?.start, "Commencer avec Djénéba");
+  assert.equal(welcomeCardOf({ expert: { key: "kouassi-noel", name: "Kouassi", role: "", gift: "" }, greetName: null })?.who, "Je suis Kouassi, ton Expert Commercial chez Yelema.");
+  const santa = welcomeCardOf({ expert: { key: "pere-noel", name: "Père Noël", role: "", gift: "" }, greetName: null });
+  assert.equal(santa?.hello, "Joyeux Noël ! 🎄");
+  assert.equal(santa?.start, "Commencer avec le Père Noël");
+  assert.equal(welcomeCardOf({ expert: { key: "inconnu", name: "X", role: "", gift: "" }, greetName: null }), null);
+  for (const c of COFFRET_CARDS) assert.ok(c.daily && c.offer.startsWith("Pendant 10 jours"), c.slug);
+});
+
+test("« Commencer » envoie un message d'ouverture jamais affiché, qui dit à l'Expert de ne pas se représenter", () => {
+  const m = startMessage("Leslie");
+  assert.ok(isOpeningMessage({ role: "user", content: m }));
+  assert.match(m, /Ne te présente pas à nouveau/);
+  assert.match(m, /Leslie vient d’ouvrir ta carte/);
+  assert.doesNotMatch(startMessage(null), /vient d’ouvrir/);
 });
