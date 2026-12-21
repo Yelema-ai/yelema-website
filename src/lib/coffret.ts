@@ -17,14 +17,14 @@ export function canonicalCode(raw: unknown): string | null {
 export const displayCode = (canonical: string): string => `${canonical.slice(0, 4)}-${canonical.slice(4)}`;
 
 /** Les 6 cartes imprimées : leur adresse (`/<slug>`), l'Expert et sa présentation. Textes à relire (Leslie). */
-export interface CoffretCard { slug: string; key: string; name: string; role: string; gift: string; intro: string }
+export interface CoffretCard { slug: string; key: string; name: string; role: string; gift: string; intro: string; daily: string; offer: string }
 export const COFFRET_CARDS: readonly CoffretCard[] = [
-  { slug: "adjoua", key: "adjoua-noel", name: "Adjoua", role: "Ressources humaines", gift: "Recrutez l’employé de vos rêves", intro: "Je t’aide à recruter : la fiche de poste, l’annonce, le tri des candidatures et les questions d’entretien. En 10 jours, ton prochain recrutement est prêt à partir." },
-  { slug: "kouassi", key: "kouassi-noel", name: "Kouassi", role: "Commercial", gift: "Trouvez vos 20 prochains clients", intro: "Je construis avec toi ton pitch : ce que tu vends, à qui, et pourquoi on doit t’acheter. Tu repars avec un argumentaire prêt à dire et à envoyer." },
-  { slug: "fatima", key: "fatima-noel", name: "Fatima", role: "Marketing", gift: "Boostez vos réseaux avec flyers et vidéos", intro: "Je prépare avec toi un mois de publications pour tes réseaux : les idées, les textes et les visuels, au rythme qui te convient." },
-  { slug: "koffi", key: "koffi-noel", name: "Koffi", role: "Design de marque", gift: "Découvrez votre nouveau site internet", intro: "Je t’aide à poser ta marque et ton site : ce que tu dis, comment tu le montres, et une première version de ton site." },
-  { slug: "djeneba", key: "djeneba-noel", name: "Djénéba", role: "Direction", gift: "Tracez votre feuille de route 2027", intro: "Je t’accompagne pour écrire ton plan 2027 : tes priorités, tes chiffres et tes étapes, dans un document clair à partager." },
-  { slug: "santa", key: "pere-noel", name: "Père Noël", role: "Pour toute la famille", gift: "Racontez un conte de Noël à vos enfants", intro: "J’invente avec toi des contes de Noël pour tes enfants, avec leurs prénoms, à lire ou à écouter le soir." },
+  { slug: "adjoua", key: "adjoua-noel", name: "Adjoua", role: "Ressources humaines", gift: "Recrutez l’employé de vos rêves", intro: "Je t’aide à recruter : la fiche de poste, l’annonce, le tri des candidatures et les questions d’entretien. En 10 jours, ton prochain recrutement est prêt à partir.", daily: "D’habitude, je m’occupe du recrutement, des contrats et du suivi de tes équipes.", offer: "Pendant 10 jours, je t’aide à recruter l’employé de tes rêves : la fiche de poste, l’annonce, le tri des candidatures et l’entretien." },
+  { slug: "kouassi", key: "kouassi-noel", name: "Kouassi", role: "Commercial", gift: "Trouvez vos 20 prochains clients", intro: "Je construis avec toi ton pitch : ce que tu vends, à qui, et pourquoi on doit t’acheter. Tu repars avec un argumentaire prêt à dire et à envoyer.", daily: "D’habitude, je trouve des prospects, je prépare tes rendez-vous et je relance tes clients.", offer: "Pendant 10 jours, je t’aide à trouver tes 20 prochains clients, avec un pitch prêt à dire et à envoyer." },
+  { slug: "fatima", key: "fatima-noel", name: "Fatima", role: "Marketing", gift: "Boostez vos réseaux avec flyers et vidéos", intro: "Je prépare avec toi un mois de publications pour tes réseaux : les idées, les textes et les visuels, au rythme qui te convient.", daily: "D’habitude, je fais vivre tes réseaux sociaux, tes campagnes et tes visuels.", offer: "Pendant 10 jours, je prépare avec toi un mois de publications pour tes réseaux : les idées, les textes, les flyers et les vidéos." },
+  { slug: "koffi", key: "koffi-noel", name: "Koffi", role: "Design de marque", gift: "Découvrez votre nouveau site internet", intro: "Je t’aide à poser ta marque et ton site : ce que tu dis, comment tu le montres, et une première version de ton site.", daily: "D’habitude, je crée l’image de ta marque : ton logo, tes visuels, ton site et tes supports.", offer: "Pendant 10 jours, je t’aide à poser ta marque et à découvrir ton nouveau site internet." },
+  { slug: "djeneba", key: "djeneba-noel", name: "Djénéba", role: "Direction", gift: "Tracez votre feuille de route 2027", intro: "Je t’accompagne pour écrire ton plan 2027 : tes priorités, tes chiffres et tes étapes, dans un document clair à partager.", daily: "D’habitude, je suis le bras droit du dirigeant : je prépare tes réunions, je suis tes priorités et je fais le point chaque semaine.", offer: "Pendant 10 jours, je t’aide à faire ton bilan 2026 et à tracer ta feuille de route 2027." },
+  { slug: "santa", key: "pere-noel", name: "Père Noël", role: "Pour toute la famille", gift: "Racontez un conte de Noël à vos enfants", intro: "J’invente avec toi des contes de Noël pour tes enfants, avec leurs prénoms, à lire ou à écouter le soir.", daily: "Toute l’année, je lis les lettres des enfants et je prépare la nuit de Noël.", offer: "Pendant 10 jours, j’invente avec toi des contes de Noël pour tes enfants, avec leurs prénoms, à lire ou à écouter le soir." },
 ];
 export const coffretCard = (slug: string): CoffretCard | null => COFFRET_CARDS.find((c) => c.slug === slug) ?? null;
 /** La page de présentation d'une carte (`public/noel/carte/`, maquette statique), nommée par sa clé (`?carte=`). */
@@ -82,6 +82,25 @@ export function welcomeOf(card: Pick<MemberCard, "expert" | "greetName">, firstN
   if (!known) return null;
   const name = firstName || card.greetName;
   return `Joyeux Noël${name ? ` ${name}` : ""} ! Je suis ${known.key === "pere-noel" ? "le Père Noël" : known.name}.\n\n${known.intro}\n\nPar quoi veux-tu commencer ?`;
+}
+
+/** La carte d'accueil d'une conversation vide (Leslie, 21/12) : un seul accueil, festif, le métier habituel de l'Expert,
+ *  son cadeau des 10 jours et un bouton qui lance la conversation. `firstName` (l'inscrit) passe avant `greetName`. */
+export interface WelcomeCard { hello: string; who: string; daily: string; offer: string; start: string }
+const FEMININE = new Set(["adjoua-noel", "fatima-noel", "djeneba-noel"]);
+export function welcomeCardOf(card: Pick<MemberCard, "expert" | "greetName">, firstName: string | null = null): WelcomeCard | null {
+  const known = COFFRET_CARDS.find((c) => c.key === card.expert.key);
+  if (!known) return null;
+  const name = firstName || card.greetName;
+  const santa = known.key === "pere-noel";
+  const who = santa ? "Je suis le Père Noël." : `Je suis ${known.name}, ton ${FEMININE.has(known.key) ? "Experte" : "Expert"} ${known.role} chez Yelema.`;
+  return { hello: `Joyeux Noël${name ? ` ${name}` : ""} ! 🎄`, who, daily: known.daily, offer: known.offer, start: `Commencer avec ${santa ? "le Père Noël" : known.name}` };
+}
+
+/** Ce que « Commencer » envoie : un message d'ouverture, jamais affiché (`isOpeningMessage`), qui dit à l'Expert que la
+ *  carte l'a déjà présenté, pour qu'il réponde par ses choix sans se représenter. */
+export function startMessage(firstName: string | null = null): string {
+  return `${OPENING_PREFIX}. ${firstName ? `${firstName} vient d’ouvrir ta carte. ` : ""}Ta carte d’accueil est déjà affichée : ta présentation, ton métier habituel et ton cadeau des 10 jours. Ne te présente pas à nouveau. Dis bonjour en une ligne, puis propose tout de suite par quoi commencer, en choix courts.`
 }
 
 /** Sous-domaine de l'espace du coffret : ses adresses courtes mènent aux pages `/noel/…`. */
