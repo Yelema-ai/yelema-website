@@ -34,6 +34,7 @@ const usage: SessionUsage = {
     row("2026-10-01", KOFFI_ROUTINE, { sessions: 1, outputTokens: 9_000 }),
   ],
   totals: [],
+  top: [],
   tools: [
     calls("2026-11-10T09", KOFFI_APP, "terminal", 4),
     calls("2026-11-10T09", DJENEBA_ROUTINE, "skill_view", 6),

@@ -6,6 +6,7 @@ import type {
   SessionMetrics,
   SessionUsage,
   SessionUsageRow,
+  TopSessionRow,
   UsageByDay,
 } from "../types.ts";
 
@@ -21,6 +22,10 @@ export const METRIC_KEYS = [
   "cacheWriteTokens",
   "reasoningTokens",
   "durationMs",
+  "costUsd",
+  "estimatedCostUsd",
+  "includedTokens",
+  "unpricedTokens",
 ] as const satisfies readonly (keyof SessionMetrics)[];
 
 export function emptyMetrics(): SessionMetrics {
@@ -59,7 +64,7 @@ export interface ProfileReading {
   usage: SessionUsage;
 }
 
-const PARTS = ["rows", "totals", "tools", "skills", "composio"] as const;
+const PARTS = ["rows", "totals", "top", "tools", "skills", "composio"] as const;
 
 /**
  * Le résultat du lecteur, profil par profil : un profil rendu `same` reprend la lecture gardée de même empreinte.
@@ -79,8 +84,8 @@ export function parseSessionUsageByProfile(stdout: string, known: ReadonlyMap<st
       readings.set(name, kept);
     } else readings.set(name, { stamp, usage: usageOf(p) });
   }
-  const usage: SessionUsage = { rows: [], totals: [], tools: [], skills: [], composio: [], unreadable: Array.isArray(raw.unreadable) ? raw.unreadable.filter((p): p is string => typeof p === "string") : [] };
-  for (const r of readings.values()) for (const part of PARTS) (usage[part] as unknown[]).push(...r.usage[part]);
+  const usage: SessionUsage = { rows: [], totals: [], top: [], tools: [], skills: [], composio: [], unreadable: Array.isArray(raw.unreadable) ? raw.unreadable.filter((p): p is string => typeof p === "string") : [] };
+  for (const r of readings.values()) for (const part of PARTS) (usage[part] as unknown[]).push(...(r.usage[part] ?? []));
   return { usage, readings };
 }
 
@@ -94,6 +99,7 @@ function usageOf(raw: Record<string, unknown>): SessionUsage {
   return {
     rows: table(raw.rows).map((r): SessionUsageRow => ({ slot: str(r[0]), ...dimsAt(r, 1), ...metricsAt(r, 5) })),
     totals: table(raw.totals).map((r): SessionUsageRow => ({ slot: "", ...dimsAt(r, 0), ...metricsAt(r, 4) })),
+    top: table(raw.top).map((r): TopSessionRow => ({ day: str(r[0]), ...dimsAt(r, 1), sessionId: str(r[5]), ...metricsAt(r, 6) })),
     tools: callCounts(raw.tools),
     skills: callCounts(raw.skills),
     composio: callCounts(raw.composio),

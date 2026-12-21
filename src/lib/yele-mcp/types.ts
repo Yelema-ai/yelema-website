@@ -169,6 +169,14 @@ export interface SessionMetrics {
   cacheWriteTokens: number;
   reasoningTokens: number;
   durationMs: number;
+  /** Coût en dollars enregistré par Hermes : réel, ou estimé à défaut. */
+  costUsd: number;
+  /** Part estimée de `costUsd`. */
+  estimatedCostUsd: number;
+  /** Tokens inclus dans un abonnement, sans coût à l'appel. */
+  includedTokens: number;
+  /** Tokens dont Hermes n'a pas de coût. */
+  unpricedTokens: number;
 }
 
 /** Dimensions d'une session : profil, canal (`source`), modèle et routine (vide hors routine). */
@@ -186,6 +194,13 @@ export interface SessionUsageRow extends SessionMetrics, SessionDims {
   slot: string;
 }
 
+/** Part d'une session dans un jour UTC, parmi les sessions de plus fort coût, puis de plus de tokens, de ce jour et de ce profil. */
+export interface TopSessionRow extends SessionMetrics, SessionDims {
+  /** Jour UTC `AAAA-MM-JJ`. */
+  day: string;
+  sessionId: string;
+}
+
 /** Nombre d'appels d'un nom sur un créneau, avec les dimensions de la session appelante. */
 export interface CallCountRow extends SessionDims {
   /** Heure UTC `AAAA-MM-JJTHH` ou jour UTC `AAAA-MM-JJ`, comme `SessionUsageRow.slot`. */
@@ -199,6 +214,8 @@ export interface SessionUsage {
   rows: SessionUsageRow[];
   /** Totaux sans créneau. */
   totals: SessionUsageRow[];
+  /** Sessions de plus fort coût, par jour et par profil. */
+  top: TopSessionRow[];
   /** Par nom d'outil. */
   tools: CallCountRow[];
   /** Par compétence ouverte. */
