@@ -2,7 +2,7 @@ import type { ChatSession } from "../components/chat/types.ts";
 import type { RoutineSession } from "./activity.ts";
 import { DEFAULT_PROFILE, isProfileId } from "./profile-id.ts";
 import { kanbanTaskOpening, kanbanWork } from "./kanban-notice.ts";
-import { isMemoryRun, routineOfSession, type RunOutcome } from "./routines.ts";
+import { isUpkeepRun, routineOfSession, type RunOutcome } from "./routines.ts";
 import { sessionTitle } from "./session-title.ts";
 import { isEmptySession, isSystemSession } from "./system-sessions.ts";
 import type { SessionSummary } from "./types.ts";
@@ -47,7 +47,7 @@ export function railOf(data: readonly SessionSummary[], outcomes: Outcomes): Cha
     if (task && activeAt(s) >= activeAt(latest.get(task) ?? s)) latest.set(task, s);
   }
   return data
-    .filter((s) => (isCallSession(s.preview) || !isVoiceSession(s.preview, s.title)) && !isMemoryRun(s) && !isSystemSession(s) && !isEmptySession(s))
+    .filter((s) => (isCallSession(s.preview) || !isVoiceSession(s.preview, s.title)) && !isUpkeepRun(s) && !isSystemSession(s) && !isEmptySession(s))
     .filter((s) => routineOfSession(s) === null || outcomes.get(s.id) === "sent")
     .map((s) => isBackgroundSession(s) ? (() => {
       const task = taskOf(s);
@@ -70,7 +70,7 @@ export function runsOf(data: readonly SessionSummary[], outcomes: Outcomes, max 
   // A task handed over rings like a routine's run: a dot on the Expert, a pop-up, a notification.
   const handed = new Map(railOf(data, outcomes).filter((r) => r.handed).map((r) => [r.session_id, r.title ?? HANDED_LABEL]));
   return data
-    .filter((s) => !isMemoryRun(s) && !isSystemSession(s))
+    .filter((s) => !isUpkeepRun(s) && !isSystemSession(s))
     .flatMap((s) => {
       const task = handed.get(s.id);
       if (task) return [{ session_id: s.id, routine: task, last_active: activeAt(s), message_count: s.message_count ?? null, silent: false }];

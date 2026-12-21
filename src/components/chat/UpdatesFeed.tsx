@@ -11,6 +11,7 @@ import { conversationStatus, expertKey, toMs } from "@/lib/activity";
 import { projectsOf, type ChatProject } from "@/lib/chat-marks";
 import { cleanReply } from "@/lib/chat-errors";
 import { proposalLabel } from "@/lib/proposals";
+import { runOutcome } from "@/lib/routines";
 import { agentTabPath } from "@/lib/expert-tabs";
 import { digHome, digMessage, teamProposals, updatesHost } from "@/lib/team-updates";
 import type { Expert } from "@/lib/types";
@@ -120,6 +121,8 @@ export function UpdatesFeed() {
   const items: Item[] = rows.flatMap((r) => {
     const s = r.session;
     const text = texts.get(`${r.expert.agentId}|${s.session_id}`);
+    // A pass that, read, says nothing is no card: the listing had not told yet.
+    if (text !== undefined && (!text.trim() || runOutcome(text) === "silent")) return [];
     const facts = text === undefined ? [] : updateFacts(text);
     if (facts.length < 2) return [{ r, s, index: -1, key: r.key, title: proposalLabel(s), text }];
     return facts.map((f, i) => ({ r, s, index: i, key: factKey(r.key, i), title: f.title, text: f.text }));
