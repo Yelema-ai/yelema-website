@@ -39,6 +39,8 @@ const texts = new Map<string, string>();
 const KEPT = "yelema.updates.texts.v1";
 const KEPT_MAX = 300;
 let keptLoaded = false;
+// Asked and not back yet: a list that grows while it reads does not ask them again.
+const asking = new Set<string>();
 const textKey = (r: { expert: { agentId: string }; session: { session_id: string; last_active: number } }) => `${r.expert.agentId}|${r.session.session_id}|${r.session.last_active}`;
 function loadKept() {
   if (keptLoaded || typeof window === "undefined") return;
@@ -106,11 +108,11 @@ export function UpdatesFeed() {
   const [, setRead] = useState(0);
   const ids = rows.map((r) => r.key).join(",");
   useEffect(() => {
-    let off = false;
     loadKept();
     const spaces = new Map<string, { agentId: string; profile: string; sids: string[] }>();
     for (const r of rows) {
-      if (texts.has(textKey(r))) continue;
+      if (texts.has(textKey(r)) || asking.has(textKey(r))) continue;
+      asking.add(textKey(r));
       const k = `${r.expert.agentId}|${r.expert.profileId}`;
       const space = spaces.get(k) ?? { agentId: r.expert.agentId, profile: r.expert.profileId, sids: [] };
       space.sids.push(r.session.session_id);
@@ -120,7 +122,8 @@ export function UpdatesFeed() {
     void Promise.all(
       [...spaces.values()].map(async ({ agentId, profile, sids }) => {
         const got = await passTexts(agentId, profile, sids).catch(() => ({}) as Record<string, string>);
-        if (off) return;
+        // Kept even when the list moved on meanwhile: the next render, which no longer asks them, shows them.
+        for (const r of rows) if (sids.includes(r.session.session_id)) asking.delete(textKey(r));
         for (const [sid, text] of Object.entries(got)) {
           const r = byId.get(`${agentId}|${sid}`);
           if (r) texts.set(textKey(r), cleanReply(text));
@@ -129,9 +132,6 @@ export function UpdatesFeed() {
         setRead((n) => n + 1);
       })
     );
-    return () => {
-      off = true;
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ids]);
 
