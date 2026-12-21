@@ -6,7 +6,7 @@ import { apiFetch, readApiError } from "@/lib/api";
 import { runPool } from "@/lib/bulk";
 import { optimistic } from "@/lib/optimistic";
 import { DRIVE_ABS, DRIVE_ROOT, fileLabel, isDriveRoot } from "@/lib/drive-paths";
-import { afterFailedRead, type LoadMode, type LoadRequest } from "@/lib/drive-load";
+import { afterFailedRead, isTransient, WAKE_DELAYS_MS, type LoadMode, type LoadRequest } from "@/lib/drive-load";
 import { driveChanged } from "@/lib/drive-store";
 import { isDriveClutter, matchesDriveQuery, sortDriveEntries, type DriveSort } from "@/lib/drive-order";
 import { shrinkPicture } from "@/lib/shrink-image";
@@ -27,6 +27,8 @@ export function useFileBrowser(agentId: string, initialPath?: string, inbox?: st
   const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Read again by itself after a passing failure: the screen says the folder is opening, not an error.
+  const [waking, setWaking] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
   const [sortBy, setSortBy] = useState<DriveSort>("recent");
   const [query, setQuery] = useState("");
@@ -86,19 +88,28 @@ export function useFileBrowser(agentId: string, initialPath?: string, inbox?: st
   // `orRoot`: what a folder that cannot be opened gives instead (`LoadMode`, lib/drive-load.ts).
   const failed = useRef<LoadRequest | null>(null);
   const load = useCallback(
-    async (target?: string, orRoot: LoadMode = false, fresh = false): Promise<void> => {
-      const seq = ++loadSeq.current;
+    async (target?: string, orRoot: LoadMode = false, fresh = false, attempt = 0): Promise<void> => {
+      const seq = attempt ? loadSeq.current : ++loadSeq.current;
       const known = fresh ? undefined : cache.current.get(target ?? "");
       if (known) show(known);
       setOpening(known ? null : (target ?? null));
       setLoading(true);
       setError(null);
+      let again = false;
       try {
-        const res = await fetchList(target, fresh);
+        const res = await fetchList(target, fresh || attempt > 0);
         if (seq !== loadSeq.current) return; // a newer load superseded us
         show(res);
       } catch (e) {
         if (seq !== loadSeq.current) return;
+        // The Expert's computer waking (or a slow passage): read again by itself, still « loading », before any error.
+        if (isTransient(e) && attempt < WAKE_DELAYS_MS.length) {
+          setWaking(true);
+          await new Promise((r) => setTimeout(r, WAKE_DELAYS_MS[attempt]));
+          if (seq !== loadSeq.current) return;
+          again = true;
+          return load(target, orRoot, true, attempt + 1);
+        }
         // Only a 404 on an Expert's own folder reads as « nothing made yet »; any other failure says so, with Réessayer.
         const next = await afterFailedRead(e, { target, mode: orRoot }, (p) => fetchList(p));
         if (seq !== loadSeq.current) return;
@@ -107,9 +118,10 @@ export function useFileBrowser(agentId: string, initialPath?: string, inbox?: st
         failed.current = next.retry;
         setError(next.message);
       } finally {
-        if (seq === loadSeq.current) {
+        if (seq === loadSeq.current && !again) {
           setLoading(false);
           setOpening(null);
+          setWaking(false);
         }
       }
     },
@@ -392,6 +404,7 @@ export function useFileBrowser(agentId: string, initialPath?: string, inbox?: st
     truncated,
     loading,
     error,
+    waking,
     retry,
     showHidden,
     setShowHidden,
