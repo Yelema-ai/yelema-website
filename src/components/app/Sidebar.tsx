@@ -24,7 +24,8 @@ import { useWorkspace } from "@/components/WorkspaceProvider";
 import { EnterpriseSidebar } from "@/components/enterprise/EnterpriseSidebar";
 import { usePublicConfig } from "@/components/PublicConfigProvider";
 import { useSalonsOpen } from "@/components/app/useSalonsOpen";
-import { useCoffretMode } from "@/components/noel/useCoffret";
+import { useCoffretCards, useCoffretMode } from "@/components/noel/useCoffret";
+import { coffretDaysLeft, ribbonCountdown } from "@/lib/coffret";
 import { AccountMenu } from "@/components/AccountMenu";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { ExpertItem } from "@/components/experts/ExpertItem";
@@ -59,6 +60,8 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
   const pathname = usePathname();
   // Un coffret de Noël ne montre personne d'autre : ni salons, ni équipe.
   const coffret = useCoffretMode();
+  const coffretCards = useCoffretCards();
+  const countdown = ribbonCountdown(coffretCards ? coffretDaysLeft(coffretCards) : null);
   const salons = useSalonsOpen() && !coffret;
   // Lit at the click, before the next page is there.
   const here = useShownPath();
@@ -110,14 +113,16 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
     >
       {coffret && (
         // Le ruban du coffret de Noël, en tête du menu (Leslie, 21/12, option C) : un cadeau, et pour combien de temps.
+        // Replié, il garde toute la largeur du menu (sinon `items-center` le réduit à l'emoji) et dit « J-7 ».
         <div
+          title={collapsed ? `Ton coffret de Noël : ${countdown.long.toLowerCase()}` : undefined}
           className={cn(
             "-mx-3 -mt-3.5 mb-2 flex items-center justify-between gap-2 bg-gradient-to-r from-[#1F6B46] to-[#2F8A5A] px-4 py-2 text-[13px] font-bold text-white",
-            collapsed && "-mx-2.5 justify-center px-0"
+            collapsed && "-mx-2.5 flex-col justify-center gap-0.5 self-stretch bg-gradient-to-b px-0 py-2 text-center"
           )}
         >
-          <span aria-hidden={collapsed || undefined}>🎁{!collapsed && " Ton coffret de Noël"}</span>
-          {!collapsed && <span className="text-[#F2C14E]">10 jours</span>}
+          <span aria-hidden={collapsed || undefined} className={cn(collapsed && "text-lg leading-none")}>🎁{!collapsed && " Ton coffret de Noël"}</span>
+          <span className={cn("text-[#F2C14E]", collapsed && "text-[11px] font-extrabold leading-none")}>{collapsed ? countdown.short : countdown.long}</span>
         </div>
       )}
       <div className={cn("flex items-center gap-1", collapsed && "flex-col")}>
