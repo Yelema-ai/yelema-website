@@ -121,8 +121,8 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
             collapsed && "-mx-2.5 flex-col justify-center gap-0.5 self-stretch bg-gradient-to-b px-0 py-2 text-center"
           )}
         >
-          <span aria-hidden={collapsed || undefined} className={cn(collapsed && "text-lg leading-none")}>🎁{!collapsed && " Ton coffret de Noël"}</span>
-          <span className={cn("text-[#F2C14E]", collapsed && "text-[11px] font-extrabold leading-none")}>{collapsed ? countdown.short : countdown.long}</span>
+          <span aria-hidden={collapsed || undefined} className={cn("whitespace-nowrap", collapsed && "text-lg leading-none")}>🎁{!collapsed && " Coffret de Noël"}</span>
+          <span className={cn("whitespace-nowrap text-[#F2C14E]", collapsed && "text-[11px] font-extrabold leading-none")}>{collapsed ? countdown.short : countdown.long}</span>
         </div>
       )}
       <div className={cn("flex items-center gap-1", collapsed && "flex-col")}>
