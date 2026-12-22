@@ -362,3 +362,27 @@ export function homeCard(cards: readonly MemberCard[]): { card: MemberCard; tab:
   const done = cards.find((c) => c.state === "closed");
   return done ? { card: done, tab: "files" } : null;
 }
+
+// ---- Le compte à rebours du ruban (Leslie, 21/12, option A) ---------------------------------------------------------
+
+const DAY_MS = 86_400_000;
+
+/** Les jours qui restent au coffret : la dernière échéance des cartes ouvertes, comme le back-office les compte
+ * (arrondi au jour supérieur). null quand aucune carte ouverte n'a d'échéance. */
+export function coffretDaysLeft(cards: readonly Pick<MemberCard, "state" | "closesAt" | "daysLeft">[], now = Date.now()): number | null {
+  let best: number | null = null;
+  for (const c of cards) {
+    if (c.state !== "active") continue;
+    const end = c.closesAt ? Date.parse(c.closesAt) : NaN;
+    const days = Number.isFinite(end) ? Math.max(0, Math.ceil((end - now) / DAY_MS)) : c.daysLeft;
+    if (days !== null && (best === null || days > best)) best = days;
+  }
+  return best;
+}
+
+/** Ce que dit le ruban : en entier menu ouvert, en court menu replié. Sans échéance connue : les 10 jours du cadeau. */
+export function ribbonCountdown(days: number | null): { long: string; short: string } {
+  if (days === null) return { long: "10 jours", short: "10 j" };
+  if (days <= 1) return { long: "Dernier jour", short: "J-1" };
+  return { long: `Plus que ${days} jours`, short: `J-${days}` };
+}

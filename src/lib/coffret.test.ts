@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isFormPath, isLandingPath, activatedView, callKeyOf, coffretVoiceOf, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, checkReturning, coffretRedirect, decodeFirstName, encodeFirstName, helloName, isCompanyAccess, LINK_TOKEN, linkRefusal, linkRefusalMessage, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, welcomeCardOf, startMessage, COFFRET_CARDS, retryable, retryAfterSeconds, sessionOutcome, stepOf, type MemberCard } from "./coffret.ts";
+import { isFormPath, isLandingPath, activatedView, callKeyOf, coffretVoiceOf, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, checkReturning, coffretRedirect, decodeFirstName, encodeFirstName, helloName, isCompanyAccess, LINK_TOKEN, linkRefusal, linkRefusalMessage, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, welcomeCardOf, startMessage, COFFRET_CARDS, retryable, retryAfterSeconds, sessionOutcome, stepOf, coffretDaysLeft, ribbonCountdown, type MemberCard } from "./coffret.ts";
 import { visibleHistory } from "./compaction.ts";
 import { sessionTitle } from "./session-title.ts";
 
@@ -288,4 +288,16 @@ test("« Commencer » envoie un message d'ouverture jamais affiché, qui dit à 
   assert.match(m, /Ne te présente pas à nouveau/);
   assert.match(m, /Leslie vient d’ouvrir ta carte/);
   assert.doesNotMatch(startMessage(null), /vient d’ouvrir/);
+});
+
+test("le ruban décompte les jours du coffret, la dernière carte ouverte faisant foi", () => {
+  const now = Date.parse("2026-12-21T12:00:00Z");
+  const at = (h: number) => new Date(now + h * 3_600_000).toISOString();
+  const card = (state: string, closesAt: string | null, daysLeft: number | null = null) => ({ state, closesAt, daysLeft }) as never;
+  assert.equal(coffretDaysLeft([card("active", at(24 * 6 + 2)), card("active", at(30))], now), 7);
+  assert.equal(coffretDaysLeft([card("closed", at(24 * 9))], now), null);
+  assert.equal(coffretDaysLeft([card("active", null, 4)], now), 4);
+  assert.deepEqual(ribbonCountdown(7), { long: "Plus que 7 jours", short: "J-7" });
+  assert.deepEqual(ribbonCountdown(1), { long: "Dernier jour", short: "J-1" });
+  assert.deepEqual(ribbonCountdown(null), { long: "10 jours", short: "10 j" });
 });
