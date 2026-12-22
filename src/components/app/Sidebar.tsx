@@ -43,6 +43,7 @@ import { cn } from "@/lib/utils";
 import { expertPath } from "@/lib/expert-tabs";
 import { useATraiter } from "@/components/a-traiter/ATraiterProvider";
 import { badgeText } from "@/lib/a-traiter";
+import { useProposalsWaiting } from "@/components/activity/hooks";
 
 // Le haut du menu : « Nouvelle conversation » (l'accueil et sa barre de chat), en couleur, puis
 // Rechercher (Ctrl K) et Intégrations. Recruter n'est plus au menu (Leslie, 23/10) ; sa page reste à
@@ -76,6 +77,7 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
   const ownAgentId = useOwnAgentId();
   // The red count is À traiter's only, what the member has not opened yet (Leslie, 21/12).
   const toHandle = badgeText(useATraiter().unseen);
+  const proposals = useProposalsWaiting();
   // The first Experts as the menu shows them are read ahead: page, conversations and models.
   // Un coffret de Noël : les Experts en une seule liste, sans titres de cycles (Leslie, 14/12).
   const groups = coffret ? [{ cycle: null, experts }] : groupByCycle(experts);
@@ -192,7 +194,7 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
         <Link
           href="/updates"
           onClick={onNavigate}
-          title={toHandle ? `Updates (${toHandle} à traiter)` : "Updates"}
+          title={toHandle ? `Updates (${toHandle} à traiter)` : proposals ? "Updates (nouvelles propositions)" : "Updates"}
           className={cn(
             "relative flex min-h-10 items-center gap-2.5 rounded-[11px] px-2.5 text-sm font-semibold transition-colors",
             here.startsWith("/updates") || here.startsWith("/a-traiter") ? "bg-soft-2 text-ink" : "text-ink-2 hover:bg-soft",
@@ -211,6 +213,12 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
             >
               {toHandle}
             </span>
+          )}
+          {!toHandle && proposals && (
+            <span
+              aria-label="Nouvelles propositions"
+              className={cn("size-2 rounded-full bg-brand", collapsed ? "absolute right-1 top-1" : "ml-auto")}
+            />
           )}
         </Link>
       )}
