@@ -2,8 +2,8 @@
 
 import { renamed } from "@/lib/expert-renames";
 import { isProposal, proposalLabel } from "@/lib/proposals";
-import { UPDATES_SESSION, dig, inUpdates, isUpdates } from "@/lib/updates";
-import { dugChatProject, updatesHost, type DugChat } from "@/lib/team-updates";
+import { dig, inUpdates, isUpdates } from "@/lib/updates";
+import { dugChatProject, type DugChat } from "@/lib/team-updates";
 import { UpdatesFeed, takeQueuedNewChat, takeQueuedReply } from "./UpdatesFeed";
 import { AiNotice } from "@/components/chat/AiNotice";
 import { ApprovalAllowances } from "@/components/chat/ApprovalAllowances";
@@ -337,12 +337,10 @@ export function ChatView({
     [experts, agentId, profile]
   );
   const pronoun = expert?.catalogueKey ? voiceExpert(expert.catalogueKey).pronoun : null;
-  // Updates lives with Djénéba (Leslie, 14/12): an old link to another Expert's Updates opens hers.
+  // Updates has its own page in the menu (Leslie, 21/12): an old link to an Expert's Updates opens it.
   useEffect(() => {
-    if (!updatesOpen || !expert) return;
-    const host = updatesHost(experts);
-    if (host && !(host.agentId === agentId && host.profileId === profile)) router.replace(`${agentTabPath(host.agentId, "chat", host.profileId)}?session=${UPDATES_SESSION}`);
-  }, [updatesOpen, expert, experts, agentId, profile, router]);
+    if (updatesOpen) router.replace("/updates");
+  }, [updatesOpen, router]);
   // « Bien démarrer » on every Expert's empty conversation, always (Leslie, 04/12: it went after some deliverables or
   // once done on one instance, and new instances of the same space never had it: « il faut que le bandeau
   // apparaisse tout le temps »). Nothing to read first, so it no longer appears and then goes.

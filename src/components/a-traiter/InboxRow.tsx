@@ -16,6 +16,7 @@ const KIND_ICON: Record<InboxKind, typeof Bell> = { prevenir: Bell, demander: Me
 const LABEL: Record<InboxAction, string> = { repondre: "Répondre", ouvrir: "Ouvrir la conversation", lien: "Ouvrir", fait: "C’est noté", accepter: "Accepter", corriger: "Corriger", ignorer: "Ignorer" };
 const PRIMARY = "inline-flex min-h-9 items-center gap-1.5 rounded-full bg-brand px-3.5 text-[13px] font-semibold text-on-brand disabled:opacity-60 pointer-coarse:min-h-11";
 const SECONDARY = "inline-flex min-h-9 items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 text-[13px] font-semibold text-ink hover:bg-soft disabled:opacity-60 pointer-coarse:min-h-11";
+const REFUSE = "inline-flex min-h-9 items-center rounded-full border border-ko/30 px-3.5 text-[13px] font-semibold text-ko hover:bg-ko-pale disabled:opacity-60 pointer-coarse:min-h-11";
 const QUIET = "inline-flex min-h-9 items-center rounded-full px-3 text-[13px] font-semibold text-ink-3 hover:text-ink disabled:opacity-60 pointer-coarse:min-h-11";
 
 /** One item: who, what, by when, and its buttons. An answer opens the conversation with it ready to send, and closes the item once sent. */
@@ -107,9 +108,9 @@ export function InboxRow({ item, now }: { item: InboxItem; now: number }) {
                   <ExternalLink className="size-3.5" />
                 </a>
               ) : (
-                <button key={a} type="button" disabled={busy} onClick={() => void act(a)} className={a === "ignorer" ? QUIET : n === 0 ? PRIMARY : SECONDARY}>
+                <button key={a} type="button" disabled={busy} onClick={() => void act(a)} className={a === "ignorer" ? (item.kind === "valider" ? REFUSE : QUIET) : n === 0 ? PRIMARY : SECONDARY}>
                   {busy && n === 0 && <Loader2 className="size-3.5 animate-spin" />}
-                  {LABEL[a]}
+                  {a === "ignorer" && item.kind === "valider" ? "Refuser" : LABEL[a]}
                 </button>
               )
             )}
