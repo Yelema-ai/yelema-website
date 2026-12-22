@@ -14,11 +14,12 @@ export const entryKey = (e: InboxEntry): string => (e.type === "approval" ? `acc
 
 /**
  * Where an item of the instance goes: what blocks first, then the member's promises, questions, the rest. The
- * Veilleur's proposals are Updates (Leslie, 21/12): nothing waits on the member there, so null.
+ * Veilleur's proposals are Updates (Leslie, 21/12): nothing waits on the member there, so null. A routine that failed
+ * (engine V5, source « routine ») or whose send was held (engine L61, id « routine-bloquee:… ») is blocking too.
  */
-export function sectionOf(i: Pick<InboxItem, "kind" | "source">): SectionId | null {
+export function sectionOf(i: Pick<InboxItem, "kind" | "source"> & { id?: string }): SectionId | null {
   if (i.source === "veilleur") return null;
-  if (i.kind === "valider" || i.source === "tache") return "bloque";
+  if (i.kind === "valider" || i.source === "tache" || i.source === "routine" || i.id?.startsWith("routine-bloquee:")) return "bloque";
   if (i.kind === "demander") return "questions";
   if (i.source === "greffier") return "promesses";
   return "info";

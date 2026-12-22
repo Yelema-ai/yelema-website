@@ -14,6 +14,8 @@ test("sectionOf: blocking, promises, questions, the rest", () => {
   assert.equal(sectionOf(item("4", "prevenir", "greffier")), "promesses");
   assert.equal(sectionOf(item("5", "prevenir", "evenement")), "info");
   assert.equal(sectionOf(item("6", "valider", "veilleur")), null);
+  assert.equal(sectionOf(item("routine-echec:ab12:2026-12-22", "demander", "routine")), "bloque");
+  assert.equal(sectionOf(item("routine-bloquee:j1:20261222", "demander", "expert")), "bloque");
 });
 
 test("inboxSections: live agreements first, empty groups out", () => {
