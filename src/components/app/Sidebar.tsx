@@ -61,7 +61,8 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
   // Un coffret de Noël ne montre personne d'autre : ni salons, ni équipe.
   const coffret = useCoffretMode();
   const coffretCards = useCoffretCards();
-  const countdown = ribbonCountdown(coffretCards ? coffretDaysLeft(coffretCards) : null);
+  // Le décompte n'est qu'un affichage (Leslie, 22/12) : 10 jours finis, le ruban le dit, rien d'autre ne se ferme.
+  const countdown = ribbonCountdown(coffretCards ? coffretDaysLeft(coffretCards) : null, Boolean(coffretCards?.length) && !coffretCards?.some((c) => c.state === "active"));
   const salons = useSalonsOpen() && !coffret;
   // Lit at the click, before the next page is there.
   const here = useShownPath();

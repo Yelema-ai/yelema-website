@@ -355,12 +355,13 @@ export function cardOfCode(cards: readonly MemberCard[], code: string | null, ex
 export const cardOfProfile = (cards: readonly MemberCard[] | null, profile: string | null): MemberCard | null =>
   (profile && cards?.find((c) => c.profile === profile)) || null;
 
-/** La carte vers laquelle mène une connexion par email : une ouverte d'abord, sinon une finie (ses livrables). */
+/** La carte vers laquelle mène une connexion par email : une ouverte d'abord, sinon une finie, sa conversation aussi
+ * (Leslie, 22/12 : les 10 jours finis ne ferment pas le chat). */
 export function homeCard(cards: readonly MemberCard[]): { card: MemberCard; tab: "chat" | "files" } | null {
   const open = cards.find((c) => c.state === "active");
   if (open) return { card: open, tab: "chat" };
   const done = cards.find((c) => c.state === "closed");
-  return done ? { card: done, tab: "files" } : null;
+  return done ? { card: done, tab: "chat" } : null;
 }
 
 // ---- Le compte à rebours du ruban (Leslie, 21/12, option A) ---------------------------------------------------------
@@ -381,8 +382,8 @@ export function coffretDaysLeft(cards: readonly Pick<MemberCard, "state" | "clos
 }
 
 /** Ce que dit le ruban : en entier menu ouvert, en court menu replié. Sans échéance connue : les 10 jours du cadeau. */
-export function ribbonCountdown(days: number | null): { long: string; short: string } {
-  if (days === null) return { long: "10 jours", short: "10 j" };
+export function ribbonCountdown(days: number | null, ended = false): { long: string; short: string } {
+  if (days === null) return ended ? { long: "10 jours terminés", short: "Fini" } : { long: "10 jours", short: "10 j" };
   if (days <= 1) return { long: "Dernier jour", short: "J-1" };
   return { long: `Plus que ${days} jours`, short: `J-${days}` };
 }
