@@ -6,7 +6,7 @@ import { apiFetch, readApiError } from "@/lib/api";
 import { runPool } from "@/lib/bulk";
 import { optimistic } from "@/lib/optimistic";
 import { DRIVE_ABS, DRIVE_ROOT, fileLabel, isDriveRoot } from "@/lib/drive-paths";
-import { afterFailedRead, isTransient, WAKE_DELAYS_MS, type LoadMode, type LoadRequest } from "@/lib/drive-load";
+import { afterFailedRead, isTransient, WAKE_DELAYS_MS, withTimeout, type LoadMode, type LoadRequest } from "@/lib/drive-load";
 import { driveChanged } from "@/lib/drive-store";
 import { isDriveClutter, matchesDriveQuery, sortDriveEntries, type DriveSort } from "@/lib/drive-order";
 import { shrinkPicture } from "@/lib/shrink-image";
@@ -60,7 +60,7 @@ export function useFileBrowser(agentId: string, initialPath?: string, inbox?: st
       const running = inFlight.current.get(key);
       if (running && !fresh) return running;
       const qs = target ? `?path=${encodeURIComponent(target)}` : "";
-      const p = apiFetch<FileListResponse>(`/api/agents/${agentId}/files/list${qs}`)
+      const p = withTimeout(apiFetch<FileListResponse>(`/api/agents/${agentId}/files/list${qs}`))
         .then((res) => {
           cache.current.set(key, res);
           cache.current.set(res.path, res);

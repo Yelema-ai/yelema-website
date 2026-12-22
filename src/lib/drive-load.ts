@@ -35,6 +35,20 @@ export const isTransient = (e: unknown): boolean => {
 /** How long to wait before each new reading after a passing failure; then the error and « Réessayer ». */
 export const WAKE_DELAYS_MS: readonly number[] = [2_000, 5_000, 10_000];
 
+// Leslie, 22/12 (carte Kouassi terminée, « Voir mes livrables ») : « Ouverture du dossier… » tournait sans fin, la
+// lecture ne recevait jamais de réponse. Une lecture sans réponse compte comme une passerelle lente (504) : réessayée,
+// puis l'erreur et « Réessayer », jamais une attente sans fin.
+export const LIST_TIMEOUT_MS = 15_000;
+
+/** `p`, or a 504-like failure after `ms` without an answer. */
+export function withTimeout<T>(p: Promise<T>, ms: number = LIST_TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(Object.assign(new Error("Le dossier ne répond pas pour l’instant."), { status: 504 })), ms);
+  });
+  return Promise.race([p, late]).finally(() => clearTimeout(timer));
+}
+
 const UNAVAILABLE = /momentanément indisponible|n’a pas pu|Failed to fetch|NetworkError/i;
 export const loadErrorMessage = (e: unknown): string => {
   const m = e instanceof Error ? e.message : "";
