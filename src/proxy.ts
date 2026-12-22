@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, cspApplies, cspHeaderName, cspMode } from "@/lib/csp";
 import { allowedOrigins, crossSiteWrite, csrfMode } from "@/lib/csrf";
-import { COFFRET_SUBDOMAIN, coffretRedirect, isFormPath, isLandingPath } from "@/lib/coffret";
+import { COFFRET_SUBDOMAIN, coffretRedirect, coffretWaiting, coffretWaitingNow, isFormPath, isLandingPath, landingOfKey } from "@/lib/coffret";
 import { backofficeUrl, brandLogoUrl, multiTenant, siteUrl, supabaseUrl } from "@/lib/runtime-config";
 import { LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "@/lib/session";
 import { requestSiteOrigin } from "@/lib/site-url";
@@ -18,14 +18,21 @@ export async function proxy(request: NextRequest) {
 
 // The coffret's printed and mailed addresses (`/fatima`, `/c/<code>`, `/confirmer/<link>`) lead to its `/noel` pages.
 function coffretShort(request: NextRequest): NextResponse | null {
-  if (request.method !== "GET" && request.method !== "HEAD") return null;
   const host = hostOf(request.headers);
+  const read = request.method === "GET" || request.method === "HEAD";
+  const waiting = coffretWaiting(host, request.nextUrl.pathname);
+  // Pendant l'attente, aucune écriture (activation, connexion, message) ne passe, même sur une page restée ouverte.
+  if (waiting === "api" || (!read && host?.startsWith(`${COFFRET_SUBDOMAIN}.`) && coffretWaitingNow())) {
+    return NextResponse.json({ error: { code: "coffret_waiting", message: "Le coffret ouvre le 25 décembre." } }, { status: 503 });
+  }
+  if (!read) return null;
   const signedIn = request.cookies.has(SESSION_COOKIE) || request.cookies.has(LEGACY_SESSION_COOKIE);
   const origin = requestSiteOrigin(multiTenant(), siteUrl(), host, request.nextUrl.origin);
+  if (waiting) return NextResponse.redirect(new URL(landingOfKey(null), origin), 307);
   const page = isLandingPath(request.nextUrl.pathname) ? "index" : isFormPath(request.nextUrl.pathname) ? "inscription" : null;
   if (host?.startsWith(`${COFFRET_SUBDOMAIN}.`) && page) {
     // La page d'une carte et ses formulaires sont les fichiers statiques de la maquette ; une session ouverte va droit aux Experts.
-    return signedIn ? NextResponse.redirect(new URL("/", origin), 307) : NextResponse.rewrite(new URL(`/noel/carte/${page}.html${request.nextUrl.search}`, request.url));
+    return signedIn && !coffretWaitingNow() ? NextResponse.redirect(new URL("/", origin), 307) : NextResponse.rewrite(new URL(`/noel/carte/${page}.html${request.nextUrl.search}`, request.url));
   }
   const to = coffretRedirect(host, request.nextUrl.pathname, signedIn);
   return to ? NextResponse.redirect(new URL(to + request.nextUrl.search, origin), 307) : null;
