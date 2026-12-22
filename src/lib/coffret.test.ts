@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isFormPath, isLandingPath, activatedView, callKeyOf, coffretVoiceOf, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, checkReturning, coffretRedirect, decodeFirstName, encodeFirstName, helloName, isCompanyAccess, LINK_TOKEN, linkRefusal, linkRefusalMessage, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, welcomeCardOf, startMessage, COFFRET_CARDS, retryable, retryAfterSeconds, sessionOutcome, stepOf, coffretDaysLeft, ribbonCountdown, type MemberCard } from "./coffret.ts";
+import { isFormPath, isLandingPath, activatedView, callKeyOf, coffretVoiceOf, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, checkReturning, coffretRedirect, decodeFirstName, encodeFirstName, helloName, isCompanyAccess, LINK_TOKEN, linkRefusal, linkRefusalMessage, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, welcomeCardOf, startMessage, COFFRET_CARDS, retryable, retryAfterSeconds, sessionOutcome, stepOf, coffretDaysLeft, ribbonCountdown, coffretWaiting, landingOfKey, type MemberCard } from "./coffret.ts";
 import { visibleHistory } from "./compaction.ts";
 import { sessionTitle } from "./session-title.ts";
 
@@ -300,4 +300,17 @@ test("le ruban décompte les jours du coffret, la dernière carte ouverte faisan
   assert.deepEqual(ribbonCountdown(7), { long: "Plus que 7 jours", short: "J-7" });
   assert.deepEqual(ribbonCountdown(1), { long: "Dernier jour", short: "J-1" });
   assert.deepEqual(ribbonCountdown(null), { long: "10 jours", short: "10 j" });
+});
+
+test("avant le 25 décembre, seules la page de l'Expert et le QR restent ; connexion, inscription et app y mènent", () => {
+  const h = "christmas-with-yelema.app.yelema.ai";
+  const avant = Date.parse("2026-12-24T23:59:00Z");
+  for (const p of ["/", "/noel", "/login", "/inscription", "/connexion", "/noel/connexion", "/agents/x/chat"]) assert.equal(coffretWaiting(h, p, avant), "page", p);
+  for (const p of ["/fatima", "/noel/carte/pere-noel", "/c/AbC123", "/noel/c/AbC123", "/noel/carte/commun.css"]) assert.equal(coffretWaiting(h, p, avant), null, p);
+  assert.equal(coffretWaiting(h, "/api/chat", avant), "api");
+  assert.equal(coffretWaiting("sacri.app.yelema.ai", "/login", avant), null);
+  assert.equal(coffretWaiting(h, "/login", Date.parse("2026-12-25T00:00:00Z")), null);
+  assert.equal(landingOfKey("koffi-noel"), "/noel/carte/koffi");
+  assert.equal(landingOfKey("pere-noel"), "/noel/carte/pere-noel");
+  assert.equal(landingOfKey(null), "/noel/carte/fatima");
 });
