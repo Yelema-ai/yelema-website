@@ -840,6 +840,7 @@ export const backoffice = {
   noelJoin: (body: Registration, ip: string) => guestCall<BoNoelOpened>("/noel/join", { ip, method: "POST", body, timeoutMs: 30_000 }),
   noelLink: (token: string, ip: string) => guestCall<BoNoelOpened>("/noel/link", { ip, method: "POST", body: { token } }),
   noelEnter: (body: Returning, ip: string) => guestCall<BoNoelOpened>("/noel/enter", { ip, method: "POST", body }),
+  noelReservation: (body: Record<string, unknown>, ip: string) => guestCall<{ ok: boolean }>("/noel/reservation", { ip, method: "POST", body }),
   noelConfirm: (token: string, ip: string) => guestCall<unknown>("/noel/register/confirm", { ip, method: "POST", body: { token }, timeoutMs: 30_000 }),
   noelSignIn: (email: string, ip: string) => guestCall<{ ok: true }>("/noel/signin", { ip, method: "POST", body: { email } }),
   noelVerify: (tokenHash: string, type: string, ip: string) => guestCall<BoOpenedSession>("/noel/signin/verify", { ip, method: "POST", body: { tokenHash, type } }),
