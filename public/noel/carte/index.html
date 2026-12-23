@@ -1024,7 +1024,7 @@ const musique=(()=>{let choisi=false,ctx=null,gain=null,minuteur=0,on=false,voul
   else if(horsVue&&a.dataset.etat==="entrant"){horsVue=false;start()}}),{threshold:.15});io2.observe(document.getElementById("appel"))});
  return{start,stop,basculer:()=>{choisi=true;horsVue=false;voulu=!on;on?stop():start()},joue:()=>on}})();
 /* L'appel du Père Noël, dans la page. APPEL : l'adresse de l'appel réel, à poser à la mise en ligne ; vide, l'appel est simulé (sa vidéo, sa voix, ses phrases). */
-const APPEL="";
+const APPEL="/noel/appel";
 (()=>{const ap=$("appel"),v=$("pn-video"),sous=$("ap-sous"),etat=$("ap-etat");let t0=0,tic=0,dit=0,k=0;
  const ENTRANT=["Ho ho ho ! Qui est au téléphone ?","Tu veux une histoire ce soir ?","Tu connais la blague du lutin ?"];
  const DIT=["Ho ho ho ! Bonjour, bonjour !","C'est moi, le Père Noël. J'arrive tout droit de mon atelier.","Avec qui ai-je le plaisir de parler ?","Quel joli prénom ! Qu'est-ce qui te ferait plaisir ?","Une histoire, une blague ou ta lettre au Père Noël ?","Il était une fois, au bord de la lagune, une petite étoile qui avait perdu son chemin…"];
