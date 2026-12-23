@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, cspApplies, cspHeaderName, cspMode } from "@/lib/csp";
 import { allowedOrigins, crossSiteWrite, csrfMode } from "@/lib/csrf";
-import { COFFRET_SUBDOMAIN, coffretRedirect, coffretWaiting, coffretWaitingNow, isFormPath, isLandingPath, landingOfKey, RESERVATION_PATH } from "@/lib/coffret";
+import { COFFRET_SUBDOMAIN, coffretRedirect, coffretWaiting, coffretWaitingNow, isFormPath, isLandingPath, isSantaCallPath, landingOfKey, opensEarly } from "@/lib/coffret";
 import { backofficeUrl, brandLogoUrl, multiTenant, siteUrl, supabaseUrl } from "@/lib/runtime-config";
 import { LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "@/lib/session";
 import { requestSiteOrigin } from "@/lib/site-url";
@@ -18,8 +18,10 @@ export async function proxy(request: NextRequest) {
 
 // The coffret's printed and mailed addresses (`/fatima`, `/c/<code>`, `/confirmer/<link>`) lead to its `/noel` pages.
 function coffretShort(request: NextRequest): NextResponse | null {
-  if (request.nextUrl.pathname === RESERVATION_PATH) return null;
   const host = hostOf(request.headers);
+  // The Santa's call is the coffret's alone: on any other host, it does not exist.
+  if (isSantaCallPath(request.nextUrl.pathname) && !host?.startsWith(`${COFFRET_SUBDOMAIN}.`)) return new NextResponse(null, { status: 404 });
+  if (opensEarly(request.nextUrl.pathname)) return null;
   const read = request.method === "GET" || request.method === "HEAD";
   const waiting = coffretWaiting(host, request.nextUrl.pathname);
   // Pendant l'attente, aucune écriture (activation, connexion, message) ne passe, même sur une page restée ouverte.

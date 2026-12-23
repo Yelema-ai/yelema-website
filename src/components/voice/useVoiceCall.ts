@@ -77,7 +77,8 @@ export interface UseVoiceCall {
   toggleHold(): boolean;
 }
 
-export function useVoiceCall(): UseVoiceCall {
+/** `base`: where the signaling goes; the shared Santa's page uses its own (`/api/noel/appel`). */
+export function useVoiceCall(base: string = VOICE_BASE): UseVoiceCall {
   const [phase, setPhase] = useState<CallPhase>("idle");
   const [reason, setReason] = useState<string | null>(null);
   const [muted, setMutedState] = useState(false);
@@ -121,13 +122,13 @@ export function useVoiceCall(): UseVoiceCall {
   const sendLonger = useCallback(async (on: boolean) => {
     const id = call.current?.getSessionId();
     if (!id) throw new Error("call not connected");
-    const res = await fetch(`${VOICE_BASE}/calls/${encodeURIComponent(id)}/think-longer`, {
+    const res = await fetch(`${base}/calls/${encodeURIComponent(id)}/think-longer`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ on }),
     });
     if (!res.ok) throw new Error(`think-longer ${res.status}`);
-  }, []);
+  }, [base]);
 
   const fail = useCallback(
     (why: string | null) => {
@@ -222,7 +223,7 @@ export function useVoiceCall(): UseVoiceCall {
         // The back office's refusal ("Cet expert n'est pas encore disponible.") is in the body, which the SDK does not read.
         const fetchImpl: typeof fetch = async (input, init) => {
           const res = await fetch(input, init);
-          if (!res.ok && String(input).endsWith(`${VOICE_BASE}/calls`)) {
+          if (!res.ok && String(input).endsWith(`${base}/calls`)) {
             refusal = ((await res.clone().json().catch(() => null)) as { error?: { message?: string } } | null)?.error?.message ?? null;
           }
           return res;
@@ -236,7 +237,7 @@ export function useVoiceCall(): UseVoiceCall {
         try {
           const c = new VoiceCall({
             agentId: "yelema", // ignored: the back office picks the agent
-            apiBaseUrl: VOICE_BASE,
+            apiBaseUrl: base,
             endpoints: { connect: "calls", offer: "calls/:id/offer", ice: "calls/:id/ice", end: "calls/:id/end", status: "calls/:id/status" },
             headers: { "X-Yelema-Expert": expert, "X-Yelema-Language": language, ...(voice ? { "X-Yelema-Voice": voice } : {}), ...(timeZone() ? { "X-Yelema-Timezone": timeZone()! } : {}) },
             fetchImpl,
@@ -297,7 +298,7 @@ export function useVoiceCall(): UseVoiceCall {
         }
       }, () => attempt.current === mine && fail(null));
     },
-    [fail, go, meter, onServerMessage, release, sendLonger]
+    [base, fail, go, meter, onServerMessage, release, sendLonger]
   );
 
   // Ended first: the SDK's own close, fired by `release`, then finds the call over (no remote tone).

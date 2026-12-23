@@ -841,6 +841,10 @@ export const backoffice = {
   noelLink: (token: string, ip: string) => guestCall<BoNoelOpened>("/noel/link", { ip, method: "POST", body: { token } }),
   noelEnter: (body: Returning, ip: string) => guestCall<BoNoelOpened>("/noel/enter", { ip, method: "POST", body }),
   noelReservation: (body: Record<string, unknown>, ip: string) => guestCall<{ ok: boolean }>("/noel/reservation", { ip, method: "POST", body }),
+  // The shared Santa's call (no account): the back office picks a kiosk and returns the browser's right on that call (`grant`).
+  noelAppel: (ip: string) => guestCall<Record<string, unknown>>("/noel/appel", { ip, method: "POST", body: {}, timeoutMs: 30_000 }),
+  noelAppelSignal: (grant: string, conversationId: string, step: SignalingStep, body: unknown, ip: string) =>
+    guestCall<Record<string, unknown>>(`/noel/appel/${conversationId}/${step}`, { ip, method: SIGNALING_METHOD[step], body, headers: { "X-Noel-Grant": grant } }),
   noelConfirm: (token: string, ip: string) => guestCall<unknown>("/noel/register/confirm", { ip, method: "POST", body: { token }, timeoutMs: 30_000 }),
   noelSignIn: (email: string, ip: string) => guestCall<{ ok: true }>("/noel/signin", { ip, method: "POST", body: { email } }),
   noelVerify: (tokenHash: string, type: string, ip: string) => guestCall<BoOpenedSession>("/noel/signin/verify", { ip, method: "POST", body: { tokenHash, type } }),
