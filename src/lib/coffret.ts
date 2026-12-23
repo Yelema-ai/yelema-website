@@ -125,6 +125,9 @@ export const SANTA_CALL_PATH = "/noel/appel";
 export const isSantaCallPath = (pathname: string): boolean => /^\/(api\/)?noel\/appel(\/|$)/.test(pathname);
 /** Ouverts avant le 25 : la réservation et l'appel du Père Noël. */
 export const opensEarly = (pathname: string): boolean => pathname === RESERVATION_PATH || isSantaCallPath(pathname);
+/** La racine du coffret, sans session : la page « 1 mois offert » (QR de la carte cadeau), fichier statique. */
+export const OFFER_PAGE = "/noel/offert/index.html";
+export const isOfferRoot = (host: string | null, pathname: string, subdomain = COFFRET_SUBDOMAIN): boolean => pathname === "/" && !!host?.startsWith(`${subdomain}.`);
 export const COFFRET_OPENS_AT = Date.parse("2026-12-25T00:00:00Z");
 export const coffretWaitingNow = (now = Date.now()): boolean => now < COFFRET_OPENS_AT;
 
