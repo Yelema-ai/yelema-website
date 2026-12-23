@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, cspApplies, cspHeaderName, cspMode } from "@/lib/csp";
 import { allowedOrigins, crossSiteWrite, csrfMode } from "@/lib/csrf";
-import { COFFRET_SUBDOMAIN, coffretRedirect, coffretWaiting, coffretWaitingNow, isFormPath, isLandingPath, landingOfKey } from "@/lib/coffret";
+import { COFFRET_SUBDOMAIN, coffretRedirect, coffretWaiting, coffretWaitingNow, isFormPath, isLandingPath, landingOfKey, RESERVATION_PATH } from "@/lib/coffret";
 import { backofficeUrl, brandLogoUrl, multiTenant, siteUrl, supabaseUrl } from "@/lib/runtime-config";
 import { LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "@/lib/session";
 import { requestSiteOrigin } from "@/lib/site-url";
@@ -18,6 +18,7 @@ export async function proxy(request: NextRequest) {
 
 // The coffret's printed and mailed addresses (`/fatima`, `/c/<code>`, `/confirmer/<link>`) lead to its `/noel` pages.
 function coffretShort(request: NextRequest): NextResponse | null {
+  if (request.nextUrl.pathname === RESERVATION_PATH) return null;
   const host = hostOf(request.headers);
   const read = request.method === "GET" || request.method === "HEAD";
   const waiting = coffretWaiting(host, request.nextUrl.pathname);

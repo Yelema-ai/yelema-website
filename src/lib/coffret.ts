@@ -118,12 +118,14 @@ export function coffretRedirect(host: string | null, pathname: string, signedIn 
 }
 
 // Avant l'ouverture, toute adresse du coffret montre « disponible à partir du 25 » : ni carte, ni connexion, ni app.
+/** Le formulaire « 1 mois offert » de la page d'une carte : ouvert avant comme après le 25. */
+export const RESERVATION_PATH = "/api/noel/reservation";
 export const COFFRET_OPENS_AT = Date.parse("2026-12-25T00:00:00Z");
 export const coffretWaitingNow = (now = Date.now()): boolean => now < COFFRET_OPENS_AT;
 
 /** Pendant l'attente : la page de l'Expert (`/fatima`, `/noel/carte/fatima`) et le QR (`/c/…`, renvoyé vers elle) restent ; le reste y mène. */
 export function coffretWaiting(host: string | null, pathname: string, now = Date.now(), subdomain = COFFRET_SUBDOMAIN): "page" | "api" | null {
-  if (!host?.startsWith(`${subdomain}.`) || !coffretWaitingNow(now)) return null;
+  if (!host?.startsWith(`${subdomain}.`) || !coffretWaitingNow(now) || pathname === RESERVATION_PATH) return null;
   if (/\.(css|js|svg|png|jpe?g|webp|ico|mp4|woff2?)$/.test(pathname) || isLandingPath(pathname)) return null;
   if (coffretCard(/^\/([a-z]{2,20})\/?$/.exec(pathname)?.[1] ?? "") || /^\/(noel\/)?c\/[A-Za-z0-9_-]{1,64}\/?$/.test(pathname)) return null;
   return pathname.startsWith("/api/") ? "api" : "page";

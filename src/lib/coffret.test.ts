@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isFormPath, isLandingPath, activatedView, callKeyOf, coffretVoiceOf, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, checkReturning, coffretRedirect, decodeFirstName, encodeFirstName, helloName, isCompanyAccess, LINK_TOKEN, linkRefusal, linkRefusalMessage, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, welcomeCardOf, startMessage, COFFRET_CARDS, retryable, retryAfterSeconds, sessionOutcome, stepOf, coffretDaysLeft, ribbonCountdown, coffretWaiting, landingOfKey, type MemberCard } from "./coffret.ts";
+import { isFormPath, isLandingPath, activatedView, callKeyOf, coffretVoiceOf, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, checkReturning, coffretRedirect, decodeFirstName, encodeFirstName, helloName, isCompanyAccess, LINK_TOKEN, linkRefusal, linkRefusalMessage, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, welcomeCardOf, startMessage, COFFRET_CARDS, retryable, retryAfterSeconds, sessionOutcome, stepOf, coffretDaysLeft, ribbonCountdown, coffretWaiting, landingOfKey, RESERVATION_PATH, type MemberCard } from "./coffret.ts";
 import { visibleHistory } from "./compaction.ts";
 import { sessionTitle } from "./session-title.ts";
 
@@ -308,6 +308,7 @@ test("avant le 25 décembre, seules la page de l'Expert et le QR restent ; conne
   for (const p of ["/", "/noel", "/login", "/inscription", "/connexion", "/noel/connexion", "/agents/x/chat"]) assert.equal(coffretWaiting(h, p, avant), "page", p);
   for (const p of ["/fatima", "/noel/carte/pere-noel", "/c/AbC123", "/noel/c/AbC123", "/noel/carte/commun.css"]) assert.equal(coffretWaiting(h, p, avant), null, p);
   assert.equal(coffretWaiting(h, "/api/chat", avant), "api");
+  assert.equal(coffretWaiting(h, RESERVATION_PATH, avant), null, "le « 1 mois offert » reste ouvert");
   assert.equal(coffretWaiting("sacri.app.yelema.ai", "/login", avant), null);
   assert.equal(coffretWaiting(h, "/login", Date.parse("2026-12-25T00:00:00Z")), null);
   assert.equal(landingOfKey("koffi-noel"), "/noel/carte/koffi");
