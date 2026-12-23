@@ -732,6 +732,8 @@ body.fige-appel .hero{position:relative;z-index:2000}
 .pied-liens{margin-right:0}
 .fin>.asterisque{right:-46px;bottom:-56px;opacity:.55;z-index:0}
 @media (max-width:700px){.pied-liens{margin-right:0;flex-wrap:nowrap;gap:6px;align-self:flex-end}.pied-liens a.site{padding:0 11px;font-size:13px;gap:6px}.pied-liens a.site svg{width:15px;height:15px}.pied-liens a{width:40px;height:40px}}
+/* Père Noël arrêté le 23/12 : sa scène et sa musique ne s'affichent plus. */
+#pere-noel,.pn-gratuit{display:none!important}
 </style>
 </head>
 <body>
@@ -1003,7 +1005,7 @@ let tGuir=0;addEventListener("resize",()=>{clearTimeout(tGuir);tGuir=setTimeout(
 guirlande($("guirlande-haut"));
 /* Musique de Noël avant l'appel : « Vive le vent » (Jingle Bells, J. L. Pierpont 1857, domaine public), jouée en clochettes.
    Les navigateurs bloquent le son sans geste : elle démarre au premier toucher de la page, s'arrête pendant l'appel, se coupe d'un bouton. */
-const musique=(()=>{let choisi=false,ctx=null,gain=null,minuteur=0,on=false,voulu=true,pas=0;
+const musique=(()=>{let choisi=false,ctx=null,gain=null,minuteur=0,on=false,voulu=false,pas=0;
  const N={C4:261.6,D4:293.7,E4:329.6,F4:349.2,G4:392,A4:440,B4:493.9,C5:523.3,D5:587.3,E5:659.3,G5:784};
  const AIR=[["E5",1],["E5",1],["E5",2],["E5",1],["E5",1],["E5",2],["E5",1],["G5",1],["C5",1.5],["D5",.5],["E5",4],["F5",1],["F5",1],["F5",1.5],["F5",.5],["F5",1],["E5",1],["E5",1],["E5",.5],["E5",.5],["E5",1],["D5",1],["D5",1],["E5",1],["D5",2],["G5",2],["E5",1],["E5",1],["E5",2],["E5",1],["E5",1],["E5",2],["E5",1],["G5",1],["C5",1.5],["D5",.5],["E5",4],["F5",1],["F5",1],["F5",1.5],["F5",.5],["F5",1],["E5",1],["E5",1],["E5",.5],["E5",.5],["G5",1],["G5",1],["F5",1],["D5",1],["C5",4],[null,4]];
  N.F5=698.5;
@@ -1024,7 +1026,7 @@ const musique=(()=>{let choisi=false,ctx=null,gain=null,minuteur=0,on=false,voul
   else if(horsVue&&a.dataset.etat==="entrant"){horsVue=false;start()}}),{threshold:.15});io2.observe(document.getElementById("appel"))});
  return{start,stop,basculer:()=>{choisi=true;horsVue=false;voulu=!on;on?stop():start()},joue:()=>on}})();
 /* L'appel du Père Noël, dans la page. APPEL : l'adresse de l'appel réel, à poser à la mise en ligne ; vide, l'appel est simulé (sa vidéo, sa voix, ses phrases). */
-const APPEL="/noel/appel";
+const APPEL="";
 (()=>{const ap=$("appel"),v=$("pn-video"),sous=$("ap-sous"),etat=$("ap-etat");let t0=0,tic=0,dit=0,k=0;
  const ENTRANT=["Ho ho ho ! Qui est au téléphone ?","Tu veux une histoire ce soir ?","Tu connais la blague du lutin ?"];
  const DIT=["Ho ho ho ! Bonjour, bonjour !","C'est moi, le Père Noël. J'arrive tout droit de mon atelier.","Avec qui ai-je le plaisir de parler ?","Quel joli prénom ! Qu'est-ce qui te ferait plaisir ?","Une histoire, une blague ou ta lettre au Père Noël ?","Il était une fois, au bord de la lagune, une petite étoile qui avait perdu son chemin…"];
