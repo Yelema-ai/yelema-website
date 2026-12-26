@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { buildCsp, cspApplies, cspHeaderName, cspMode } from "@/lib/csp";
 import { allowedOrigins, crossSiteWrite, csrfMode } from "@/lib/csrf";
-import { COFFRET_SUBDOMAIN, coffretRedirect, coffretWaiting, coffretWaitingNow, isFormPath, isLandingPath, isOfferRoot, isSantaCallPath, landingOfKey, OFFER_PAGE, opensEarly } from "@/lib/coffret";
+import { COFFRET_SUBDOMAIN, coffretClosed, isSantaCallPath, OFFER_PAGE } from "@/lib/coffret";
 import { backofficeUrl, brandLogoUrl, multiTenant, siteUrl, supabaseUrl } from "@/lib/runtime-config";
 import { LEGACY_SESSION_COOKIE, SESSION_COOKIE } from "@/lib/session";
 import { requestSiteOrigin } from "@/lib/site-url";
@@ -16,30 +16,18 @@ export async function proxy(request: NextRequest) {
   return withCsp(request, await updateSession(request));
 }
 
-// The coffret's printed and mailed addresses (`/fatima`, `/c/<code>`, `/confirmer/<link>`) lead to its `/noel` pages.
+// The coffret is over: its printed and mailed addresses all lead to the « 1 mois offert » page.
 function coffretShort(request: NextRequest): NextResponse | null {
   const host = hostOf(request.headers);
+  const { pathname } = request.nextUrl;
   // The Santa's call is the coffret's alone: on any other host, it does not exist.
-  if (isSantaCallPath(request.nextUrl.pathname) && !host?.startsWith(`${COFFRET_SUBDOMAIN}.`)) return new NextResponse(null, { status: 404 });
-  if (opensEarly(request.nextUrl.pathname)) return null;
+  if (isSantaCallPath(pathname) && !host?.startsWith(`${COFFRET_SUBDOMAIN}.`)) return new NextResponse(null, { status: 404 });
+  const closed = coffretClosed(host, pathname);
+  if (!closed || closed === "pass") return null;
   const read = request.method === "GET" || request.method === "HEAD";
-  const signedIn = request.cookies.has(SESSION_COOKIE) || request.cookies.has(LEGACY_SESSION_COOKIE);
-  if (read && !signedIn && isOfferRoot(host, request.nextUrl.pathname)) return NextResponse.rewrite(new URL(OFFER_PAGE, request.url));
-  const waiting = coffretWaiting(host, request.nextUrl.pathname);
-  // Pendant l'attente, aucune écriture (activation, connexion, message) ne passe, même sur une page restée ouverte.
-  if (waiting === "api" || (!read && host?.startsWith(`${COFFRET_SUBDOMAIN}.`) && coffretWaitingNow())) {
-    return NextResponse.json({ error: { code: "coffret_waiting", message: "Le coffret ouvre le 25 décembre." } }, { status: 503 });
-  }
-  if (!read) return null;
-  const origin = requestSiteOrigin(multiTenant(), siteUrl(), host, request.nextUrl.origin);
-  if (waiting) return NextResponse.redirect(new URL(landingOfKey(null), origin), 307);
-  const page = isLandingPath(request.nextUrl.pathname) ? "index" : isFormPath(request.nextUrl.pathname) ? "inscription" : null;
-  if (host?.startsWith(`${COFFRET_SUBDOMAIN}.`) && page) {
-    // La page d'une carte et ses formulaires sont les fichiers statiques de la maquette ; une session ouverte va droit aux Experts.
-    return signedIn && !coffretWaitingNow() ? NextResponse.redirect(new URL("/", origin), 307) : NextResponse.rewrite(new URL(`/noel/carte/${page}.html${request.nextUrl.search}`, request.url));
-  }
-  const to = coffretRedirect(host, request.nextUrl.pathname, signedIn);
-  return to ? NextResponse.redirect(new URL(to + request.nextUrl.search, origin), 307) : null;
+  if (!read) return NextResponse.json({ error: { code: "coffret_closed", message: "Le coffret de Noël est terminé." } }, { status: 410 });
+  if (closed === "offer") return NextResponse.rewrite(new URL(OFFER_PAGE, request.url));
+  return NextResponse.redirect(new URL("/", requestSiteOrigin(multiTenant(), siteUrl(), host, request.nextUrl.origin)), 307);
 }
 
 // Before anything else, and from headers alone: a write sent by another site's page goes no further.
