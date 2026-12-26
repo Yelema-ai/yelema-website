@@ -216,14 +216,17 @@ export function expertActivity(
   s: ActivityState,
   agentId: string,
   profile: string | null,
-  /** Where an item counts when not on its own Expert (a proposal goes to Djénéba's Updates: lib/team-updates). */
-  homeOf?: (i: NotificationItem) => { agentId: string; profile: string | null }
+  /** Where an item counts when not on its own Expert; one bound for the Updates page counts on no Expert. */
+  homeOf?: (i: NotificationItem) => { agentId: string; profile: string | null; updates?: boolean }
 ): { running: boolean; unread: number; waiting: NotificationItem | null } {
   const prefix = `${expertKey(agentId, profile)}|`;
   const running = Object.values(s.turns).some((t) => expertKey(t.agentId, t.profile) === expertKey(agentId, profile));
   if (homeOf) {
     const here = expertKey(agentId, profile);
-    const mine = allNotifications(s).filter((i) => i.unread && !i.silent && expertKey(homeOf(i).agentId, homeOf(i).profile) === here);
+    const mine = allNotifications(s).filter((i) => {
+      const home = homeOf(i);
+      return i.unread && !i.silent && !home.updates && expertKey(home.agentId, home.profile) === here;
+    });
     return { running, unread: mine.length, waiting: mine[0] ?? null };
   }
   // A run with nothing to report is in the bell only: no conversation to point the Expert's badge at.

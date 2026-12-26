@@ -8,6 +8,7 @@ import { usePoll } from "@/components/usePoll";
 import { INBOX_EVENT } from "@/components/a-traiter/reply";
 import { apiFetch } from "@/lib/api";
 import { mergeInbox, type Inbox, type InboxDecision, type InboxEtat, type InboxItem } from "@/lib/a-traiter";
+import { entryKey, inboxSections, keepSeen, unseenCount } from "@/lib/updates-inbox";
 
 // Read often enough for a question to be seen within the minute; the instance's events read it at once after a turn.
 const POLL_MS = 60_000;
@@ -20,10 +21,23 @@ export interface ATraiter {
   partial: boolean;
   close: (item: InboxItem, etat: InboxEtat, extra?: { decision?: InboxDecision; note?: string }) => Promise<boolean>;
   refresh: () => void;
+  /** Lines the member opened or marked as read (this browser): the count shows only the others. */
+  seen: ReadonlySet<string>;
+  unseen: number;
+  markSeen: (keys: readonly string[]) => void;
 }
 
 const EMPTY: Inbox = { approvals: [], groups: [], count: 0 };
-const Ctx = createContext<ATraiter>({ inbox: EMPTY, loaded: false, partial: false, close: async () => false, refresh: () => undefined });
+const Ctx = createContext<ATraiter>({ inbox: EMPTY, loaded: false, partial: false, close: async () => false, refresh: () => undefined, seen: new Set(), unseen: 0, markSeen: () => undefined });
+const SEEN_KEY = "yelema.a-traiter.vu";
+const readSeen = (): Set<string> => {
+  try {
+    const v: unknown = JSON.parse(localStorage.getItem(SEEN_KEY) ?? "[]");
+    return new Set(Array.isArray(v) ? v.filter((k): k is string => typeof k === "string").slice(0, 500) : []);
+  } catch {
+    return new Set();
+  }
+};
 export const useATraiter = () => useContext(Ctx);
 
 const inboxPath = (agentId: string, itemId = "") => `/api/agents/${encodeURIComponent(agentId)}/a-traiter${itemId ? `/${encodeURIComponent(itemId)}` : ""}`;
@@ -90,9 +104,27 @@ export function ATraiterProvider({ children }: { children: ReactNode }) {
     () => mergeInbox((read?.items ?? []).filter((i) => !closed.has(`${i.agentId}/${i.id}`)), approvals.items, Date.now()),
     [read, closed, approvals.items]
   );
+  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => setSeen(readSeen()), []);
+  const keys = useMemo(() => inboxSections(inbox).flatMap((s) => s.entries.map(entryKey)), [inbox]);
+  const markSeen = useCallback(
+    (more: readonly string[]) =>
+      setSeen((s) => {
+        const next = new Set([...s, ...more]);
+        if (next.size === s.size) return s;
+        try {
+          localStorage.setItem(SEEN_KEY, JSON.stringify(keepSeen(next, keys.length ? keys : [...next])));
+        } catch {
+          // Private mode: seen for this visit only.
+        }
+        return next;
+      }),
+    [keys]
+  );
+  const unseen = unseenCount(keys, seen);
   const value = useMemo<ATraiter>(
-    () => ({ inbox, loaded: read !== null, partial: read?.partial ?? false, close, refresh }),
-    [inbox, read, close, refresh]
+    () => ({ inbox, loaded: read !== null, partial: read?.partial ?? false, close, refresh, seen, unseen, markSeen }),
+    [inbox, read, close, refresh, seen, unseen, markSeen]
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

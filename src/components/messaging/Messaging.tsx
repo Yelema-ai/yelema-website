@@ -377,6 +377,7 @@ export function Messaging() {
     const who = (k: string) => (mine.includes(k) ? (self?.nom ?? "Moi") : (labels.get(k) ?? "Quelqu'un"));
     const prompt = salonPrompt({
       salon: nameOf(current),
+      salonId: current.id,
       people: [...(self ? [self.nom] : []), ...participants(current.members, mine, labels).filter((n) => n !== "vous" && n !== self?.nom)],
       recent: (thread ?? []).filter((m) => m.id !== asked.id).map((m) => ({ who: m.expert ? who(m.expert) : who(m.author), at: m.at, text: m.text })).concat({ who: self?.nom ?? "Moi", at: asked.at, text: asked.text }),
       request: asked.text,

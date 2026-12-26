@@ -10,7 +10,6 @@ import { toast } from "sonner";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { useChatMarks } from "@/components/conversations/useChatMarks";
 import { noteHome, teamProposalTitle, updatesHost, type NoteRef } from "@/lib/team-updates";
-import { UPDATES_SESSION } from "@/lib/updates";
 import { readNotifyPrefs } from "@/lib/notify-prefs";
 import {
   EMPTY_ACTIVITY,
@@ -132,7 +131,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
   const loadedRef = useRef(new Set<string>());
   const presenceRef = useRef(new Map<string, ChatPresence>());
   const expertsRef = useRef(experts);
-  // With Djénéba installed, a proposal not taken up yet opens her Updates, from the bell and from its pop-up (Leslie, 14/12).
+  // With Djénéba installed, a proposal not taken up yet opens the Updates page, from the bell and from its pop-up.
   const { marks } = useChatMarks();
   const host = useMemo(() => updatesHost(experts), [experts]);
   const homeRef = useRef<(n: NoteRef) => ReturnType<typeof noteHome>>((n) => noteHome(n, null, undefined));
@@ -233,7 +232,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
             : `${name} a répondu`;
       // A proposal says what it brings up (else its routine), a reply its first words.
       const body = n.kind === "routine" ? (home.updates ? text || undefined : proposalBody(name, text, routine) || undefined) : n.kind === "reply" || isAccountToTopUp(text) ? excerpt(text) || undefined : undefined;
-      const open = () => (home.updates ? openConversation(home.agentId, home.profile, UPDATES_SESSION) : openConversation(n.agentId, n.profile, n.sessionId));
+      const open = () => (home.updates ? router.push("/updates") : openConversation(n.agentId, n.profile, n.sessionId));
       // A kind the user switched off in Paramètres stays in the bell but no longer pops up.
       if (!readNotifyPrefs()[n.kind]) return;
       if (n.toast && n.kind === "failed") {
@@ -265,7 +264,7 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
       }
       if (n.system) systemNotify(title, body, n.key, open);
     },
-    [openConversation]
+    [openConversation, router]
   );
 
   // A turn that ended or was stopped waits for nothing any more: its requests leave the bell with it.
@@ -412,13 +411,13 @@ export function ActivityProvider({ children }: { children: ReactNode }) {
         // A run with nothing to report is no conversation (Leslie, 29/10): its line has nothing to open.
         if (item.silent) return;
         const home = homeRef.current(item);
-        if (home.updates) openConversation(home.agentId, home.profile, UPDATES_SESSION);
+        if (home.updates) router.push("/updates");
         else openConversation(item.agentId, item.profile, item.sessionId);
       },
       markAllRead: () => commit(markRead(stateRef.current, null)),
       markRead: (keys) => commit(markRead(stateRef.current, keys)),
     }),
-    [state, commit, openConversation]
+    [state, commit, openConversation, router]
   );
 
   useTurnWatch(state.turns, actions);

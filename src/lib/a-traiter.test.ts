@@ -44,6 +44,12 @@ test("a watcher proposal (source veilleur) is a « À valider » row with accept
   assert.deepEqual(mergeInbox([p], [], NOW).groups.map((g) => g.kind), ["valider"]);
 });
 
+test("a failed routine (engine V5, source routine) is a question: answer or ignore", () => {
+  const [r] = items(row("routine-echec:0123456789ab:2026-12-22", { kind: "demander", source: "routine" }));
+  assert.equal(r.source, "routine");
+  assert.deepEqual(actionsOf(r), ["repondre", "ignorer"]);
+});
+
 test("the instance's reply: no route is nothing to show, a missing expert is empty, anything else an error", () => {
   assert.deepEqual(inboxReply(404, { error: { code: "not_found" } }, "a", "p"), { items: null });
   assert.deepEqual(inboxReply(501, null, "a", "p"), { items: null });

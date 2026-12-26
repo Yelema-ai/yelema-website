@@ -8,8 +8,8 @@ import { CSS } from "@dnd-kit/utilities";
 import { useConversationStatus } from "@/components/activity/hooks";
 import { Archive, Check, ChevronRight, ClipboardCheck, CornerDownRight, Folder, FolderMinus, FolderPlus, Layers, Link2, Loader2, MoreHorizontal, Palette, Pencil, Pin, PinOff, Plus, RotateCw, Search, Sparkles, Trash2, X } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { useActivityState, useNotifications, usePendingApprovals } from "@/components/activity/ActivityProvider";
-import { conversationStatus, convKey, expertKey } from "@/lib/activity";
+import { useNotifications, usePendingApprovals } from "@/components/activity/ActivityProvider";
+import { convKey, expertKey } from "@/lib/activity";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { useChatMarks } from "@/components/conversations/useChatMarks";
 import { PROJECT_COLORS, PROJECT_NAME_MAX, addProject, arrangeWithProjects, editProject, movePinned, placeIn, projectsOf, removeProject, type ChatProject } from "@/lib/chat-marks";
@@ -29,9 +29,7 @@ import { intentOf, whenIdle } from "@/components/usePrefetch";
 import type { ChatSession } from "./types";
 import { toMs } from "@/lib/activity";
 import { isProposal, proposalLabel } from "@/lib/proposals";
-import { UPDATES_SESSION, inUpdates, isUpdates } from "@/lib/updates";
-import { teamProposals, unreadUpdates } from "@/lib/team-updates";
-import { useTeamUpdates } from "./useTeamUpdates";
+import { inUpdates } from "@/lib/updates";
 
 // A proposal (a routine run that delivered) by its subject, a background task by its routine, else its title.
 const labelOf = (s: ChatSession) => renamed(s.background ? s.routine ?? "" : isProposal(s) ? proposalLabel(s) : s.title || "Nouvelle conversation");
@@ -273,16 +271,6 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
   };
   const projects = projectsOf(marks, space);
   const projectOf = (s: ChatSession) => marks.inProject?.[keyOf(s)] ?? null;
-  // Updates, at the head of Djénéba's rail only: every Expert's proposals not taken up yet, the unread ones counted
-  // (Leslie, 14/12). Without Djénéba installed, each Expert keeps its own.
-  const team = useTeamUpdates(agentId, profile, sessions);
-  const activity = useActivityState();
-  const updates = useMemo(() => {
-    const fresh = teamProposals(team.spaces, marks, { fresh: true });
-    const unread = unreadUpdates(team.spaces, marks, (k) => conversationStatus(activity, k) === "unread");
-    return { unread, latest: fresh[0]?.session ?? null };
-  }, [team.spaces, marks, activity]);
-
   function archive(s: ChatSession) {
     const key = keyOf(s);
     mark(key, "archived", true);
@@ -754,32 +742,6 @@ export function ChatSidebar({ onNavigate }: { onNavigate?: () => void } = {}) {
             <p className="px-2.5 py-2 text-[13px] text-ink-3">Aucune conversation pour l’instant.</p>
           ) : (
             <>
-            {team.show && filter === "all" && !query.trim() && (
-              <button
-                type="button"
-                data-updates
-                onClick={() => pick(UPDATES_SESSION)}
-                className={cn(
-                  "mb-1.5 flex min-h-12 w-full items-center gap-2.5 rounded-[12px] px-2.5 py-2 text-left transition-colors",
-                  isUpdates(highlightedSessionId) ? "bg-soft-2" : updates.unread ? "bg-tint hover:bg-brand/15" : "hover:bg-soft"
-                )}
-              >
-                <span className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-brand text-on-brand" aria-hidden>
-                  <Sparkles className="size-4" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block text-[13.5px] font-bold text-ink">Updates</span>
-                  <span className="block truncate text-[12px] text-ink-3">
-                    {updates.unread > 1 ? `${updates.unread} nouvelles routines` : updates.latest ? proposalLabel(updates.latest) : "Rien de nouveau"}
-                  </span>
-                </span>
-                {updates.unread > 0 && (
-                  <span className="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-brand px-1.5 text-[11px] font-bold tabular-nums text-on-brand" aria-label={`${updates.unread} non lues`}>
-                    {updates.unread}
-                  </span>
-                )}
-              </button>
-            )}
             <DndContext id={dndId} sensors={sensors} collisionDetection={railCollision} onDragEnd={onRailDrop(rail.dated.find((g) => g.label === PINNED)?.items.map(keyOf) ?? [])}>
             {(rail.projects.length > 0 || naming?.kind === "new") && (
               <div className="mb-1.5">

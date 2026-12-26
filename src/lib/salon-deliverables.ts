@@ -1,6 +1,6 @@
 // A salon's deliverables (`/api/buzz/salons/<id>/livrables`) as the thread cites them: only a path under
 // Livrables/<Expert>/Salons/<this salon>/ that the list holds becomes a link; nothing is guessed. Pure: tested.
-import { BARE, CODE, drivePathsIn, normDrivePath, safeDecode } from "./drive-links.ts";
+import { ANGLED, BARE, CODE, LINKED, drivePathsIn, normDrivePath, safeDecode } from "./drive-links.ts";
 
 export interface SalonDeliverable {
   id: string;
@@ -61,7 +61,17 @@ export function linkSalonPaths(text: string, salon: string, items: readonly Salo
     links.set(name, d.url);
     return `[${md(name)}](${d.url})`;
   };
+  // A markdown link to the file keeps its own words, its address becomes the file's (an Expert's answer relayed
+  // by the app cites it so, Leslie 21/12) ; left as a drive path, it would read « [blocked] ».
+  const relink = (m: string, label: string, path: string) => {
+    const d = salonDeliverableFor(path, salon, items);
+    if (!d?.url) return m;
+    links.set(label.trim(), d.url);
+    return `[${label}](${d.url})`;
+  };
   const out = text
+    .replace(new RegExp(String.raw`\[([^\]\n]+)` + ANGLED.source, "g"), relink)
+    .replace(new RegExp(String.raw`\[([^\]\n]+)` + LINKED.source, "g"), relink)
     .replace(CODE, (m, path: string) => link(path) ?? m)
     .replace(BARE, (m, lead: string, path: string) => {
       const l = link(path);

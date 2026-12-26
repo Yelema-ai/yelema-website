@@ -18,3 +18,11 @@ export async function passText(agentId: string, profile: string | null, sessionI
   const res = await apiFetch<SessionDetail>(sessionPath(agentId, sessionId, profileQuery(profile)));
   return passAnswer(res.history ?? []);
 }
+
+/** What several routine passes of one space brought up, in one read (Updates' cards). A pass not read is left out. */
+export async function passTexts(agentId: string, profile: string | null, sessionIds: readonly string[]): Promise<Record<string, string>> {
+  const q = new URLSearchParams({ ids: sessionIds.join(",") });
+  if (profile) q.set("profile", profile);
+  const res = await apiFetch<{ texts: Record<string, string> }>(`/api/agents/${encodeURIComponent(agentId)}/chat/pass-texts?${q}`);
+  return res.texts ?? {};
+}

@@ -2,8 +2,8 @@
 
 import { renamed } from "@/lib/expert-renames";
 import { isProposal, proposalLabel } from "@/lib/proposals";
-import { UPDATES_SESSION, dig, inUpdates, isUpdates } from "@/lib/updates";
-import { dugChatProject, updatesHost, type DugChat } from "@/lib/team-updates";
+import { dig, inUpdates, isUpdates } from "@/lib/updates";
+import { dugChatProject, type DugChat } from "@/lib/team-updates";
 import { UpdatesFeed, takeQueuedNewChat, takeQueuedReply } from "./UpdatesFeed";
 import { AiNotice } from "@/components/chat/AiNotice";
 import { ApprovalAllowances } from "@/components/chat/ApprovalAllowances";
@@ -52,6 +52,7 @@ import type { Handoff } from "@/lib/chat-handoff";
 import { drivePathFault } from "@/lib/drive-paths";
 import { coffretVisible } from "@/lib/coffret";
 import { useCoffretChat } from "@/components/noel/useCoffretChat";
+import { CoffretWelcome } from "@/components/noel/CoffretWelcome";
 import { CoffretClosed } from "@/components/noel/CoffretClosed";
 
 // The conversation pane, rendered full-height in the chat tab's main column. Empty state = a
@@ -111,7 +112,7 @@ export function ChatView({
   // new conversation.
   const updatesOpen = isUpdates(activeSessionId);
   const threadId = updatesOpen ? null : activeSessionId;
-  const { messages: thread, isStreaming, loadingHistory, refreshing, error, send, stop, killRun, unqueue, answerApproval, reload, sessionModel } = useChat({
+  const { messages: thread, isStreaming, loadingHistory, refreshing, stale, error, send, stop, killRun, unqueue, answerApproval, reload, sessionModel } = useChat({
     agentId,
     profile,
     sessionId: threadId,
@@ -336,12 +337,10 @@ export function ChatView({
     [experts, agentId, profile]
   );
   const pronoun = expert?.catalogueKey ? voiceExpert(expert.catalogueKey).pronoun : null;
-  // Updates lives with Djénéba (Leslie, 14/12): an old link to another Expert's Updates opens hers.
+  // Updates has its own page in the menu (Leslie, 21/12): an old link to an Expert's Updates opens it.
   useEffect(() => {
-    if (!updatesOpen || !expert) return;
-    const host = updatesHost(experts);
-    if (host && !(host.agentId === agentId && host.profileId === profile)) router.replace(`${agentTabPath(host.agentId, "chat", host.profileId)}?session=${UPDATES_SESSION}`);
-  }, [updatesOpen, expert, experts, agentId, profile, router]);
+    if (updatesOpen) router.replace("/updates");
+  }, [updatesOpen, router]);
   // « Bien démarrer » on every Expert's empty conversation, always (Leslie, 04/12: it went after some deliverables or
   // once done on one instance, and new instances of the same space never had it: « il faut que le bandeau
   // apparaisse tout le temps »). Nothing to read first, so it no longer appears and then goes.
@@ -479,7 +478,7 @@ export function ChatView({
         onKeyDown={release}
         className={cn(
           "min-h-0",
-          showWelcome ? cn("flex flex-1 flex-col items-center px-4 pb-4", profile ? "justify-center" : "justify-end") : "flex-1 overflow-y-auto"
+          showWelcome ? cn("flex flex-1 flex-col items-center px-4 pb-4", profile ? "justify-center" : "justify-end", coffret.welcome && "justify-start overflow-y-auto pt-4 sm:justify-center") : "flex-1 overflow-y-auto"
         )}
       >
         {updatesOpen ? (
@@ -500,14 +499,14 @@ export function ChatView({
             </div>
           )}
           <div ref={contentRef}>
-            <ChatMessages messages={messages} isStreaming={isStreaming} sends={sends} face={face} driveFolder={driveFolder} onReply={(text) => void post(text)} onShowEarlier={showEarlier} onUnqueue={unqueue} onApproval={(id, rid, c) => void answerApproval(id, rid, c)} onModifyApproval={modifyApproval} onDocs={setDocs} onGoogle={setGoogle} routine={sessions.find((s) => s.session_id === activeSessionId)?.routine ?? null} pronoun={pronoun} />
+            <ChatMessages messages={messages} isStreaming={isStreaming} sends={sends} face={face} driveFolder={driveFolder} onReply={stale ? undefined : (text) => void post(text)} onShowEarlier={showEarlier} onUnqueue={unqueue} onApproval={(id, rid, c) => void answerApproval(id, rid, c)} onModifyApproval={modifyApproval} onDocs={setDocs} onGoogle={setGoogle} routine={sessions.find((s) => s.session_id === activeSessionId)?.routine ?? null} pronoun={pronoun} />
           </div>
           </>
         ) : (
           <>
             {face && !profile && <ExpertAvatar expert={face} size="lg" className="mb-4 max-sm:hidden" />}
           {coffret.welcome ? (
-            <p className="max-w-xl whitespace-pre-line rounded-2xl bg-soft px-5 py-4 text-left text-[16px] leading-relaxed text-ink">{coffret.welcome}</p>
+            <CoffretWelcome welcome={coffret.welcome} photoUrl={face?.photoUrl ?? null} name={agentName} onStart={() => void post(coffret.start)} />
           ) : (
             <h1 className="text-center font-display text-[26px] font-bold tracking-tight text-ink sm:text-[30px]">
               {profile ? (coffretMode ? `Que veux-tu confier à ${agentName} ?` : `Que voulez-vous confier à ${agentName} ?`) : "Que puis-je faire pour vous ?"}

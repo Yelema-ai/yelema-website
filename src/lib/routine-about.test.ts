@@ -41,3 +41,9 @@ test("the five shared routines withdrawn on 19/12 are no longer offered, one tur
   }
   for (const name of ["Point de fin de journée (Adjoua)", "Point du lundi (Awa)", "Ce qui attend une réponse (Ali)"]) assert.ok(!isRetiredOffer({ name, suggested: true }), name);
 });
+
+test("routine du coffret : une phrase simple, jamais l'heure du moment (Leslie, 21/12)", () => {
+  const r = { name: "Programme des 10 jours (Père Noël)", task: "Il est 19 h à Abidjan (UTC).\nPrépare la surprise du soir.", summary: "Il est 19 h à Abidjan (UTC)." };
+  assert.match(aboutRoutine(r), /^Chaque soir, prépare la surprise suivante/);
+  assert.equal(aboutRoutine({ name: "Rappel", task: "Il est 8 h à Abidjan (UTC). Envoie-moi la météo.", summary: "" }), "Envoie-moi la météo.");
+});

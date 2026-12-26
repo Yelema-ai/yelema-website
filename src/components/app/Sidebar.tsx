@@ -10,7 +10,7 @@ import {
   ArrowRight,
   Blocks,
   ChevronDown,
-  Inbox,
+  Sparkles,
   Lock,
   MessagesSquare,
   PanelLeftClose,
@@ -24,7 +24,8 @@ import { useWorkspace } from "@/components/WorkspaceProvider";
 import { EnterpriseSidebar } from "@/components/enterprise/EnterpriseSidebar";
 import { usePublicConfig } from "@/components/PublicConfigProvider";
 import { useSalonsOpen } from "@/components/app/useSalonsOpen";
-import { useCoffretMode } from "@/components/noel/useCoffret";
+import { useCoffretCards, useCoffretMode } from "@/components/noel/useCoffret";
+import { coffretDaysLeft, ribbonCountdown } from "@/lib/coffret";
 import { AccountMenu } from "@/components/AccountMenu";
 import { useExpertsContext } from "@/components/experts/ExpertsProvider";
 import { ExpertItem } from "@/components/experts/ExpertItem";
@@ -42,6 +43,7 @@ import { cn } from "@/lib/utils";
 import { expertPath } from "@/lib/expert-tabs";
 import { useATraiter } from "@/components/a-traiter/ATraiterProvider";
 import { badgeText } from "@/lib/a-traiter";
+import { useProposalsWaiting } from "@/components/activity/hooks";
 
 // Le haut du menu : « Nouvelle conversation » (l'accueil et sa barre de chat), en couleur, puis
 // Rechercher (Ctrl K) et Intégrations. Recruter n'est plus au menu (Leslie, 23/10) ; sa page reste à
@@ -59,6 +61,8 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
   const pathname = usePathname();
   // Un coffret de Noël ne montre personne d'autre : ni salons, ni équipe.
   const coffret = useCoffretMode();
+  const coffretCards = useCoffretCards();
+  const countdown = ribbonCountdown(coffretCards ? coffretDaysLeft(coffretCards) : null);
   const salons = useSalonsOpen() && !coffret;
   // Lit at the click, before the next page is there.
   const here = useShownPath();
@@ -71,7 +75,9 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
   // Djénéba heads « Mes Experts », always in sight; the others follow the catalogue, cycle by cycle.
   const experts = [...installed].sort((a, b) => expertRank(a) - expertRank(b));
   const ownAgentId = useOwnAgentId();
-  const toHandle = badgeText(useATraiter().inbox.count);
+  // The red count is À traiter's only, what the member has not opened yet (Leslie, 21/12).
+  const toHandle = badgeText(useATraiter().unseen);
+  const proposals = useProposalsWaiting();
   // The first Experts as the menu shows them are read ahead: page, conversations and models.
   // Un coffret de Noël : les Experts en une seule liste, sans titres de cycles (Leslie, 14/12).
   const groups = coffret ? [{ cycle: null, experts }] : groupByCycle(experts);
@@ -108,6 +114,20 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
         collapsed && "px-2.5 items-center"
       )}
     >
+      {coffret && (
+        // Le ruban du coffret de Noël, en tête du menu (Leslie, 21/12, option C) : un cadeau, et pour combien de temps.
+        // Replié, il garde toute la largeur du menu (sinon `items-center` le réduit à l'emoji) et dit « J-7 ».
+        <div
+          title={collapsed ? `Ton coffret de Noël : ${countdown.long.toLowerCase()}` : undefined}
+          className={cn(
+            "-mx-3 -mt-3.5 mb-2 flex items-center justify-between gap-2 bg-gradient-to-r from-[#1F6B46] to-[#2F8A5A] px-4 py-2 text-[13px] font-bold text-white",
+            collapsed && "-mx-2.5 flex-col justify-center gap-0.5 self-stretch bg-gradient-to-b px-0 py-2 text-center"
+          )}
+        >
+          <span aria-hidden={collapsed || undefined} className={cn("whitespace-nowrap", collapsed && "text-lg leading-none")}>🎁{!collapsed && " Coffret de Noël"}</span>
+          <span className={cn("whitespace-nowrap text-[#F2C14E]", collapsed && "text-[11px] font-extrabold leading-none")}>{collapsed ? countdown.short : countdown.long}</span>
+        </div>
+      )}
       <div className={cn("flex items-center gap-1", collapsed && "flex-col")}>
         <Link href="/" className={cn("flex min-w-0 items-center gap-2.5 pt-1.5 pb-3.5", collapsed ? "justify-center" : "flex-1 px-2")}>
           {logoUrl ? (
@@ -126,11 +146,7 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
           {!collapsed && (
             <span className="min-w-0">
               <b className="block truncate text-[15px] text-ink">{current?.name ?? "…"}</b>
-              {coffret ? (
-                <span className="block text-[11px] font-semibold uppercase tracking-wide text-[#B8892A] dark:text-[#E8C766]">Coffret de Noël</span>
-              ) : (
-                <span className="block text-[11px] text-ink-3">Espace de travail</span>
-              )}
+              {!coffret && <span className="block text-[11px] text-ink-3">Espace de travail</span>}
             </span>
           )}
         </Link>
@@ -176,27 +192,33 @@ function ExpertsSidebar({ collapsed, onToggle, onNavigate }: SidebarProps) {
       </button>
       {!coffret && (
         <Link
-          href="/a-traiter"
+          href="/updates"
           onClick={onNavigate}
-          title={toHandle ? `À traiter (${toHandle})` : "À traiter"}
+          title={toHandle ? `Updates (${toHandle} à traiter)` : proposals ? "Updates (nouvelles propositions)" : "Updates"}
           className={cn(
             "relative flex min-h-10 items-center gap-2.5 rounded-[11px] px-2.5 text-sm font-semibold transition-colors",
-            here.startsWith("/a-traiter") ? "bg-soft-2 text-ink" : "text-ink-2 hover:bg-soft",
+            here.startsWith("/updates") || here.startsWith("/a-traiter") ? "bg-soft-2 text-ink" : "text-ink-2 hover:bg-soft",
             collapsed && RAIL_SQUARE
           )}
         >
-          <Inbox className="size-5 shrink-0" strokeWidth={1.9} />
-          {!collapsed && "À traiter"}
+          <Sparkles className="size-5 shrink-0" strokeWidth={1.9} />
+          {!collapsed && "Updates"}
           {toHandle && (
             <span
               aria-label={`${toHandle} à traiter`}
               className={cn(
-                "grid h-5 min-w-5 place-items-center rounded-full bg-orange-600 px-1.5 text-[11.5px] font-bold text-white",
+                "grid h-5 min-w-5 place-items-center rounded-full bg-ko px-1.5 text-[11.5px] font-bold text-white",
                 collapsed ? "absolute -right-0.5 -top-0.5" : "ml-auto"
               )}
             >
               {toHandle}
             </span>
+          )}
+          {!toHandle && proposals && (
+            <span
+              aria-label="Nouvelles propositions"
+              className={cn("size-2 rounded-full bg-brand", collapsed ? "absolute right-1 top-1" : "ml-auto")}
+            />
           )}
         </Link>
       )}
