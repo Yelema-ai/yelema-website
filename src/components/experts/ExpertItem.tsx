@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { UPDATES_SESSION } from "@/lib/updates";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { Loader2 } from "lucide-react";
@@ -45,16 +44,15 @@ export function ExpertItem({
 }) {
   // Never the profile or instance id: a member has no use for either.
   const subtitle = expert.title ?? expert.role ?? expert.agentName ?? "";
-  // With Djénéba installed, the other Experts' proposals count on her row and open her Updates (Leslie, 14/12).
-  const { running, unread, waiting, updates } = useExpertActivity(expert.agentId, expert.profileId);
+  // Proposals waiting in Updates count on its menu entry, not on an Expert's row: Djénéba's opens her conversations.
+  const { running, unread, waiting } = useExpertActivity(expert.agentId, expert.profileId);
   const bell = useNotifications();
   // Not for Djénéba: « Chief of Staff & Direction » under her name says it already (Leslie, 03/11).
   const cycle = showCycle && !compact && !isDjeneba(expert) ? expertCycle(expert) : null;
   // On its way (a pointer resting, a finger, the focus): its whole page; on screen: its conversations.
   const intent = useIntent(() => void preloadExpert(expert.agentId, expert.profileId, expert.catalogueKey));
   const inView = useInView<HTMLAnchorElement>(() => preloadSpace(expert.agentId, expert.profileId));
-  // Djénéba's count holds the team's proposals: they read as such, not as answers.
-  const what = updates ? ["nouvelle proposition", "nouvelles propositions"] : ["nouvelle réponse", "nouvelles réponses"];
+  const what = ["nouvelle réponse", "nouvelles réponses"];
   const hint = unread ? (unread === 1 ? `1 ${what[0]}` : `${unread} ${what[1]}`) : running ? "En cours" : null;
   // Menu replié : au survol ou au focus, une étiquette à droite du visage avec le prénom et le poste
   // (Leslie, 22/11). Posée dans <body> : la colonne du menu défile et couperait une étiquette dedans.
@@ -69,7 +67,7 @@ export function ExpertItem({
       prefetch={readAhead && !(typeof navigator !== "undefined" && sparingData()) ? true : undefined}
       href={
         waiting
-          ? `${agentTabPath(expert.agentId, "chat", expert.profileId)}?session=${encodeURIComponent(updates ? UPDATES_SESSION : waiting.sessionId)}`
+          ? `${agentTabPath(expert.agentId, "chat", expert.profileId)}?session=${encodeURIComponent(waiting.sessionId)}`
           : agentTabPath(expert.agentId, "chat", expert.profileId)
       }
       onClick={(e) => {

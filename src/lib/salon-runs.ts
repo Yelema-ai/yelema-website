@@ -1,5 +1,6 @@
-// Only chat-cards imported: tested on its own.
+// Only chat-cards and salon-deliverables imported: tested on its own.
 import { replySegments } from "./chat-cards.ts";
+import { inSalon } from "./salon-deliverables.ts";
 
 // A salon where I mention one of my Experts works like a conversation with it (the same experience as the
 // conversations' chat). The request runs in the Expert's own chat (live steps,
@@ -41,6 +42,8 @@ const hour = (seconds: number) => new Date(seconds * 1000).toLocaleTimeString("f
  */
 export function salonPrompt(a: {
   salon: string;
+  /** The salon's id: its folder in each Expert's Livrables, which the salon's « Livrables » tab lists. */
+  salonId: string;
   people: string[];
   recent: { who: string; at: number; text: string }[];
   request: string;
@@ -58,19 +61,27 @@ export function salonPrompt(a: {
     `Demande reçue dans le salon « ${esc(a.salon)} »${a.people.length ? `, avec ${a.people.map(inert).join(", ")}` : ""}.`,
     ...(lines.length ? ["Derniers messages du salon :", ...lines] : []),
     "Ta réponse finale sera posée telle quelle dans le salon, lue par tous ses participants : le livrable s'y lit, puis son lien.",
+    // A file in the Expert's own Livrables is opened by nobody else: one in its folder of this salon is (the tab
+    // Livrables of the salon, a card under the answer) — Leslie, 21/12 : « toute l'expérience livrables dans le salon ».
+    `Chaque fichier que tu remets pour ce salon se dépose dans son dossier : remettre-livrable <fichier> --dossier Salons/${esc(a.salonId)} (ou deposer-livrable … --dossier Salons/${esc(a.salonId)}). Cite ensuite le chemin affiché (~/Livrables/<toi>/Salons/${esc(a.salonId)}/<fichier>) en lien dans ta réponse : il s'ouvre en carte pour tout le salon.`,
     "</yelema-salon>",
     request || "Réponds à la demande du salon ci-dessus.",
   ].join("\n");
 }
 
-// A link to a file of the Expert's own drive: the salon's other participants cannot open it, its name stays.
-const DRIVE_LINK = /\[([^\]]+)\]\((?:~\/|\/home\/node\/|Livrables\/)[^)]*\)/g;
+// A link to a file of the Expert's own drive: the salon's other participants cannot open it, its name stays. A file
+// in its folder of this salon keeps its link: the salon shows it as a card.
+const DRIVE_LINK = /\[([^\]]+)\]\(((?:~\/|\/home\/node\/|Livrables\/)[^)]*)\)/g;
+const toDrive = (target: string) => {
+  const t = target.replace(/^<|>$/g, "").trim();
+  return t.startsWith("/home/node/") ? `~/${t.slice("/home/node/".length)}` : t.startsWith("Livrables/") ? `~/${t}` : t;
+};
 
 /** The answer as the salon shows it: its text, a choice card as a numbered list, a connect card as one line. */
-export function salonAnswer(content: string): string {
+export function salonAnswer(content: string, salonId?: string): string {
   return replySegments(content)
     .map((s) => {
-      if (s.kind === "text") return s.text.replace(DRIVE_LINK, "« $1 »").trim();
+      if (s.kind === "text") return s.text.replace(DRIVE_LINK, (all, name: string, target: string) => (salonId && inSalon(toDrive(target), salonId) ? all : `« ${name} »`)).trim();
       if (s.card.kind === "connect") return `Il me faut l'accès à ${s.card.slug} : connectez-le dans Intégrations.`;
       if (s.card.kind === "evolution") return ""; // a card of the member's own app: nothing for the salon
       return s.card.questions.map((q, i) => `${i + 1}. ${q.question} ${q.options.join(" / ")}`).join("\n");

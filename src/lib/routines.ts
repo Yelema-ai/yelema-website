@@ -295,6 +295,22 @@ export function isMemoryRun(session: SessionHint): boolean {
   return MEMORY_NAME.test(routine) || MEMORY_TASK.test(session.preview ?? "") || MEMORY_TASK.test(session.title ?? "");
 }
 
+// The other upkeep routines (the morning prep, the evening tidy-up, its connections, its own review, a sync) say
+// nothing to anyone either: their runs are never a card of Updates, a conversation nor a notification (Leslie, 21/12 :
+// « ce sont des routines d'entretien, pas sûre qu'il faille que ce soit dans les updates »). « Ce que j'ai repéré »
+// is filed with them but brings up ideas: its runs stay proposals.
+const QUIET_UPKEEP_NAME = /^(r[ée]vision (de la )?m[ée]moire|relecture de moi|pr[ée]paration du matin|rangement du soir|balayage des connexions)\b|\bsynchro/i;
+const QUIET_UPKEEP_TASK = [/\bprépare ta journée en silence\b/i, /\brange ta journée sans écrire\b/i, /\brévise ta mémoire\b/i, /\bbalaie tes connexions\b/i, /^(?:tu es [^.\n]+\.\s*)?synchronise\b/i];
+
+/** A run of a memory or another upkeep routine: the Expert's own housekeeping, shown nowhere but its routine. */
+export function isUpkeepRun(session: SessionHint): boolean {
+  const routine = routineOfSession(session);
+  if (routine === null) return false;
+  if (isMemoryRun(session) || QUIET_UPKEEP_NAME.test(routine.trim())) return true;
+  const said = `${session.title ?? ""}\n${session.preview ?? ""}`;
+  return QUIET_UPKEEP_TASK.some((re) => re.test(said));
+}
+
 export function isMemoryRoutine(r: Pick<Routine, "name" | "task">): boolean {
   return MEMORY_NAME.test(r.name.trim()) || MEMORY_TASK.test(r.task);
 }

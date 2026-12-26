@@ -81,15 +81,16 @@ test("with Djénéba, a proposal counts and opens on her row; without her, on it
   assert.deepEqual(noteHome({ ...n, kind: "reply" }, dje, []), { agentId: "a1", profile: fat.profileId, updates: false });
 });
 
-test("the Experts menu: Fatima keeps her answers and taken proposals, Djénéba gets the others", () => {
+test("the Experts menu: Fatima keeps her answers and taken proposals, the others count on no Expert", () => {
   const dug = [FK("f9")];
   const homeOf = (i: Parameters<typeof noteHome>[0]) => noteHome(i, dje, dug);
   const f = expertActivity(state(), "a1", fat.profileId, homeOf);
   assert.equal(f.unread, 2);
   assert.equal(f.waiting?.sessionId, "c1");
+  // Djénéba's row opens her conversations: the team's proposals wait on the Updates page.
   const d = expertActivity(state(), "a1", dje.profileId, homeOf);
-  assert.equal(d.unread, 1);
-  assert.equal(d.waiting?.sessionId, "f0");
+  assert.equal(d.unread, 0);
+  assert.equal(d.waiting, null);
   // Without Djénéba, as today.
   assert.equal(expertActivity(state(), "a1", fat.profileId).unread, 3);
   assert.equal(expertActivity(state(), "a1", fat.profileId, (i) => noteHome(i, null, dug)).unread, 3);

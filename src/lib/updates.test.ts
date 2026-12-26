@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { NO_MARKS, keepLocalProjects, parseMarks } from "./chat-marks.ts";
-import { dayLabel, dig, factBody, factKey, firstSentence, inUpdates, isUpdates, passAnswer, projectNamed, setLater, splitAvis, updateFacts, updateSummary } from "./updates.ts";
+import { dayLabel, dig, factBody, factKey, firstSentence, inUpdates, isUpdates, passAnswer, projectNamed, setLater, splitAvis, updateFacts, updateSummary, factTitle } from "./updates.ts";
 
 const P = [
   { id: "p1", name: "Salon Agro Abidjan", color: "#E4765A", space: "i|fatima" },
@@ -131,4 +131,10 @@ test("a pass is read from its first answer, a later « Oui, vas-y » turn leaves
   ];
   assert.equal(passAnswer(h), "Fait un.\n---\nFait deux.");
   assert.equal(passAnswer([]), "");
+});
+
+test("a pass with one subject is named by what it found (21/12)", () => {
+  assert.equal(factTitle("**Le devis Sotra est signé.** Je prépare la facture ?"), "Le devis Sotra est signé.");
+  assert.equal(factTitle("📌 Mise à jour : la réunion de jeudi est déplacée à 15 h. Rien d'autre."), "📌 La réunion de jeudi est déplacée à 15 h.");
+  assert.equal(factTitle(""), "");
 });

@@ -110,15 +110,16 @@ export function updateFacts(text: string, maxTitle = 90): UpdateFact[] {
     .map((b) => b.trim())
     .filter((b) => b.replace(/[^\p{L}\p{N}]/gu, "").length >= 3);
   if (blocks.length < 2) return [{ title: "", text: text.trim() }];
-  return blocks.map((b) => {
-    // The title is the fact's first sentence, on its first line (« Mon avis » or a list below is not in it).
-    const line = b.split("\n").map((l) => updateSummary(l, 1000)).find(Boolean) ?? "";
-    const icon = line.match(ICON)?.[1];
-    let title = firstSentence(capital(line.replace(ICON, "").replace(LABEL, ""))).replace(/[\s:;,]+$/, "");
-    if (title.length > maxTitle) title = `${title.slice(0, title.lastIndexOf(" ", maxTitle - 1)).trimEnd()}…`;
-    if (icon) title = `${icon} ${title}`;
-    return { title, text: b };
-  });
+  return blocks.map((b) => ({ title: factTitle(b, maxTitle), text: b }));
+}
+
+/** A fact's title: its first sentence, on its first line (« Mon avis » or a list below is not in it), its icon kept. */
+export function factTitle(text: string, maxTitle = 90): string {
+  const line = text.split("\n").map((l) => updateSummary(l, 1000)).find(Boolean) ?? "";
+  const icon = line.match(ICON)?.[1];
+  let title = firstSentence(capital(line.replace(ICON, "").replace(LABEL, ""))).replace(/[\s:;,]+$/, "");
+  if (title.length > maxTitle) title = `${title.slice(0, title.lastIndexOf(" ", maxTitle - 1)).trimEnd()}…`;
+  return icon && title ? `${icon} ${title}` : title;
 }
 
 // A deliverable link: its card shows it under the text.

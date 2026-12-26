@@ -32,6 +32,14 @@ describe("session rows", () => {
     assert.equal(rail[1].routine, null);
   });
 
+  it("an upkeep run is nowhere, even when the listing says it delivered (21/12)", () => {
+    const sweep = { id: "cron_bal_1", title: "Balayage des connexions · Dec 21 07:01", preview: null, last_active: 5, message_count: 2 };
+    const outcomes = new Map<string, RunOutcome>([["cron_bal_1", "sent"], ["cron_veille_r1", "sent"]]);
+    const data = [sweep, routineSession("r1", 3)];
+    assert.deepEqual(railOf(data, outcomes).map((s) => s.session_id), ["cron_veille_r1"]);
+    assert.deepEqual(runsOf(data, outcomes).map((s) => s.session_id), ["cron_veille_r1"]);
+  });
+
   it("rail: a task handed over is a conversation of its own, its latest run only (12/12); earlier runs sit with the routines", () => {
     const data = [
       { id: "chat", title: "Bonjour", last_active: 1 },

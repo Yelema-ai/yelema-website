@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deliveryChoices, deliveryLabel, deliveryOf, freshDelivery, keptDelivery, isMemoryRun, isRunTitle, latestRunPerRoutine, isUpkeep, runTitle, nextRunChip, nextRunLabel, runDayLabel, scheduleLabel, frequencyLabel, fullRunDate, isRoutineRun, isRunOf, isSilentRun, routineOfSession, routinePlainText, routineRunText, runOutcome, readableTask, shownTask, cronFor, cronParts, RECURRENCES, recurrenceOf, isSilentOnly, withoutSilentMarker } from "./routines.ts";
+import { deliveryChoices, deliveryLabel, deliveryOf, freshDelivery, keptDelivery, isMemoryRun, isUpkeepRun, isRunTitle, latestRunPerRoutine, isUpkeep, runTitle, nextRunChip, nextRunLabel, runDayLabel, scheduleLabel, frequencyLabel, fullRunDate, isRoutineRun, isRunOf, isSilentRun, routineOfSession, routinePlainText, routineRunText, runOutcome, readableTask, shownTask, cronFor, cronParts, RECURRENCES, recurrenceOf, isSilentOnly, withoutSilentMarker } from "./routines.ts";
 
 const sp = (s: string) => s.replace(/\u00a0/g, " ");
 
@@ -103,6 +103,17 @@ test("a memory routine's runs are never a conversation", () => {
   assert.equal(isMemoryRun({ id: "x", title: null, preview: preamble + "Routine de mémoire, silencieuse : personne n'attend de réponse." }), true);
   assert.equal(isMemoryRun({ id: "cron_b_1", title: "Point du matin · Oct 29 08:00", preview: preamble + "Prépare le point du matin." }), false);
   assert.equal(isMemoryRun({ id: "s_1", title: "Mémoire de l'entreprise", preview: "Que sais-tu de nous ?" }), false);
+});
+
+test("an upkeep routine's runs are never a card of Updates, a conversation nor a notification (21/12)", () => {
+  const preamble = "[IMPORTANT: You are running as a scheduled cron job.]\n\n";
+  for (const t of ["Balayage des connexions", "Préparation du matin", "Rangement du soir", "Révision de la mémoire", "Relecture de moi", "Mémoire : regrouper"])
+    assert.equal(isUpkeepRun({ id: "cron_a_1", title: `${t} · Dec 21 07:01`, preview: preamble }), true, t);
+  assert.equal(isUpkeepRun({ id: "cron_a_2", title: null, preview: preamble + "Tu es Aya. Il est 7 h : balaie tes connexions." }), true);
+  // « Ce que j'ai repéré » brings up ideas: a proposal.
+  assert.equal(isUpkeepRun({ id: "cron_a_3", title: "Ce que j'ai repéré · Dec 21 09:00", preview: preamble }), false);
+  assert.equal(isUpkeepRun({ id: "cron_b_1", title: "Point du matin · Dec 21 08:00", preview: preamble + "Prépare le point du matin." }), false);
+  assert.equal(isUpkeepRun({ id: "s_1", title: "Balayage des connexions", preview: "Peux-tu vérifier mes connexions ?" }), false);
 });
 
 test("schedules and the next run read as a French reader says them", () => {

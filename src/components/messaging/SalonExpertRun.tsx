@@ -63,7 +63,7 @@ export function SalonExpertRun(p: Props) {
   useEffect(() => {
     if (!p.run.sent || p.run.posted || isStreaming || loadingHistory || !answer.trim() || posting.current) return;
     if (Date.now() - failedAt.current < 60_000) return;
-    const text = salonAnswer(answer);
+    const text = salonAnswer(answer, p.run.salon);
     // A finished turn with nothing for the salon (only a card): dropped, else the next request to this Expert waits.
     if (!text) {
       p.onDrop(runRef.current);

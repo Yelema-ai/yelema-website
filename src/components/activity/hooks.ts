@@ -4,10 +4,11 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { conversationStatus, convKey, expertActivity, type ConversationStatus, type Outcome } from "@/lib/activity";
 import type { ApprovalChoice } from "@/lib/approval";
 import type { ChatSession } from "@/components/chat/types";
-import { useActivityActions, useActivityState } from "./ActivityProvider";
+import { useActivityActions, useActivityState, useNotifications } from "./ActivityProvider";
 import { useExpertsIfAny } from "@/components/experts/ExpertsProvider";
 import { useChatMarks } from "@/components/conversations/useChatMarks";
 import { noteHome, updatesHost, type NoteRef } from "@/lib/team-updates";
+import { useCoffretMode } from "@/components/noel/useCoffret";
 
 /** What the tracker reads off a chat run; matches useChat's LiveRun without importing it. */
 export interface ReportedRun {
@@ -102,16 +103,22 @@ export function useConversationStatus(agentId: string, profile: string | null): 
 export function useNoteHome(): ((n: NoteRef) => ReturnType<typeof noteHome>) | null {
   const experts = useExpertsIfAny();
   const { marks } = useChatMarks();
-  const host = useMemo(() => updatesHost(experts), [experts]);
+  // Coffret de Noël : pas d’Updates (Leslie, 21/12), chaque Expert garde ce qu’il propose, comme sans Djénéba.
+  const coffret = useCoffretMode();
+  const host = useMemo(() => (coffret ? null : updatesHost(experts)), [experts, coffret]);
   const dug = marks.dug;
   return useMemo(() => (host ? (n: NoteRef) => noteHome(n, host, dug) : null), [host, dug]);
+}
+
+/** Whether a proposal bound for the Updates page is unread: the dot on its menu entry. */
+export function useProposalsWaiting(): boolean {
+  const { items } = useNotifications();
+  const homeOf = useNoteHome();
+  return useMemo(() => Boolean(homeOf && items.some((i) => i.unread && !i.silent && homeOf(i).updates)), [items, homeOf]);
 }
 
 export function useExpertActivity(agentId: string, profile: string | null) {
   const state = useActivityState();
   const homeOf = useNoteHome();
-  return useMemo(() => {
-    const a = expertActivity(state, agentId, profile, homeOf ?? undefined);
-    return { ...a, updates: Boolean(a.waiting && homeOf?.(a.waiting).updates) };
-  }, [state, agentId, profile, homeOf]);
+  return useMemo(() => expertActivity(state, agentId, profile, homeOf ?? undefined), [state, agentId, profile, homeOf]);
 }

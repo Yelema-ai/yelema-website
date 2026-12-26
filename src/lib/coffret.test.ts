@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isFormPath, isLandingPath, activatedView, callKeyOf, coffretVoiceOf, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, checkReturning, coffretRedirect, decodeFirstName, encodeFirstName, helloName, isCompanyAccess, LINK_TOKEN, linkRefusal, linkRefusalMessage, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, retryable, retryAfterSeconds, sessionOutcome, stepOf, type MemberCard } from "./coffret.ts";
+import { isFormPath, isLandingPath, activatedView, callKeyOf, coffretVoiceOf, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, checkReturning, coffretRedirect, decodeFirstName, encodeFirstName, helloName, isCompanyAccess, LINK_TOKEN, linkRefusal, linkRefusalMessage, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, welcomeCardOf, startMessage, COFFRET_CARDS, retryable, retryAfterSeconds, sessionOutcome, stepOf, coffretDaysLeft, ribbonCountdown, coffretWaiting, landingOfKey, RESERVATION_PATH, isSantaCallPath, isOfferRoot, coffretClosed, type MemberCard } from "./coffret.ts";
 import { visibleHistory } from "./compaction.ts";
 import { sessionTitle } from "./session-title.ts";
 
@@ -265,4 +265,75 @@ test("sign-in accepts an e-mail alone (normalised), or a name and a company", ()
   assert.deepEqual(checkReturning({ email: "  Awa@Orange.CI " }), { ok: true, value: { email: "awa@orange.ci" } });
   assert.equal(checkReturning({ email: "pas-une-adresse" }).ok, false);
   assert.deepEqual(checkReturning({ lastName: "Koné", company: "Orange CI" }), { ok: true, value: { lastName: "Koné", company: "Orange CI" } });
+});
+
+test("carte d'accueil : Joyeux Noël, le métier habituel, le cadeau et le bouton (Leslie, 21/12)", () => {
+  const djeneba = welcomeCardOf({ expert: { key: "djeneba-noel", name: "Djénéba", role: "", gift: "" }, greetName: "SOTRA" }, "Leslie");
+  assert.equal(djeneba?.hello, "Joyeux Noël Leslie ! 🎄");
+  assert.equal(djeneba?.who, "Je suis Djénéba, ton Experte Direction chez Yelema.");
+  assert.match(djeneba?.daily ?? "", /^D’habitude, /);
+  assert.match(djeneba?.offer ?? "", /^Pendant 10 jours, /);
+  assert.equal(djeneba?.start, "Commencer avec Djénéba");
+  assert.equal(welcomeCardOf({ expert: { key: "kouassi-noel", name: "Kouassi", role: "", gift: "" }, greetName: null })?.who, "Je suis Kouassi, ton Expert Commercial chez Yelema.");
+  const santa = welcomeCardOf({ expert: { key: "pere-noel", name: "Père Noël", role: "", gift: "" }, greetName: null });
+  assert.equal(santa?.hello, "Joyeux Noël ! 🎄");
+  assert.equal(santa?.start, "Commencer avec le Père Noël");
+  assert.equal(welcomeCardOf({ expert: { key: "inconnu", name: "X", role: "", gift: "" }, greetName: null }), null);
+  for (const c of COFFRET_CARDS) assert.ok(c.daily && c.offer.startsWith("Pendant 10 jours"), c.slug);
+});
+
+test("« Commencer » envoie un message d'ouverture jamais affiché, qui dit à l'Expert de ne pas se représenter", () => {
+  const m = startMessage("Leslie");
+  assert.ok(isOpeningMessage({ role: "user", content: m }));
+  assert.match(m, /Ne te présente pas à nouveau/);
+  assert.match(m, /Leslie vient d’ouvrir ta carte/);
+  assert.doesNotMatch(startMessage(null), /vient d’ouvrir/);
+});
+
+test("le ruban décompte les jours du coffret, la dernière carte ouverte faisant foi", () => {
+  const now = Date.parse("2026-12-21T12:00:00Z");
+  const at = (h: number) => new Date(now + h * 3_600_000).toISOString();
+  const card = (state: string, closesAt: string | null, daysLeft: number | null = null) => ({ state, closesAt, daysLeft }) as never;
+  assert.equal(coffretDaysLeft([card("active", at(24 * 6 + 2)), card("active", at(30))], now), 7);
+  assert.equal(coffretDaysLeft([card("closed", at(24 * 9))], now), null);
+  assert.equal(coffretDaysLeft([card("active", null, 4)], now), 4);
+  assert.deepEqual(ribbonCountdown(7), { long: "Plus que 7 jours", short: "J-7" });
+  assert.deepEqual(ribbonCountdown(1), { long: "Dernier jour", short: "J-1" });
+  assert.deepEqual(ribbonCountdown(null), { long: "10 jours", short: "10 j" });
+});
+
+test("avant le 25 décembre, seules la page de l'Expert et le QR restent ; connexion, inscription et app y mènent", () => {
+  const h = "christmas-with-yelema.app.yelema.ai";
+  const avant = Date.parse("2026-12-24T23:59:00Z");
+  for (const p of ["/", "/noel", "/login", "/inscription", "/connexion", "/noel/connexion", "/agents/x/chat"]) assert.equal(coffretWaiting(h, p, avant), "page", p);
+  for (const p of ["/fatima", "/noel/carte/pere-noel", "/c/AbC123", "/noel/c/AbC123", "/noel/carte/commun.css"]) assert.equal(coffretWaiting(h, p, avant), null, p);
+  assert.equal(coffretWaiting(h, "/api/chat", avant), "api");
+  assert.equal(coffretWaiting(h, RESERVATION_PATH, avant), null, "le « 1 mois offert » reste ouvert");
+  assert.equal(coffretWaiting(h, "/noel/appel", avant), null, "la page d’appel du Père Noël reste ouverte");
+  assert.equal(coffretWaiting(h, "/api/noel/appel/calls", avant), null, "l’appel du Père Noël reste ouvert");
+  assert.equal(coffretWaiting(h, "/api/noel/appel/calls/abc/offer", avant), null);
+  assert.equal(isSantaCallPath("/noel/appel"), true);
+  assert.equal(isSantaCallPath("/noel/appelx"), false);
+  assert.equal(isSantaCallPath("/api/noel/reservation"), false);
+  assert.equal(coffretWaiting("sacri.app.yelema.ai", "/login", avant), null);
+  assert.equal(coffretWaiting(h, "/login", Date.parse("2026-12-25T00:00:00Z")), null);
+  assert.equal(landingOfKey("koffi-noel"), "/noel/carte/koffi");
+  assert.equal(landingOfKey("pere-noel"), "/noel/carte/pere-noel");
+  assert.equal(landingOfKey(null), "/noel/carte/fatima");
+});
+
+test("la racine du coffret est la page « 1 mois offert » ; ailleurs, rien ne change", () => {
+  assert.equal(isOfferRoot("christmas-with-yelema.app.yelema.ai", "/"), true);
+  assert.equal(isOfferRoot("christmas-with-yelema.app.yelema.ai", "/fatima"), false);
+  assert.equal(isOfferRoot("app.yelema.ai", "/"), false);
+  assert.equal(isOfferRoot(null, "/"), false);
+});
+
+test("coffret fermé : sur son hôte, tout mène à la page « 1 mois offert », sauf la réservation et ses fichiers", () => {
+  const host = "christmas-with-yelema.app.yelema.ai";
+  assert.equal(coffretClosed(host, "/"), "offer");
+  for (const p of ["/koffi", "/noel/carte/koffi", "/c/7KQ2M9XD", "/noel", "/noel/appel", "/chat", "/api/noel/activate"]) assert.equal(coffretClosed(host, p), "home", p);
+  assert.equal(coffretClosed(host, "/api/noel/reservation"), "pass");
+  assert.equal(coffretClosed(host, "/noel/offert/img/box.webp"), "pass");
+  assert.equal(coffretClosed("app.yelema.ai", "/koffi"), null);
 });
