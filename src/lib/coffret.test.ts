@@ -197,7 +197,7 @@ test("the thread hides the opening and the empty bubble waiting on it, never a r
 test("connexion par e-mail : la carte ouverte d’abord, sinon les livrables d’une carte finie", () => {
   const card = (code: string, state: MemberCard["state"]): MemberCard => ({ code, profile: `u-abcdef__${code}`, state, expert: { key: "k", name: "K", role: "", gift: "" }, readyAt: null, closesAt: null, daysLeft: null, greetName: null });
   assert.deepEqual(homeCard([card("a", "closed"), card("b", "active")]), { card: card("b", "active"), tab: "chat" });
-  assert.deepEqual(homeCard([card("a", "void"), card("c", "closed")]), { card: card("c", "closed"), tab: "files" });
+  assert.deepEqual(homeCard([card("a", "void"), card("c", "closed")]), { card: card("c", "closed"), tab: "chat" });
   assert.equal(homeCard([card("a", "void")]), null);
 });
 
@@ -300,6 +300,7 @@ test("le ruban décompte les jours du coffret, la dernière carte ouverte faisan
   assert.deepEqual(ribbonCountdown(7), { long: "Plus que 7 jours", short: "J-7" });
   assert.deepEqual(ribbonCountdown(1), { long: "Dernier jour", short: "J-1" });
   assert.deepEqual(ribbonCountdown(null), { long: "10 jours", short: "10 j" });
+  assert.deepEqual(ribbonCountdown(null, true), { long: "10 jours terminés", short: "Fini" });
 });
 
 test("avant le 25 décembre, seules la page de l'Expert et le QR restent ; connexion, inscription et app y mènent", () => {

@@ -53,7 +53,6 @@ import { drivePathFault } from "@/lib/drive-paths";
 import { coffretVisible } from "@/lib/coffret";
 import { useCoffretChat } from "@/components/noel/useCoffretChat";
 import { CoffretWelcome } from "@/components/noel/CoffretWelcome";
-import { CoffretClosed } from "@/components/noel/CoffretClosed";
 
 // The conversation pane, rendered full-height in the chat tab's main column. Empty state = a
 // centered welcome (heading + big composer + subtitle); once there are messages it becomes a
@@ -124,7 +123,7 @@ export function ChatView({
   const sends = usePendingSends({ agentId, profile, sessionId: threadId, isStreaming, messages: thread, onThreadChanged: reload });
   // Le message d'ouverture d'un coffret n'est jamais montré ; sa conversation s'ouvre sur l'Expert.
   const messages = useMemo(() => coffretVisible(thread), [thread]);
-  const coffret = useCoffretChat({ profile, empty: !loadingSessions && sessions.length === 0 && !activeSessionId && thread.length === 0 });
+  const coffret = useCoffretChat({ profile, empty: !loadingSessions && !activeSessionId && thread.length === 0, first: !loadingSessions && sessions.length === 0 });
 
   // The instance may be asleep: woken as the chat opens, not when the first message is sent.
   useEffect(() => wakeInstance(agentId), [agentId]);
@@ -557,7 +556,7 @@ export function ChatView({
             </span>
           </button>
         )}
-        {!centered && !coffret.closed && (
+        {!centered && (
           <ApprovalAllowances
             agentId={agentId}
             profile={profile}
@@ -566,9 +565,6 @@ export function ChatView({
             onRevoke={(line) => void post(`Ne fais plus sans me demander : ${line}`)}
           />
         )}
-        {coffret.closed ? (
-          <CoffretClosed expertName={agentName} filesHref={agentTabPath(agentId, "files", profile)} />
-        ) : (
         <fieldset disabled={coffret.pending} className="contents">
         <ChatComposer
           agentId={agentId}
@@ -583,7 +579,6 @@ export function ChatView({
           sessionModel={sessionModel}
         />
         </fieldset>
-        )}
         <AiNotice name={profile ? agentName : null} className={centered ? "mx-auto max-w-2xl" : undefined} />
       </div>
 

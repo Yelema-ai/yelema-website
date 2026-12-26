@@ -35,11 +35,13 @@ export default async function NoelPage({ params }: Ctx) {
   const login = "/noel/connexion";
   if (step === "chat") redirect((await cardPath(view, "chat")) ?? "/");
   if (step === "void") return <Ended title="Carte indisponible" text="Ce code n’est plus valable." />;
+  // Les 10 jours finis ne ferment pas la conversation (Leslie, 22/12) : connecté, on y va comme pendant les 10 jours.
   if (step === "closed") {
-    const files = me ? await cardPath(view, "files") : null;
+    const chat = me ? await cardPath(view, "chat") : null;
+    if (chat) redirect(chat);
     return (
-      <Ended title={`Tes 10 jours avec ${view.expert.name} sont terminés`} text="La conversation reste lisible, et tes livrables restent à toi.">
-        <a href={files ?? login} className={GOLD_BUTTON}>{files ? "Voir mes livrables" : "Recevoir mon lien par e-mail"}</a>
+      <Ended title={`Tes 10 jours avec ${view.expert.name} sont terminés`} text="Ta conversation et tes livrables restent à toi.">
+        <a href={login} className={GOLD_BUTTON}>Recevoir mon lien par e-mail</a>
       </Ended>
     );
   }

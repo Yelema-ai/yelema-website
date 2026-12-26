@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { afterFailedRead, isMissingFolder, isTransient, loadErrorMessage, WAKE_DELAYS_MS } from "./drive-load.ts";
+import { afterFailedRead, isMissingFolder, isTransient, loadErrorMessage, WAKE_DELAYS_MS, withTimeout } from "./drive-load.ts";
 import type { FileListResponse } from "./types.ts";
 
 class HttpError extends Error {
@@ -56,4 +56,10 @@ test("une panne passagère (réveil de l'ordinateur, passerelle lente, réseau) 
   assert.deepEqual(WAKE_DELAYS_MS.length, 3);
   assert.equal(loadErrorMessage(err(503, "Le service est momentanément indisponible. Réessayez dans un instant.")), "Le dossier ne répond pas pour l’instant.");
   assert.equal(loadErrorMessage(err(403, "Accès refusé.")), "Accès refusé.");
+});
+
+test("a reading that never answers fails as a passing failure, then the message, never an endless wait", async () => {
+  const never = new Promise<string>(() => {});
+  await assert.rejects(withTimeout(never, 20), (e: unknown) => isTransient(e) && loadErrorMessage(e) === "Le dossier ne répond pas pour l’instant.");
+  assert.equal(await withTimeout(Promise.resolve("ok"), 20), "ok");
 });
