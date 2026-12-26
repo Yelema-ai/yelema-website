@@ -1,7 +1,10 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { CornerDownRight, Loader2, MessagesSquare, Reply, RotateCcw } from "lucide-react";
+import { Check, Copy, CornerDownRight, Loader2, MessagesSquare, Reply, RotateCcw } from "lucide-react";
+import { toast } from "sonner";
+import { GoogleDocCards } from "@/components/chat/GoogleDocs";
+import { googleDocs } from "@/lib/google-docs";
 import { dayLabel, expertChip, expertParts, hourLabel, mentionMarker, newDay, shortName, startsRun, type BuzzEntry } from "@/lib/buzz";
 import type { Conversation, Message } from "@/lib/buzz-relay";
 import { asksBeforeLinks } from "@/lib/markdown-safety";
@@ -63,6 +66,12 @@ export interface ThreadProps {
 
 export function ExchangeThread(p: ThreadProps) {
   const [replyTo, setReplyTo] = useState<Message | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(null), 1500);
+    return () => clearTimeout(t);
+  }, [copied]);
   const end = useRef<HTMLLIElement>(null);
   const id = p.current?.id;
   const byKey = useMemo(() => new Map(p.directory.flatMap((e) => e.cles.map((k): [string, BuzzEntry] => [k, e]))), [p.directory]);
@@ -208,18 +217,37 @@ export function ExchangeThread(p: ThreadProps) {
                           <Markdown content={mark(linked?.text ?? body)} askLinks={asksBeforeLinks(author?.type)} />
                         </div>
                         {/* Répondre, accroché au coin haut de la bulle au survol (comme Slack) : on voit à quel message il répond. */}
-                        <button
-                          type="button"
-                          onClick={() => setReplyTo(m)}
-                          aria-label="Répondre"
-                          title="Répondre"
-                          className={cn("absolute -top-3.5 grid size-8 place-items-center rounded-lg border border-line bg-surface text-ink-2 opacity-0 shadow-sm hover:bg-soft hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 -right-3")}
-                        >
-                          <Reply className="size-4" />
-                        </button>
+                        {/* Copier, comme sous une réponse du chat d'un Expert. */}
+                        <div className="absolute -right-3 -top-3.5 flex gap-1 opacity-0 focus-within:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              void navigator.clipboard.writeText(m.text).then(
+                                () => setCopied(m.id),
+                                () => toast.error("Le message n’a pas pu être copié. Réessayez.")
+                              );
+                            }}
+                            aria-label="Copier le message"
+                            title="Copier"
+                            className="grid size-8 place-items-center rounded-lg border border-line bg-surface text-ink-2 shadow-sm hover:bg-soft hover:text-ink"
+                          >
+                            {copied === m.id ? <Check className="size-4 text-ok" /> : <Copy className="size-4" />}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setReplyTo(m)}
+                            aria-label="Répondre"
+                            title="Répondre"
+                            className="grid size-8 place-items-center rounded-lg border border-line bg-surface text-ink-2 shadow-sm hover:bg-soft hover:text-ink"
+                          >
+                            <Reply className="size-4" />
+                          </button>
+                        </div>
                       </div>
                     </div>
                     <SalonDocCards docs={docs} />
+                    {/* Un Google Doc, Sheet ou Slides cité s'ouvre en carte, comme dans le chat d'un Expert. */}
+                    <GoogleDocCards docs={googleDocs(body)} />
                     {choices && (
                       <ReplyChoices
                         choices={choices.choices}

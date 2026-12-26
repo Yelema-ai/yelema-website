@@ -31,7 +31,7 @@ export function NotificationBell() {
   const { items, open, markAllRead } = useNotifications();
   const approvals = usePendingApprovals();
   const { experts } = useExpertsContext();
-  // With Djénéba installed, a proposal reads « Fatima propose : … » and opens her Updates (Leslie, 14/12).
+  // With Djénéba installed, a proposal reads « Fatima propose : … » and opens the Updates page.
   const homeOf = useNoteHome();
   // An agreement waiting counts like an unread line: the badge says something waits for the member.
   const unreadLines = items.filter((i) => i.unread).length;

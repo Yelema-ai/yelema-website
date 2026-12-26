@@ -17,14 +17,14 @@ export function canonicalCode(raw: unknown): string | null {
 export const displayCode = (canonical: string): string => `${canonical.slice(0, 4)}-${canonical.slice(4)}`;
 
 /** Les 6 cartes imprimées : leur adresse (`/<slug>`), l'Expert et sa présentation. Textes à relire (Leslie). */
-export interface CoffretCard { slug: string; key: string; name: string; role: string; gift: string; intro: string }
+export interface CoffretCard { slug: string; key: string; name: string; role: string; gift: string; intro: string; daily: string; offer: string }
 export const COFFRET_CARDS: readonly CoffretCard[] = [
-  { slug: "adjoua", key: "adjoua-noel", name: "Adjoua", role: "Ressources humaines", gift: "Recrutez l’employé de vos rêves", intro: "Je t’aide à recruter : la fiche de poste, l’annonce, le tri des candidatures et les questions d’entretien. En 10 jours, ton prochain recrutement est prêt à partir." },
-  { slug: "kouassi", key: "kouassi-noel", name: "Kouassi", role: "Commercial", gift: "Trouvez vos 20 prochains clients", intro: "Je construis avec toi ton pitch : ce que tu vends, à qui, et pourquoi on doit t’acheter. Tu repars avec un argumentaire prêt à dire et à envoyer." },
-  { slug: "fatima", key: "fatima-noel", name: "Fatima", role: "Marketing", gift: "Boostez vos réseaux avec flyers et vidéos", intro: "Je prépare avec toi un mois de publications pour tes réseaux : les idées, les textes et les visuels, au rythme qui te convient." },
-  { slug: "koffi", key: "koffi-noel", name: "Koffi", role: "Design de marque", gift: "Découvrez votre nouveau site internet", intro: "Je t’aide à poser ta marque et ton site : ce que tu dis, comment tu le montres, et une première version de ton site." },
-  { slug: "djeneba", key: "djeneba-noel", name: "Djénéba", role: "Direction", gift: "Tracez votre feuille de route 2027", intro: "Je t’accompagne pour écrire ton plan 2027 : tes priorités, tes chiffres et tes étapes, dans un document clair à partager." },
-  { slug: "santa", key: "pere-noel", name: "Père Noël", role: "Pour toute la famille", gift: "Racontez un conte de Noël à vos enfants", intro: "J’invente avec toi des contes de Noël pour tes enfants, avec leurs prénoms, à lire ou à écouter le soir." },
+  { slug: "adjoua", key: "adjoua-noel", name: "Adjoua", role: "Ressources humaines", gift: "Recrutez l’employé de vos rêves", intro: "Je t’aide à recruter : la fiche de poste, l’annonce, le tri des candidatures et les questions d’entretien. En 10 jours, ton prochain recrutement est prêt à partir.", daily: "D’habitude, je recrute avec les entreprises : fiches de poste, annonces, tri des candidatures, entretiens et intégration.", offer: "Pendant 10 jours, je t’aide à préparer ton prochain recrutement : le poste, l’annonce, les profils à approcher et la grille d’entretien." },
+  { slug: "kouassi", key: "kouassi-noel", name: "Kouassi", role: "Commercial", gift: "Trouvez vos 20 prochains clients", intro: "Je construis avec toi ton pitch : ce que tu vends, à qui, et pourquoi on doit t’acheter. Tu repars avec un argumentaire prêt à dire et à envoyer.", daily: "D’habitude, je travaille avec les équipes commerciales : prospection, rendez-vous, propositions et relances.", offer: "Pendant 10 jours, je t’aide à ouvrir 2027 avec de nouveaux clients : tes cibles, tes messages d’approche, ta présentation et tes vœux à 20 contacts." },
+  { slug: "fatima", key: "fatima-noel", name: "Fatima", role: "Marketing", gift: "Boostez vos réseaux avec flyers et vidéos", intro: "Je prépare avec toi un mois de publications pour tes réseaux : les idées, les textes et les visuels, au rythme qui te convient.", daily: "D’habitude, je tiens le marketing des entreprises : plans de campagne, réseaux sociaux, contenus et mesure des résultats.", offer: "Pendant 10 jours, je t’aide à faire briller tes réseaux pour les fêtes : l’audit, 3 concurrents, 20 posts, des visuels et 2 vidéos de vœux." },
+  { slug: "koffi", key: "koffi-noel", name: "Koffi", role: "Design de marque", gift: "Découvrez votre nouveau site internet", intro: "Je t’aide à poser ta marque et ton site : ce que tu dis, comment tu le montres, et une première version de ton site.", daily: "D’habitude, je suis l’Expert IA design des entreprises : charte, sites, visuels et supports imprimés.", offer: "Pendant 10 jours, je t’aide à donner un coup de neuf à ton image : l’audit de ton site, ton nouveau site en ligne, ta page de dirigeant et ta carte de vœux animée." },
+  { slug: "djeneba", key: "djeneba-noel", name: "Djénéba", role: "Direction", gift: "Tracez votre feuille de route 2027", intro: "Je t’accompagne pour écrire ton plan 2027 : tes priorités, tes chiffres et tes étapes, dans un document clair à partager.", daily: "D’habitude, je suis l’Experte IA direction des dirigeants : je prépare leurs réunions, leurs notes de décision et le suivi de leurs priorités.", offer: "Pendant 10 jours, je t’aide à tirer le bilan de 2026 et à fixer ton cap 2027, avec ta lettre de vœux et ton discours." },
+  { slug: "santa", key: "pere-noel", name: "Père Noël", role: "Pour toute la famille", gift: "Racontez un conte de Noël à vos enfants", intro: "J’invente avec toi des contes de Noël pour tes enfants, avec leurs prénoms, à lire ou à écouter le soir.", daily: "D’habitude, je prépare la grande nuit de Noël des enfants.", offer: "Pendant 10 jours, je t’aide à offrir à tes enfants leur conte de Noël, leur livret, une lecture au téléphone, un coloriage et la réponse à leur lettre." },
 ];
 export const coffretCard = (slug: string): CoffretCard | null => COFFRET_CARDS.find((c) => c.slug === slug) ?? null;
 /** La page de présentation d'une carte (`public/noel/carte/`, maquette statique), nommée par sa clé (`?carte=`). */
@@ -84,6 +84,25 @@ export function welcomeOf(card: Pick<MemberCard, "expert" | "greetName">, firstN
   return `Joyeux Noël${name ? ` ${name}` : ""} ! Je suis ${known.key === "pere-noel" ? "le Père Noël" : known.name}.\n\n${known.intro}\n\nPar quoi veux-tu commencer ?`;
 }
 
+/** La carte d'accueil d'une conversation vide (Leslie, 21/12) : un seul accueil, festif, le métier habituel de l'Expert,
+ *  son cadeau des 10 jours et un bouton qui lance la conversation. `firstName` (l'inscrit) passe avant `greetName`. */
+export interface WelcomeCard { hello: string; who: string; daily: string; offer: string; start: string }
+const FEMININE = new Set(["adjoua-noel", "fatima-noel", "djeneba-noel"]);
+export function welcomeCardOf(card: Pick<MemberCard, "expert" | "greetName">, firstName: string | null = null): WelcomeCard | null {
+  const known = COFFRET_CARDS.find((c) => c.key === card.expert.key);
+  if (!known) return null;
+  const name = firstName || card.greetName;
+  const santa = known.key === "pere-noel";
+  const who = santa ? "Je suis le Père Noël." : `Je suis ${known.name}, ton ${FEMININE.has(known.key) ? "Experte" : "Expert"} ${known.role} chez Yelema.`;
+  return { hello: `Joyeux Noël${name ? ` ${name}` : ""} ! 🎄`, who, daily: known.daily, offer: known.offer, start: `Commencer avec ${santa ? "le Père Noël" : known.name}` };
+}
+
+/** Ce que « Commencer » envoie : un message d'ouverture, jamais affiché (`isOpeningMessage`), qui dit à l'Expert que la
+ *  carte l'a déjà présenté, pour qu'il réponde par ses choix sans se représenter. */
+export function startMessage(firstName: string | null = null): string {
+  return `${OPENING_PREFIX}. ${firstName ? `${firstName} vient d’ouvrir ta carte. ` : ""}Ta carte d’accueil est déjà affichée : ta présentation, ton métier habituel et ton cadeau des 10 jours. Ne te présente pas à nouveau. Dis bonjour en une ligne, puis propose tout de suite par quoi commencer, en choix courts.`
+}
+
 /** Sous-domaine de l'espace du coffret : ses adresses courtes mènent aux pages `/noel/…`. */
 export const COFFRET_SUBDOMAIN = "christmas-with-yelema";
 
@@ -97,6 +116,37 @@ export function coffretRedirect(host: string | null, pathname: string, signedIn 
   const m = /^\/(c|confirmer)\/([A-Za-z0-9_-]{1,64})\/?$/.exec(pathname);
   return m ? `${NOEL_PATH}/${m[1]}/${m[2]}` : null;
 }
+
+// Avant l'ouverture, toute adresse du coffret montre « disponible à partir du 25 » : ni carte, ni connexion, ni app.
+/** Le formulaire « 1 mois offert » de la page d'une carte : ouvert avant comme après le 25. */
+export const RESERVATION_PATH = "/api/noel/reservation";
+/** L'appel du Père Noël partagé : sa page et ses relais (`/api/noel/appel/calls…`), servis sur le seul hôte du coffret. */
+export const SANTA_CALL_PATH = "/noel/appel";
+export const isSantaCallPath = (pathname: string): boolean => /^\/(api\/)?noel\/appel(\/|$)/.test(pathname);
+/** Ouverts avant le 25 : la réservation et l'appel du Père Noël. */
+export const opensEarly = (pathname: string): boolean => pathname === RESERVATION_PATH || isSantaCallPath(pathname);
+/** La racine du coffret, sans session : la page « 1 mois offert » (QR de la carte cadeau), fichier statique. */
+export const OFFER_PAGE = "/noel/offert/index.html";
+export const isOfferRoot = (host: string | null, pathname: string, subdomain = COFFRET_SUBDOMAIN): boolean => pathname === "/" && !!host?.startsWith(`${subdomain}.`);
+/** Coffret fermé (Experts retirés le 26/12) : sur son hôte, tout mène à la page « 1 mois offert » ; `null` ailleurs. */
+export function coffretClosed(host: string | null, pathname: string, subdomain = COFFRET_SUBDOMAIN): "offer" | "pass" | "home" | null {
+  if (!host?.startsWith(`${subdomain}.`)) return null;
+  if (pathname === "/") return "offer";
+  return pathname === RESERVATION_PATH || pathname.startsWith("/noel/offert/") ? "pass" : "home";
+}
+export const COFFRET_OPENS_AT = Date.parse("2026-12-25T00:00:00Z");
+export const coffretWaitingNow = (now = Date.now()): boolean => now < COFFRET_OPENS_AT;
+
+/** Pendant l'attente : la page de l'Expert (`/fatima`, `/noel/carte/fatima`) et le QR (`/c/…`, renvoyé vers elle) restent ; le reste y mène. */
+export function coffretWaiting(host: string | null, pathname: string, now = Date.now(), subdomain = COFFRET_SUBDOMAIN): "page" | "api" | null {
+  if (!host?.startsWith(`${subdomain}.`) || !coffretWaitingNow(now) || opensEarly(pathname)) return null;
+  if (/\.(css|js|svg|png|jpe?g|webp|ico|mp4|woff2?)$/.test(pathname) || isLandingPath(pathname)) return null;
+  if (coffretCard(/^\/([a-z]{2,20})\/?$/.exec(pathname)?.[1] ?? "") || /^\/(noel\/)?c\/[A-Za-z0-9_-]{1,64}\/?$/.test(pathname)) return null;
+  return pathname.startsWith("/api/") ? "api" : "page";
+}
+
+/** La page de présentation de l'Expert d'une carte, par sa clé (`koffi-noel`) ; celle de Fatima à défaut. */
+export const landingOfKey = (key: string | null | undefined): string => landingOf(COFFRET_CARDS.find((c) => c.key === key) ?? COFFRET_CARDS[2]);
 
 export type CardState = "new" | "provisioning" | "active" | "closed" | "void";
 const STATES: readonly CardState[] = ["new", "provisioning", "active", "closed", "void"];
@@ -342,4 +392,28 @@ export function homeCard(cards: readonly MemberCard[]): { card: MemberCard; tab:
   if (open) return { card: open, tab: "chat" };
   const done = cards.find((c) => c.state === "closed");
   return done ? { card: done, tab: "files" } : null;
+}
+
+// ---- Le compte à rebours du ruban (Leslie, 21/12, option A) ---------------------------------------------------------
+
+const DAY_MS = 86_400_000;
+
+/** Les jours qui restent au coffret : la dernière échéance des cartes ouvertes, comme le back-office les compte
+ * (arrondi au jour supérieur). null quand aucune carte ouverte n'a d'échéance. */
+export function coffretDaysLeft(cards: readonly Pick<MemberCard, "state" | "closesAt" | "daysLeft">[], now = Date.now()): number | null {
+  let best: number | null = null;
+  for (const c of cards) {
+    if (c.state !== "active") continue;
+    const end = c.closesAt ? Date.parse(c.closesAt) : NaN;
+    const days = Number.isFinite(end) ? Math.max(0, Math.ceil((end - now) / DAY_MS)) : c.daysLeft;
+    if (days !== null && (best === null || days > best)) best = days;
+  }
+  return best;
+}
+
+/** Ce que dit le ruban : en entier menu ouvert, en court menu replié. Sans échéance connue : les 10 jours du cadeau. */
+export function ribbonCountdown(days: number | null): { long: string; short: string } {
+  if (days === null) return { long: "10 jours", short: "10 j" };
+  if (days <= 1) return { long: "Dernier jour", short: "J-1" };
+  return { long: `Plus que ${days} jours`, short: `J-${days}` };
 }

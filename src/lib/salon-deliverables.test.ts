@@ -31,3 +31,11 @@ test("le message garde son texte ; seul le chemin trouvé devient un lien, jamai
   assert.deepEqual([...links], [[file, signed(path)]]);
   assert.ok(withoutUrls(items).every((d) => d.url === null));
 });
+
+test("un lien markdown vers un fichier du salon garde ses mots et prend l'adresse du fichier (21/12)", () => {
+  const { text, links } = linkSalonPaths(`La fiche : [la fiche de poste](~/${path}), et [autre](~/Livrables/Adjoua/Notes/x.pdf).`, salon, items);
+  assert.equal(text, `La fiche : [la fiche de poste](${signed(path)}), et [autre](~/Livrables/Adjoua/Notes/x.pdf).`);
+  assert.deepEqual([...links], [["la fiche de poste", signed(path)]]);
+  const angled = linkSalonPaths(`Voir [Fiche](</home/node/${path}>).`, salon, items);
+  assert.equal(angled.text, `Voir [Fiche](${signed(path)}).`);
+});

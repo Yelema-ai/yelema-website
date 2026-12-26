@@ -2,7 +2,7 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { backoffice, BackofficeError } from "@/lib/backoffice";
 import { loadCatalogue, matchCatalogue } from "@/lib/catalogue";
-import { canonicalCode, cardOfCode, cardView, memberCards, stepOf, type CardView } from "@/lib/coffret";
+import { canonicalCode, cardOfCode, cardView, coffretWaitingNow, landingOfKey, memberCards, stepOf, type CardView } from "@/lib/coffret";
 import { agentTabPath } from "@/lib/expert-tabs";
 import { clientIp, trustedHops } from "@/lib/guest-access";
 import { authViaBackoffice } from "@/lib/runtime-config";
@@ -29,6 +29,7 @@ export default async function NoelPage({ params }: Ctx) {
     if (e instanceof BackofficeError && e.status === 404) return <Ended title="Code inconnu" text="Ce code n’est pas valable : vérifie-le dans ton e-mail de bienvenue." retry="/noel" />;
     return <Ended title="Un instant" text="Le service est momentanément indisponible. Réessaie dans un instant." retry={`/noel/c/${token}`} />;
   }
+  if (coffretWaitingNow()) redirect(landingOfKey(view.expert.key));
   const me = await currentPrincipal().catch(() => null);
   const step = stepOf(view, Boolean(me));
   const login = "/noel/connexion";

@@ -486,8 +486,9 @@ export function FilesView({
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         {fb.loading && fb.entries.length === 0 ? (
-          <div className="flex h-full items-center justify-center text-muted-foreground">
+          <div className="flex h-full flex-col items-center justify-center gap-2 text-muted-foreground">
             <Loader2 className="h-5 w-5 animate-spin" />
+            {fb.waking && <p className="text-sm">Ouverture du dossier…</p>}
           </div>
         ) : fb.error ? (
           <div className="p-6 md:px-10">

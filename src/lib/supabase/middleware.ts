@@ -2,6 +2,7 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { createHash } from "node:crypto";
 import { backoffice, BackofficeError, type BoOpenedSession } from "@/lib/backoffice";
+import { opensEarly } from "@/lib/coffret";
 import { memo } from "@/lib/memo";
 import { mfaCookie } from "@/lib/mfa-cookie";
 import { mfaChallenge } from "@/lib/signin-steps";
@@ -74,6 +75,7 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith("/invite") ||
     pathname === "/noel" ||
     pathname.startsWith("/noel/") ||
+    opensEarly(pathname) ||
     pathname.startsWith("/dashboards") ||
     pathname.startsWith("/api/dashboards/shared") ||
     pathname.startsWith("/api/dashboards/frame") ||
@@ -135,6 +137,7 @@ function isPublicPath(pathname: string): boolean {
     pathname.startsWith("/invite") ||
     pathname === "/noel" ||
     pathname.startsWith("/noel/") ||
+    opensEarly(pathname) ||
     pathname.startsWith("/espace-") ||
     pathname.startsWith("/api/auth") ||
     pathname.startsWith("/dashboards") ||

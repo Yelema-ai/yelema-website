@@ -24,7 +24,23 @@ const statusOf = (e: unknown): number | null =>
 /** The drive answered that the folder does not exist: the only failure that reads as an empty folder. */
 export const isMissingFolder = (e: unknown): boolean => statusOf(e) === 404;
 
-export const loadErrorMessage = (e: unknown): string => (e instanceof Error && e.message) || "Ce dossier n’a pas pu être ouvert.";
+// Leslie, 21/12 (Livrables de Kouassi) : « Le service est momentanément indisponible » restait affiché. L'ordinateur
+// de l'Expert qui se réveille, ou un passage lent, répond 502, 503 ou 504 (ou pas du tout) : l'app réessaie seule.
+/** A failure that may pass by itself (the instance waking, a slow gateway, the network). */
+export const isTransient = (e: unknown): boolean => {
+  const s = statusOf(e);
+  return s === null || s === 0 || s === 408 || s === 429 || s === 502 || s === 503 || s === 504;
+};
+
+/** How long to wait before each new reading after a passing failure; then the error and « Réessayer ». */
+export const WAKE_DELAYS_MS: readonly number[] = [2_000, 5_000, 10_000];
+
+const UNAVAILABLE = /momentanément indisponible|n’a pas pu|Failed to fetch|NetworkError/i;
+export const loadErrorMessage = (e: unknown): string => {
+  const m = e instanceof Error ? e.message : "";
+  if (!m) return "Ce dossier n’a pas pu être ouvert.";
+  return isTransient(e) && UNAVAILABLE.test(m) ? "Le dossier ne répond pas pour l’instant." : m;
+};
 
 /** What follows a failed reading of `req.target` (`e`); `fetchList` reads the folder's other spelling. */
 export async function afterFailedRead(
