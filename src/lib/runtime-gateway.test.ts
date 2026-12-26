@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
 import { gatewayFetch, gatewayInstancePath, gatewayPortHeaders, runtimeGateway, withMemberSession } from "./runtime-gateway.ts";
+import { asService } from "./service-call.ts";
 
 describe("passerelle d’exécution", () => {
   it("active seulement avec l’adresse ET le jeton ; barre finale retirée", () => {
@@ -38,5 +39,22 @@ describe("passerelle d’exécution", () => {
     assert.deepEqual([h.get("x-yelema-session"), h.get("x-yelema-user")], ["jeton.de.session", "u1"]);
     const init = { headers: { A: "b" } };
     assert.equal(withMemberSession(init, null), init);
+  });
+
+  it("un service nommé présente le jeton app-service s’il est posé ; un membre garde le jeton global et sa session", async (t) => {
+    const seen: (string | null)[][] = [];
+    t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+      const h = new Headers(init.headers);
+      seen.push([h.get("authorization"), h.get("x-yelema-session")]);
+      return new Response("{}");
+    });
+    const gw = runtimeGateway({ RUNTIME_GATEWAY_URL: "https://gw.test", RUNTIME_GATEWAY_TOKEN: "global", RUNTIME_GATEWAY_SERVICE_TOKEN: " svc " })!;
+    assert.equal(gw.serviceToken, "svc");
+    await asService("meetstream-webhook", () => gatewayFetch(gw, "/v1/instances/i/files"));
+    await gatewayFetch(gw, "/v1/instances/i/files", withMemberSession({}, "jeton.membre"));
+    const legacy = runtimeGateway({ RUNTIME_GATEWAY_URL: "https://gw.test", RUNTIME_GATEWAY_TOKEN: "global", RUNTIME_GATEWAY_SERVICE_TOKEN: " " })!;
+    assert.equal("serviceToken" in legacy, false);
+    await asService("yele-mcp", () => gatewayFetch(legacy, "/v1/instances/i/exec"));
+    assert.deepEqual(seen, [["Bearer svc", null], ["Bearer global", "jeton.membre"], ["Bearer global", null]]);
   });
 });
