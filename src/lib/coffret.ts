@@ -128,6 +128,12 @@ export const opensEarly = (pathname: string): boolean => pathname === RESERVATIO
 /** La racine du coffret, sans session : la page « 1 mois offert » (QR de la carte cadeau), fichier statique. */
 export const OFFER_PAGE = "/noel/offert/index.html";
 export const isOfferRoot = (host: string | null, pathname: string, subdomain = COFFRET_SUBDOMAIN): boolean => pathname === "/" && !!host?.startsWith(`${subdomain}.`);
+/** Coffret fermé (Experts retirés le 26/12) : sur son hôte, tout mène à la page « 1 mois offert » ; `null` ailleurs. */
+export function coffretClosed(host: string | null, pathname: string, subdomain = COFFRET_SUBDOMAIN): "offer" | "pass" | "home" | null {
+  if (!host?.startsWith(`${subdomain}.`)) return null;
+  if (pathname === "/") return "offer";
+  return pathname === RESERVATION_PATH || pathname.startsWith("/noel/offert/") ? "pass" : "home";
+}
 export const COFFRET_OPENS_AT = Date.parse("2026-12-25T00:00:00Z");
 export const coffretWaitingNow = (now = Date.now()): boolean => now < COFFRET_OPENS_AT;
 
