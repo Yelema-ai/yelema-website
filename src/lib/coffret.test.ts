@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { isFormPath, isLandingPath, activatedView, callKeyOf, coffretVoiceOf, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, checkReturning, coffretRedirect, decodeFirstName, encodeFirstName, helloName, isCompanyAccess, LINK_TOKEN, linkRefusal, linkRefusalMessage, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, welcomeCardOf, startMessage, COFFRET_CARDS, retryable, retryAfterSeconds, sessionOutcome, stepOf, coffretDaysLeft, ribbonCountdown, coffretWaiting, landingOfKey, RESERVATION_PATH, isSantaCallPath, isOfferRoot, type MemberCard } from "./coffret.ts";
+import { isFormPath, isLandingPath, activatedView, callKeyOf, coffretVoiceOf, cardOfCode, homeCard, cardOfProfile, cardView, coffretHidden, coffretMode, coffretVisible, isConversationClosed, isExpertStarting, isOpeningMessage, memberCards, canonicalCode, checkRegistration, checkReturning, coffretRedirect, decodeFirstName, encodeFirstName, helloName, isCompanyAccess, LINK_TOKEN, linkRefusal, linkRefusalMessage, displayCode, welcomeView, OPENING_PREFIX, welcomeOf, welcomeCardOf, startMessage, COFFRET_CARDS, retryable, retryAfterSeconds, sessionOutcome, stepOf, coffretDaysLeft, ribbonCountdown, coffretWaiting, landingOfKey, RESERVATION_PATH, isSantaCallPath, isOfferRoot, coffretClosed, type MemberCard } from "./coffret.ts";
 import { visibleHistory } from "./compaction.ts";
 import { sessionTitle } from "./session-title.ts";
 
@@ -327,4 +327,13 @@ test("la racine du coffret est la page « 1 mois offert » ; ailleurs, rien ne c
   assert.equal(isOfferRoot("christmas-with-yelema.app.yelema.ai", "/fatima"), false);
   assert.equal(isOfferRoot("app.yelema.ai", "/"), false);
   assert.equal(isOfferRoot(null, "/"), false);
+});
+
+test("coffret fermé : sur son hôte, tout mène à la page « 1 mois offert », sauf la réservation et ses fichiers", () => {
+  const host = "christmas-with-yelema.app.yelema.ai";
+  assert.equal(coffretClosed(host, "/"), "offer");
+  for (const p of ["/koffi", "/noel/carte/koffi", "/c/7KQ2M9XD", "/noel", "/noel/appel", "/chat", "/api/noel/activate"]) assert.equal(coffretClosed(host, p), "home", p);
+  assert.equal(coffretClosed(host, "/api/noel/reservation"), "pass");
+  assert.equal(coffretClosed(host, "/noel/offert/img/box.webp"), "pass");
+  assert.equal(coffretClosed("app.yelema.ai", "/koffi"), null);
 });
